@@ -16,20 +16,20 @@ triage ([triage.md](triage.md) → **Order of work**, before **Reworking the ste
 Never inside a frozen block: there the screen is the result. Never for the sign-in itself: a
 sign-in that fails is `environment` ([autonomy.md](autonomy.md) → **Diagnosis**).
 
-## 1. Look and classify
+## Look and classify
 
 Read the still at the stop, the step that stopped and the page address. Say in one sentence what the
 screen shows **instead of** what the step expected. Then one class:
 
 | Class | The screen shows | What you do |
 | --- | --- | --- |
-| `setup` | the product waits for its one-time set-up: connect a provider or a model, a first-run or welcome wizard, terms to accept, a tour or a what's-new overlay, an empty workspace that asks for a first item. The same screen stops the other tests of the run, and no criterion is about it | step in on the installation (**2**) |
-| `flow` | the product works, the test's way is out of date: a dialog or a step that is new in its path, a control with a new name or place | step in on a copy of the test (**3**) |
+| `setup` | the product waits for its one-time set-up: connect a provider or a model, a first-run or welcome wizard, terms to accept, a tour or a what's-new overlay, an empty workspace that asks for a first item. The same screen stops the other tests of the run, and no criterion is about it | step in on the installation (**A `setup` step-in**) |
+| `flow` | the product works, the test's way is out of date: a dialog or a step that is new in its path, a control with a new name or place | step in on a copy of the test (**A `flow` step-in**) |
 | `product` | an error page or message, a crash, an empty screen where content belongs, a spinner that does not end, a screen a criterion is about | **no step-in**: the usual result and its cause ([reporting.md](reporting.md)) |
 
 In doubt, `product`: a hidden defect costs users, a blocked test costs one look.
 
-## 2. `setup` — prepare the installation
+## A `setup` step-in — prepare the installation
 
 1. In `npx e2e mcp` ([test-authoring.md](test-authoring.md) → **Finding the steps**) as the role the
    test uses, do the set-up through the product's UI, with what the profile gives and nothing else:
@@ -40,12 +40,12 @@ In doubt, `product`: a hidden defect costs users, a blocked test costs one look.
 2. Run each stopped test **again, unchanged**. Its result is a normal result: it can be `verified`.
 3. Write the set-up as a step of the preparation (**The preparation**, below) in a copy of
    `work/suite/lib/prepare.ts` (`mktemp /tmp/quality-inspector-stepin.XXXXXX`), `diff -u` it to
-   another `mktemp` file, and put the file back. The diff waits in the proposal (**5**).
+   another `mktemp` file, and put the file back. The diff waits in the proposal (**Record and propose**).
 
 The installation keeps the set-up until a reset. A red-green run resets before the baseline: do the
 same set-up on the baseline before its run, and note it there too.
 
-## 3. `flow` — a copy of the test
+## A `flow` step-in — a copy of the test
 
 Copy the test file to `mktemp /tmp/quality-inspector-stepin.XXXXXX`, add the missing step before the
 block (an `agent.act` in words, or a locator by role and name — [test-authoring.md](test-authoring.md)),
@@ -53,12 +53,12 @@ keep every frozen block byte-identical (`check-asserts.sh --hash` the same as fo
 (`--strict` in an issue run). Then `diff -u` to another `mktemp` file and put the original back — also
 when the run failed. In an issue run, the baseline runs the same copy.
 
-## 4. Each obstacle once
+## Each obstacle once
 
 A screen you stepped over that stops the same test again is not stepped over a second time in that
 run: the entry stays `blocked`, with what you tried. There is no other limit.
 
-## 5. Record and propose
+## Record and propose
 
 - **The entry** of each test that went on after the step-in gets `intervened`
   ([reporting.md](reporting.md) → Verdicts file): `{"kind": "setup" | "flow", "at": <the step number
@@ -79,10 +79,10 @@ run: the entry stays `blocked`, with what you tried. There is no other limit.
    "stopped": ["#117 AC-1", "#117 AC-2", "#120 AC-1"]}
   ```
 
-  A screen that `work/LESSONS.md` already names as one-time (**6**, "keep") opens no new proposal: step
+  A screen that `work/LESSONS.md` already names as one-time (**The person decides**, "keep") opens no new proposal: step
   in the same way and record it.
 
-## 6. The person decides
+## The person decides
 
 [maintenance.md](maintenance.md) → **The operator decides**, and the dashboard's buttons:
 
