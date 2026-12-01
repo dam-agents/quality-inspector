@@ -60,6 +60,7 @@ shape is left out, and the page shows the basis and the diff only.
 | `needs-review` | the triage's `needs-review` ([triage.md](triage.md)): a healing rule failed | `heal` with the repair ready in the diff; `review` when none is (it fails on the previous build too) |
 | `rework` | a step before a frozen block no longer works ([triage.md](triage.md) → **Reworking the steps before a block**), or the operator's "repair" | `rewrite` with the new way ready in the diff and `M-<k>.json`; `review` when none was found (its basis names what is missing) |
 | `superseded` | the triage retired the test for a completed issue | `retire` — already done; accept confirms it, keep restores it |
+| `intervention` | the agent stepped in where the test stopped ([stepping-in.md](stepping-in.md)) | `prepare` — a step of the suite's preparation, in the diff of `lib/prepare.ts` — or `rewrite` — the step in the test file; keep = it was one time. Its words and its own rows: [stepping-in.md](stepping-in.md) → **The person decides** |
 | `drift` | the worklist's `assert_drift` ([regression.md](regression.md) step 4) | `re-promote`, or `rewrite` when the changed block no longer matches the criterion |
 | `quarantined` | the triage moved it to `quarantined` | `re-promote` once its cause is fixed, else `retire` |
 | `fighting` | the third heal of one test inside a month | `rewrite` |

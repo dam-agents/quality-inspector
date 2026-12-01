@@ -7,6 +7,37 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 3.75.0 — 2026-12-01
+
+**Upgrade:**
+1. `bash "$HOME/scripts/suite.sh" init` — once: it adds `work/suite/lib/prepare.ts`, the preparation with
+   no step (missing files only).
+2. In `work/suite/tests/auth.setup.e2e.ts`, add `import { prepare } from '../lib/prepare.js';` under the
+   imports and `await prepare(role, { agent, app });` right before `await session.save(role);` — as in
+   `scripts/suite-skeleton/tests/auth.setup.e2e.ts`. Then `bash "$HOME/scripts/suite.sh" run smoke-prepare
+   --tag smoke` once: the sign-in setup must still pass.
+3. **Behaviour change:** a test that stops before its check on a screen it did not expect gets a step-in
+   ([docs/stepping-in.md](docs/stepping-in.md)): the agent does the one-time set-up the product waits for, or
+   the missing step in a copy of the test, the test goes on to its check, the result carries `intervened`
+   and the dashboard marks it *Stepped in*, and a proposal of the new kind `intervention` (proposal
+   `prepare` or `rewrite`) asks whether the test does it alone next time. `work/MAINTENANCE.md` keeps its
+   format.
+
+## 3.74.0 — 2026-12-01
+
+**Upgrade:**
+1. Nothing to run: the page is read again on every load, and the next catalog build gives the data its new
+   fields. **Behaviour change** for the agent: a test file's doc comment gets `@qi-scenario` — the test in
+   plain words, a `- ` line each, from the user's side ([docs/test-authoring.md](docs/test-authoring.md));
+   a file without one gets it the next time a run writes or repairs it. A criteria file's criterion gets a
+   `from:` line — where in the issue its words stand ([docs/acceptance-criteria.md](docs/acceptance-criteria.md));
+   older files stay. A verdict entry that is not a pass gets `expected` beside `wrong`: what the agent
+   expected and what was there instead, in its own words ([docs/reporting.md](docs/reporting.md) → What is wrong).
+   The dashboard: Tests and Runs open on **All**; Tests has the filter **Regression**; **About this test**
+   starts with the test in plain words, its values short with the explanation in the tooltip and the
+   closing PR as a link; a check's row opens its criterion in place; a criterion shows its **Source**; a
+   report names its test above the title.
+
 ## 3.73.0 — 2026-11-30
 
 **Upgrade:**

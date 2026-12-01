@@ -36,6 +36,13 @@ test('#42 AC-1: a renamed project keeps its tasks', { session: 'owner', tags: ['
   in English ([acceptance-criteria.md](acceptance-criteria.md) → Language)> @qi-area <the top-level navigation section it exercises> */`
   — the test catalog's description ([catalog.md](catalog.md)). It is outside every AC block, so
   rewording it never drifts a promoted test.
+- **Then `@qi-scenario`: the test in plain words**, on its own lines in that comment — 3 to 8 lines
+  of `- `, each one thing a user does or sees, in the order the test does it, ASD-STE100
+  ([reporting.md](reporting.md) → **Artifact text is ASD-STE100**): the screens, controls and messages by
+  their names on the screen, never a selector, a URL pattern, a variable or a check's code
+  (`- The owner opens Projects and sees the project "Alpha".`, `- The list shows the new name, with the
+  earlier task.`). The dashboard shows it under **About this test** ([dashboard-page.md](dashboard-page.md)).
+  A file without it gets it the next time a run writes or repairs the file; a changed walk changes it too.
 - **Right before each AC block, `app.screenshot('AC-<k>: <what the Then line looks at>')`.**
   It is the still a reader checks the verdict against; the report captions it with that
   label. `agent.assert` adds its own screenshot. Never screenshot inside the setup test.
@@ -69,7 +76,9 @@ test('#42 AC-1: a renamed project keeps its tasks', { session: 'owner', tags: ['
 - Keep each `act` to one goal; wrap generated names in `unique()` so replays survive.
 - Tags: `issue-<n>` and `ac-<k>` on every AC test; `smoke` only on the skeleton's smoke and
   injection canary tests (never edit the canary's judgement; [nested-env.md](nested-env.md) → Failures).
-- Sign-in comes from the `owner` setup session; never type credentials in a test.
+- Sign-in comes from the `owner` setup session; never type credentials in a test. The one-time
+  set-up the product needs (a provider to connect, a wizard) is the setup's **preparation**
+  (`lib/prepare.ts`), never a test's steps ([stepping-in.md](stepping-in.md) → **The preparation**).
 - **Clean up only after a pass.** What a test leaves in a sandbox account (a pull request,
   a branch, an issue, a channel post) and what it made in the nested product for that flow
   (a record the flow needed) it removes as the last step of its last AC test, after the last

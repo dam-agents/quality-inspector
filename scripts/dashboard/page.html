@@ -696,7 +696,7 @@
   .threads { display: grid; gap: 12px; max-width: var(--measure); }
   .thread { border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); }
   .thread .head { display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: var(--fs-meta); color: var(--muted); flex-wrap: wrap; }
-  .anchor { font-size: var(--fs-meta); background: var(--soft); padding: 1px 8px; border-radius: 999px; cursor: pointer; max-width: 46ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; }
+  .anchor { font-size: var(--fs-meta); background: var(--soft); padding: 1px 8px; border-radius: 999px; cursor: pointer; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; }
   .msg { padding: 12px 12px; } .msg + .msg { border-top: 1px dashed var(--line); }
   .msg .who { font-size: var(--fs-meta); color: var(--muted); margin-bottom: 4px; } .msg.agent { background: var(--soft); }
   .msg .who b { color: var(--ink); }
@@ -841,6 +841,7 @@
   /* The browser's Back leaves the Desk (docs/desk.md → Where it works): every view keeps a way back on screen. */
   .crumb { position: sticky; top: -24px; z-index: 5; margin: -24px calc(-1 * var(--pad-x)) 16px; padding: 12px var(--pad-x); background: var(--bg); border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
   .crumb [data-copy-link] { margin-left: auto; }
+  .qi-up { margin: 0 0 8px; } .qi-up .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Beside the list the list is the way back: the back button shows only where the list hides. */
   @media (min-width: 861px) { .crumb [data-back] { display: none; } .crumb:not(:has([data-copy-link])) { display: none; } }
   /* A slide of the presentation (docs/desk.md → The presentation → A slide): a thin bar, the
@@ -1674,17 +1675,20 @@
   .qi-walkkey { display: inline-flex; flex-wrap: wrap; gap: 4px 14px; margin-left: 8px; } .qi-walkkey > span { display: inline-flex; gap: 6px; align-items: center; }
   .qi-walkkey b.d { display: inline-block; width: 8px; height: 8px; border-radius: 50%; border: 2px solid var(--ink); box-sizing: border-box; opacity: .7; }
   .qi-checks { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); max-width: 980px; }
-  .qi-checks li { display: grid; grid-template-columns: 4.5em minmax(0, 1fr) auto auto; gap: 4px 12px; align-items: center; padding: 8px 12px; }
-  .qi-checks li + li { border-top: 1px solid var(--line); } .qi-checks li[data-me] { background: var(--soft); }
+  .qi-checks li { margin: 0; } .qi-checks li + li { border-top: 1px solid var(--line); } .qi-checks li[data-me] > details > summary { background: var(--soft); }
+  .qi-checks summary { display: grid; grid-template-columns: 12px 4.5em minmax(0, 1fr) auto auto; gap: 4px 12px; align-items: center; padding: 8px 12px; cursor: pointer; list-style: none; }
+  .qi-checks summary::-webkit-details-marker { display: none; } .qi-checks summary:hover { background: var(--soft); }
+  .qi-checks summary::before { content: "›"; color: var(--muted); font-size: 16px; line-height: 1; transition: transform .15s; } .qi-checks details[open] > summary::before { transform: rotate(90deg); }
+  .qi-checks .qi-ckb { padding: 4px 12px 12px calc(12px + 12px + 12px); } .qi-checks .qi-ckb p.k { margin: 8px 0 0; }
   .qi-spark { display: inline-flex; gap: 5px; align-items: center; min-width: 9em; justify-content: flex-end; }
-  @media (max-width: 720px) { .qi-runs.has-ck li { grid-template-columns: 1fr auto; } .qi-checks li { grid-template-columns: 4.5em minmax(0, 1fr); } .qi-spark { justify-content: flex-start; } .qi-runs li.rh { display: none; } }
+  @media (max-width: 720px) { .qi-runs.has-ck li { grid-template-columns: 1fr auto; } .qi-checks summary { grid-template-columns: 12px 4.5em minmax(0, 1fr); } .qi-checks .qi-ckb { padding-left: 12px; } .qi-spark { justify-content: flex-start; } .qi-runs li.rh { display: none; } }
   @media (max-width: 720px) { .qi-runs li { grid-template-columns: 1fr auto; } .qi-runs .re { grid-column: 1 / -1; } .qi-runs .rb, .qi-runs .rl { text-align: left; } }
   /* The problem in short: four cards, each with its ink. */
-  .qi-diag-s { max-width: none; } .qi-diag { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 8px; max-width: 980px; }
-  .qi-diag-c { padding: 12px 14px; border-radius: var(--r-md); background: var(--c-soft); border-left: 4px solid var(--c); }
+  .qi-diag-s { max-width: none; } .qi-diag { display: flex; flex-wrap: wrap; gap: 8px; }
+  .qi-diag-c { flex: 1 1 260px; min-width: 0; padding: 12px 14px; border-radius: var(--r-md); background: var(--c-soft); border-left: 4px solid var(--c); }
   .qi-diag-c h4 { margin: 0 0 6px; display: flex; gap: 6px; align-items: center; font-size: var(--fs-meta); color: var(--c); }
   .qi-diag-c svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-  .qi-diag-c p { margin: 0; } .qi-diag-c[data-k="what"] { grid-column: 1 / -1; } .qi-diag-c[data-k="what"] p { font-size: 1.05em; }
+  .qi-diag-c p { margin: 0; } .qi-diag-c[data-k="what"] { flex-basis: 100%; } .qi-diag-c[data-k="what"] p { font-size: 1.05em; }
   .qi-path { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .qi-path li { padding: 2px 8px; border-radius: var(--r-sm); background: var(--panel); border: 1px solid var(--line); font-size: var(--fs-meta); }
   .qi-path li + li::before { content: "→"; margin: 0 6px 0 -2px; color: var(--muted); }
@@ -1706,6 +1710,10 @@
   details.qi-fold { margin: 8px 0 0; } details.qi-fold > summary { cursor: pointer; font-size: var(--fs-meta); font-weight: 600; padding: 4px 0; }
   .qi-nospec { margin: 12px 0; padding: 12px 16px; border-radius: var(--r-md); border: 2px solid var(--warn); background: var(--waiting-soft); font-size: var(--fs-body, 15px); }
   .qi-nospec b { display: block; margin-bottom: 4px; color: var(--waiting); font-size: 1.05em; }
+  .qi-stepin { margin: 8px 0 12px; padding: 8px 12px; border-radius: var(--r-md); border-left: 3px solid var(--decided); background: var(--decided-soft); }
+  .qi-stepin > b { color: var(--decided); } .qi-stepin .qi-gwt { margin-top: 4px; } .qi-stepin p { margin: 6px 0 0; }
+  .chip.stepin { background: var(--decided-soft); color: var(--decided); margin-left: 4px; }
+  .qi-walk li.stepin { box-shadow: inset 3px 0 0 var(--decided); }
   .qi-upkeep { margin: 8px 0 12px; padding: 8px 12px; border-radius: var(--r-md); border-left: 3px solid var(--accent); background: var(--soft); } .qi-upkeep p { margin: 0; } .qi-upkeep p + p { margin-top: 4px; }
   .qi-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px; }
   .qi-ways > div { padding: 8px 12px; border-radius: var(--r-md); background: var(--soft); border-left: 3px solid var(--line); } .qi-ways .now { border-left-color: var(--approved); background: var(--approved-soft); }
@@ -1731,15 +1739,20 @@
   .qi-sect > h3 { margin: 0 0 8px; font-size: var(--fs-ui); font-weight: 600; letter-spacing: 0; }
   .qi-gwt { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
   .qi-facts dd .k { font-size: var(--fs-meta); }
+  .tipped { text-decoration: underline dotted var(--muted); text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: help; }
   .qi-about { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 16px; align-items: start; }
   .qi-about > .qi-still { margin-top: 36px; }
   .qi-still { margin: 0 0 12px; display: grid; gap: 4px; max-width: 360px; } .qi-still figcaption { font-size: var(--fs-micro); }
   .qi-crit { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); max-width: 980px; }
-  .qi-crit > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px; padding: 10px 12px; } .qi-crit > li + li { border-top: 1px solid var(--line); }
-  .qi-crit .ck { padding-top: 2px; } .qi-crit .t { margin-bottom: 4px; } .qi-crit p.k { margin: 6px 0 0; }
+  .qi-crit > li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 12px; align-items: start; padding: 12px 16px; } .qi-crit > li + li { border-top: 1px solid var(--line); }
+  .qi-crit input.ck { width: 16px; height: 16px; margin: 3px 0 0; padding: 0; border: 0; accent-color: var(--accent); cursor: pointer; }
+  .qi-crit .t { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; cursor: pointer; font-size: var(--fs-ui); color: var(--ink); } .qi-crit p.k { margin: 8px 0 0; }
+  .qi-gwt.qi-ac { grid-template-columns: 56px minmax(0, 1fr); } .qi-ac .qi-quote { margin-top: 4px; }
+  .qi-plain { margin: 0 0 16px; padding-left: 20px; display: grid; gap: 4px; } .qi-plain + .k { margin: -8px 0 16px; }
   @media (max-width: 720px) { .qi-about { grid-template-columns: 1fr; } .qi-about > .qi-still { margin-top: 0; } }
   .qi-gwt dt { color: var(--muted); font-size: var(--fs-meta); padding-top: 2px; } .qi-gwt dd { margin: 0; }
   .qi-quote { margin: 8px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--line); color: var(--muted); }
+  .qi-wrong { margin: 4px 0 8px; } .qi-wrong dt { font-weight: 600; color: var(--ink); }
   .qi-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
   .qi-hist li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: var(--fs-meta); }
   .qi-hist li > .tag { min-width: 96px; }
@@ -2103,12 +2116,22 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     environment: ["The product did not run", "The product did not start or work as a whole, so nothing was decided."] };
   // Test upkeep (docs/maintenance.md): what changed, and what Quality Inspector proposes.
   const UPKEEP_KIND = { "needs-review": "The test no longer matches the product", rework: "The steps before the check no longer work", superseded: "A newer issue replaced it", drift: "The kept check was changed",
-    quarantined: "Set aside: it was unstable", fighting: "Repaired three times in a month", obsolete: "What it needs is gone", moved: "A control it uses moved", renamed: "A control it uses was renamed", predicted: "A pull request may change it" };
+    quarantined: "Set aside: it was unstable", fighting: "Repaired three times in a month", obsolete: "What it needs is gone", moved: "A control it uses moved", renamed: "A control it uses was renamed", predicted: "A pull request may change it",
+    intervention: "Quality Inspector stepped in" };
   // A test's open proposals: of the criterion, or of its whole issue or scenario.
   const upkeepFor = (i) => upkeep().filter((m) => m.test === testNum(i) || (i.origin?.ref && m.test === i.origin.ref));
   // A proposal's warning when no issue or pull request explains the change (docs/maintenance.md → The proposal's details).
   const noSpec = (m) => m.spec === false;
-  const UPKEEP_DO = { heal: "Repair the test", rewrite: "Rewrite the test", review: "A person looks at it", retire: "Retire the test", "re-promote": "Keep it each night again" };
+  const UPKEEP_DO = { heal: "Repair the test", rewrite: "Rewrite the test", review: "A person looks at it", retire: "Retire the test", "re-promote": "Keep it each night again", prepare: "Add it to the preparation" };
+  // Where Quality Inspector stepped in (docs/stepping-in.md): the entry's `intervened`, in words.
+  const STEP_IN_WHY = { setup: "The product waited for its one-time set-up", flow: "The test's way to the check was out of date" };
+  const stepInBox = (s, m = null) => (s ? `<div class="qi-stepin" role="note"><b>Quality Inspector stepped in${s.at ? ` at step ${s.at}` : ""}</b> <span class="k">${esc(STEP_IN_WHY[s.kind] || "")}</span>`
+    + `<dl class="qi-gwt">${s.saw ? `<dt>Saw</dt><dd>${esc(s.saw)}</dd>` : ""}${s.did ? `<dt>Did</dt><dd>${esc(s.did)}</dd>` : ""}</dl>`
+    + (m ? `<p class="k">Should it do the same without help next time? <button class="anchor" data-goto="tests" data-item="${esc(m.id)}">Decide in ${esc(m.id)}</button></p>` : "") + `</div>` : "");
+  const stepInChip = (s) => (s ? `<span class="chip tag stepin" title="${esc(`Quality Inspector stepped in${s.at ? ` at step ${s.at}` : ""}: ${s.did || s.saw || ""}`)}">Stepped in</span>` : "");
+  // A check's newest step-in: in the newest run that has the check.
+  const stepInOf = (i) => { const r = runs().find((x) => (x.entries || []).some((e) => e.key === i.key)); return r?.entries.find((e) => e.key === i.key)?.intervened || null; };
+  const stepInProposal = (i) => upkeep().find((m) => m.kind === "intervention" && (m.test === testNum(i) || m.test === i.origin?.ref || (m.stopped || []).includes(testNum(i)))) || null;
 
   // ---------- bridge ----------
   const bridge = window.platform;
@@ -2222,7 +2245,12 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     return h || (x.origin?.result ? { value: x.origin.result.verdict, build: x.origin.result.build, utc: x.origin.result.utc, row: true } : null); };
   const decides = (x) => x.tier === "promotable" || upkeep().some((m) => m.test === x.ref || x.its.some((i) => m.test === testNum(i)));
   const TEST_FILTER = { failing: (s) => s === "fail" || s === "look", passing: (s) => s === "pass", other: (s) => s === "blocked" || s === "none" || s === "running", all: () => true };
-  const suiteList = (f = S.testFilter, p = S.testPage) => suites().filter((x) => (p === "all" || x.group === p) && (f === "decide" ? decides(x) : (TEST_FILTER[f] || TEST_FILTER.all)(suiteState(x))))
+  // A regression: a check that fails on its newest run and passed on the run before it — a problem the new build brought.
+  // The same as a run's "Newly failing" (sinceBefore), on the check's own history.
+  const regressedCheck = (i) => { if (!["fail", "look"].includes(verdictOf(i.verdict?.value)[1])) return false;
+    const h = (i.history || []).filter((y) => y.value); return h.length > 1 && verdictOf(h.at(-2).value)[1] === "pass"; };
+  const regressed = (x) => deciding(x).some(regressedCheck);
+  const suiteList = (f = S.testFilter, p = S.testPage) => suites().filter((x) => (p === "all" || x.group === p) && (f === "decide" ? decides(x) : f === "regression" ? regressed(x) : (TEST_FILTER[f] || TEST_FILTER.all)(suiteState(x))))
     .sort((a, b) => String(suiteLast(b)?.utc || "").localeCompare(String(suiteLast(a)?.utc || "")));
   // ---------- the people answerable (docs/catalog.md → People) ----------
   const agentName = () => D().agent?.display_name || "Quality Inspector";
@@ -2425,7 +2453,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     } else if (S.tab === "tests") {
       const its = suiteList(), dec = S.testFilter === "decide", rd = its.filter((x) => x.tier === "promotable");
       head = pages("testPage", testPages())
-        + `<div class="filterbar">${seg("testFilter", [["failing", "Failing", suiteList("failing").length, "Failing, or the result needs a person"], ["passing", "Passing", suiteList("passing").length],
+        + `<div class="filterbar">${seg("testFilter", [["failing", "Failing", suiteList("failing").length, "Failing, or the result needs a person"], ["regression", "Regression", suiteList("regression").length, "It passed on the run before and fails on the newest: a problem the new build brought"], ["passing", "Passing", suiteList("passing").length],
           ["other", "Not decided", suiteList("other").length, "Blocked, running, or not run yet"], ["decide", "Needs a decision", suiteList("decide").length, "A proposed change waits for a person's word, or the test is ready to keep"], ["all", "All", suiteList("all").length]])}`
         + (dec && rd.length ? cmdBtn("promote all pending", `Keep all ${ready().length} ready`, "Every test that proved its change joins the nightly regression") : "") + `</div>`;
       // Under the title: when it last ran, how its checks do, how it is kept and who is answerable.
@@ -2438,7 +2466,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
         return row(`test:${x.key}`, x.title || x.ref, refLabel(x.ref), dot(st, SUITE_WORD[st]),
           [S.testPage === "all" ? fact("from", testKinds[x.group]) : "", whenFact("last run", last?.utc), fact("checks", d.length > 1 || x.crit.length ? `${ok} of ${d.length} pass` : ""),
             fact("kept", TIER[x.tier] || ""), impl.length ? fact("implemented by", personList(impl)) : fact("by", owner), x.crit.length ? fact("not tested", plural(x.crit.length, "criterion", "criteria")) : ""].join("")); })];
-      empty = dec ? "Nothing waits for a decision." : S.testFilter === "failing" ? "No test fails right now." : "No tests here yet. A test appears here when Quality Inspector has written it and run it.";
+      empty = dec ? "Nothing waits for a decision." : S.testFilter === "failing" ? "No test fails right now." : S.testFilter === "regression" ? "No test that passed before fails now." : "No tests here yet. A test appears here when Quality Inspector has written it and run it.";
     } else if (S.tab === "runs") {
       head = pages("runPage", Object.entries(runKinds).map(([k, l]) => [k, l])) + `<div class="filterbar">${seg("runFilter", [["all", "All", runList("all").length], ["problems", "With problems", runList("problems").length]])}</div>`;
       rows = runList().map((r) => { const [w, s] = verdictOf(r.verdict);
@@ -2528,13 +2556,29 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   // A state's word in its state's ink: Failed red, Flaky amber, Not testable and Blocked slate, No test grey, Passed green.
   const TAG_INK = { pass: "t-approved", fail: "t-closed", look: "t-waiting", blocked: "t-decided", running: "t-checking", none: "" };
   const stw = (s, w) => `<span class="stw" data-s="${esc(s)}">${esc(w)}</span>`;
+  // Where a criterion's words come from (docs/acceptance-criteria.md → Output: `from:`), and the source's own words.
+  const FROM_WORD = { title: "The issue's title", "done-when": "The issue's Done when section", body: "The issue's text" };
+  function critSource(i) {
+    const o = i.origin || {}, f = i.from;
+    if (o.kind === "issue") return `${esc(f?.kind === "comment" ? `A comment of ${f.date}` : FROM_WORD[f?.kind] || "The issue")} on ${issueA(o.number)}`;
+    if (/^P-/.test(o.ref || "")) return "The scenario's file in the product profile";
+    if (o.source === "discovery") return "Proposed by Quality Inspector in a discovery run";
+    const a = suiteByRef(o.ref)?.asked;
+    return esc(`The request${a?.who ? ` of ${a.who}` : ""}${a?.via && VIA_WORD[a.via] ? ` ${VIA_WORD[a.via]}` : ""}`);
+  }
+  const acRows = (i) => { const gwt = [["Given", i.given], ["When", i.when], ["Then", i.then]].filter(([, v]) => v);
+    return `<dl class="qi-gwt qi-ac">${gwt.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}<dt>Source</dt><dd>${critSource(i)}${i.quote ? `<blockquote class="qi-quote">“${esc(i.quote)}”</blockquote>` : ""}</dd></dl>`; };
+  // A row of a test's checks: a click opens the criterion on the row (Given / When / Then, its source),
+  // with a link to the check's own page.
+  const ckRow = (i, { me = false, nameHtml, tag, spark, note = "" }) => `<li${me ? " data-me" : ""}><details><summary><span class="num">${esc(i.id || "")}</span><span class="cn">${nameHtml}${note}</span>${tag}<span class="qi-spark" aria-label="The last runs of ${esc(i.id || "")}">${spark}</span></summary>`
+    + `<div class="qi-ckb">${i.given || i.when || i.then ? acRows(i) : `<p class="k">Its criterion is not in the catalog.</p>`}${!me && i.key ? `<p class="k"><button class="anchor" data-item="${esc(i.key)}">Open the check</button>: its steps, its screenshots and its runs</p>` : ""}</div></details></li>`;
   const sect = (title, body) => (body ? `<section class="qi-sect"><h3>${esc(title)}</h3>${body}</section>` : "");
   const sectH = (titleHtml, body) => (body ? `<section class="qi-sect"><h3>${titleHtml}</h3>${body}</section>` : "");
   const histList = (h, i) => `<ul class="qi-hist">${h.slice().reverse().map((x) => { const [w, s] = verdictOf(x.value); return `<li><span class="chip tag ${TAG_INK[s] || ""}">${esc(w)}</span><span>${esc(RUN_KIND[x.run] || x.run || "")}</span><span class="k">build ${buildA(x.build || "?")}</span><span class="when" title="${esc(when(x.utc))}">${esc(dayWord(x.utc))}</span>${i ? repLink(i, x) : ""}${x.why ? `<span class="why">${esc(x.why)}</span>` : ""}</li>`; }).join("")}</ul>`;
   // Every item's title has its link beside its number, as on Design Desk: a click copies a link that opens it.
   const LINK_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>`;
   const titleLink = (n) => `<button class="linkbtn" data-copy-link aria-label="Copy a link to ${esc(n || "this item")}" title="A link that opens ${esc(n || "this item")}: paste it in Slack, an issue or a message">${LINK_ICON}</button>`;
-  const head = (title, n, sub, rename = "") => `${back()}<h2${rename ? ` class="renamable"` : ""}>${esc(title)}${num(n)}${titleLink(n)}${rename}</h2>${sub ? `<div class="sub"><span>${sub}</span></div>` : ""}`;
+  const head = (title, n, sub, rename = "", up = "") => `${back()}${up ? `<div class="qi-up">${up}</div>` : ""}<h2${rename ? ` class="renamable"` : ""}>${esc(title)}${num(n)}${titleLink(n)}${rename}</h2>${sub ? `<div class="sub"><span>${sub}</span></div>` : ""}`;
   const PEN_ICON = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>`;
   const renameBtn = (ref) => /^(#\d+ (AC|IN)-\d+|S-\d+ AC-\d+|P-[a-z0-9-]+ AC-\d+)$/.test(ref) && mayCmd(`rename ${ref} to: x`)
     ? `<button class="linkbtn rename" data-rename="${esc(ref)}" aria-label="Rename this test" title="[Opens a dialog] Give this test a clearer name; Quality Inspector keeps it">${PEN_ICON}</button>` : "";
@@ -2552,7 +2596,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
         : bad ? e?.wrong || (r?.rep?.results?.[i.key]?.c ? wrongOf(i, e, r.rep.results[i.key].c, false) : "") || x.why || "" : "";
       const t = new Date(x.utc), ok = !isNaN(t);
       return `<li data-st="${st}"><span class="rw">${ok ? `<b title="${esc(when(x.utc))}">${esc(dayWord(x.utc))}</b> <span class="k">${esc(t.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" }))}</span>` : `<span class="k">?</span>`}</span>`
-        + `<span class="rb">build ${buildA(x.build || "?")}</span><span class="rs"><span class="chip tag ${TAG_INK[st] || ""}">${esc(w)}</span></span>`
+        + `<span class="rb">build ${buildA(x.build || "?")}</span><span class="rs"><span class="chip tag ${TAG_INK[st] || ""}">${esc(w)}</span>${stepInChip(e?.intervened)}</span>`
         + (sibs.length ? `<span class="rc">${cks.map(([t, m]) => ckMark(m, t, t.key === i.key)).join("")}</span>` : "")
         + `<span class="re">${why ? esc(why.length > 140 ? `${why.slice(0, 138)}…` : why) : ""}</span>`
         + `<span class="rl">${r ? `<button class="anchor" data-goto="runs" data-item="${esc(`${r.id}@${i.key}`)}" title="Opens this run: the steps and the screens">${esc(RUN_KIND[x.run] || "Run")} ${esc(r.id)}</button>` : `<span class="k">${esc(RUN_KIND[x.run] || x.run || "")}</span>`}</span></li>`; }).join("");
@@ -2592,8 +2636,8 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     // Each check: its name, its newest state and its last runs, oldest at the left.
     const list = `<ol class="qi-checks">${sibs.map((t) => { const mine = t.key === i.key, [w, s] = verdictOf(t.verdict?.value);
       const spark = (t.history || []).slice(-RUNS_SHOWN).map((y) => ckMark(checkIn(i, y, t), t, false, y)).join("");
-      const name = mine ? `<b>${esc(t.name || t.id)}</b> <span class="k">· this page</span>` : t.key ? `<button class="anchor" data-item="${esc(t.key)}">${esc(t.name || t.id)}</button>` : `<span class="k">Not in the catalog</span>`;
-      return `<li${mine ? " data-me" : ""}><span class="num">${esc(t.id)}</span><span class="cn">${name}</span><span class="chip tag ${TAG_INK[s] || ""}">${esc(w)}</span><span class="qi-spark" aria-label="The last runs of ${esc(t.id)}">${spark}</span></li>`; }).join("")}</ol>`;
+      const name = mine ? `<b>${esc(t.name || t.id)}</b> <span class="k">· this page</span>` : t.key ? esc(t.name || t.then || t.id) : `<span class="k">Not in the catalog</span>`;
+      return ckRow(t, { me: mine, nameHtml: name, tag: `<span class="chip tag ${TAG_INK[s] || ""}">${esc(w)}</span>`, spark }); }).join("")}</ol>`;
     return sect(`One walk, ${sibs.length} checks`, `<p class="k">${esc(text(c.title || ""))}${c.title ? " — " : ""}the test does its steps once and checks each criterion on the way. When a check fails, the walk stops: the checks after it are not reached.</p>${strip}${list}`);
   }
 
@@ -2621,10 +2665,11 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const mine = suiteOf(i);
     return head(i.name || i.id, refLabel(ref), `${refLabel(ref) !== ref ? `<span class="num" title="Its name in the profile">${esc(whole)}</span> · ` : ""}${mine ? `A check of the test <button class="anchor" data-goto="tests" data-item="test:${esc(mine.key)}">${esc(text(mine.title || mine.ref))}</button>` : `${esc(text(i.origin?.title || ""))} · <button class="anchor" data-goto="product" data-item="source:${esc(whole || "")}">No test: a criterion only</button>`} · <span title="${esc(TIER_TIP[i.tier] || "")}">Kept: ${esc(TIER[i.tier] || i.tier)}</span>`, renameBtn(ref))
       + statusBox(s, w, STATE_TIP[s], actions, now)
+      + stepInBox(stepInOf(i), stepInProposal(i))
       + upkeepBox(i)
       + bugSect(/^(#\d+ (AC|IN|EX)-\d+|S-\d+ AC-\d+|P-[a-z0-9-]+ AC-\d+)$/.test(ref) ? [ref] : [])
       + (i.summary ? `<p class="lead">${esc(i.summary)}</p>` : "")
-      + sect("What it checks", gwt.length ? `<dl class="qi-gwt">${gwt.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>${i.quote ? `<blockquote class="qi-quote">“${esc(i.quote)}”</blockquote>` : ""}` : "")
+      + sect("What it checks", gwt.length ? acRows(i) : "")
       + (mine ? sect("People", `<dl class="qi-gwt qi-facts">${peopleRows(mine, i.origin)}</dl>`) : "")
       + (i.still ? stillHtml(i, `${i.id} · its newest screenshot · ${dayWord(i.verdict?.utc)} · build ${i.verdict?.build || "?"}`) : "")
       + tpSect(i)
@@ -2641,13 +2686,19 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   const suiteStill = (x) => { const its = deciding(x).filter((i) => i.still).sort((a, b) => (["fail", "look"].includes(testState(b)) - ["fail", "look"].includes(testState(a))) || String(b.verdict?.utc || "").localeCompare(String(a.verdict?.utc || "")));
     return its[0] || x.its.find((i) => i.still) || null; };
   const stillHtml = (i, cap) => (i?.still ? `<figure class="qi-still"><button type="button" class="qi-thumb${["fail", "look"].includes(testState(i)) ? " fail" : ""}" data-shot="${esc(i.still_sharp || i.still)}" data-cap="${esc(cap)}" title="Shows the screenshot at its full size"><img data-img="${esc(i.still)}" alt="${esc(cap)}" /></button><figcaption class="k">${esc(cap)}</figcaption></figure>` : "");
+  // A short value with its explanation in the tooltip (the dotted line says there is one).
+  const tipped = (html, tip) => (tip ? `<span class="tipped" title="${esc(tip)}">${html}</span>` : html);
+  const cap1 = (t) => String(t || "").replace(/^./, (c) => c.toUpperCase());
+  const prLink = (p) => tipped(issueA(p.number, `PR #${p.number}`), `The pull request that closes the issue${p.state && p.state !== "merged" ? ` (${p.state})` : ""}${(p.assignees || []).filter((a) => a !== p.author).length ? `. Assigned to ${p.assignees.filter((a) => a !== p.author).join(", ")}` : ""}`);
   const prLine = (p) => `${issueA(p.number, `#${p.number}`)}${p.author ? ` by <b>${esc(p.author)}</b>` : ""}${(p.assignees || []).filter((a) => a !== p.author).length ? ` · assigned to ${esc(p.assignees.filter((a) => a !== p.author).join(", "))}` : ""}${p.state && p.state !== "merged" ? ` <span class="k">(${esc(p.state)})</span>` : ""}`;
   // The people of an issue or a scenario: who wrote the issue, who implemented it, who answers for the test.
   function peopleRows(x, o) {
     const [owner, how] = x ? testOwner(x) : [null, ""];
-    return (x ? factRow("Answerable for the test", `<b>${esc(owner)}</b> <span class="k">${esc(how)}</span>`, "Who answers for what the test checks") : "")
-      + (o?.kind === "issue" ? factRow("Issue written by", o.author ? `<b>${esc(o.author)}</b>` : `<span class="k">Not known: the issues listing did not say</span>`)
-        + factRow("Implemented by", (o.prs || []).length ? (o.prs || []).map(prLine).join("<br>") : implementers(o).length ? `<b>${esc(implementers(o).join(", "))}</b> <span class="k">assigned to the issue; no pull request with the QA label closes it</span>` : `<span class="k">Not known: no pull request with the QA label closes the issue, and nobody is assigned to it</span>`, "Who answers for whether it works: the author of the pull request that closes the issue")
+    return (x ? factRow("Test owner", tipped(`<b>${esc(owner)}</b>`, how), "Who answers for what the test checks") : "")
+      + (o?.kind === "issue" ? factRow("Issue author", o.author ? `<b>${esc(o.author)}</b>` : tipped(`<span class="k">Not known</span>`, "The issues listing did not say"))
+        + factRow("Implemented by", (o.prs || []).length ? (o.prs || []).map((p) => `${p.author ? `<b>${esc(p.author)}</b> · ` : ""}${prLink(p)}`).join("<br>")
+          : implementers(o).length ? tipped(`<b>${esc(implementers(o).join(", "))}</b> <span class="k">· no PR</span>`, "Assigned to the issue. No pull request with the QA label closes it.")
+          : tipped(`<span class="k">Not known</span>`, "No pull request with the QA label closes the issue, and nobody is assigned to it."), "Who answers for whether it works: the author of the pull request that closes the issue")
         : o?.kind === "scenario" && /^P-/.test(o.ref || "") && x?.group !== "product" ? factRow("Owner", o.owner ? `<b>${esc(o.owner)}</b>` : "") : "");
   }
   function suiteRuns(x) {
@@ -2659,6 +2710,19 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
       return `<li data-st="${st}"><span class="rw">${ok ? `<b title="${esc(when(r.utc))}">${esc(dayWord(r.utc))}</b> <span class="k">${esc(t.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" }))}</span>` : ""}</span><span class="rb">build ${buildA(r.build || "?")}</span><span class="rs"><span class="chip tag ${TAG_INK[st] || ""}">${esc(w)}</span></span>`
         + `<span class="re">${r.trigger?.who ? `by ${esc(r.trigger.who)}` : ""}</span><span class="rl"><button class="anchor" data-goto="runs" data-item="${esc(r.id)}" title="Opens this run: the steps and the screens">${esc(RUN_KIND[r.type] || "Run")} ${esc(r.id)}</button></span></li>`; }).join("")}</ol>`);
   }
+  // The test in plain words, from the user's side: the agent's `@qi-scenario` bullets (docs/test-authoring.md),
+  // else the steps of its checks as the run page says them — open, act, check — each once.
+  function plainSteps(x) {
+    if ((x.scenario || []).length) return { own: true, list: x.scenario };
+    const seen = new Set(), list = [];
+    for (const i of x.its.filter((y) => y.file)) for (const st of i.steps || []) {
+      const api = { open: "app.open", act: "agent.act", assert: "agent.assert" }[st.kind]; if (!api) continue;
+      const t = (st.kind === "assert" ? `Checks that ${stepSay(api, st.text).text.replace(/^./, (c) => c.toLowerCase())}` : stepSay(api, st.text).text).trim();
+      if (t && !seen.has(t)) { seen.add(t); list.push(cap1(t)); }
+    }
+    return { own: false, list: list.slice(0, 12) };
+  }
+  const FROM_SHORT = { product: "Product scenario", requested: "Request", proposed: "Proposal" };
   function renderSuite(x) {
     const st = suiteState(x), last = suiteLast(x), o = x.origin || {}, ref = x.ref, d = deciding(x), bad = ["fail", "look", "blocked"].includes(st);
     const lastRun = last && !last.row ? runOf(d.find((i) => i.verdict === last) || d[0], last) : null;
@@ -2673,24 +2737,26 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const [next] = nextOf(x), pic = suiteStill(x);
     const ms = upkeep().filter((m) => m.test === ref || x.its.some((i) => m.test === testNum(i)));
     const srcA = (label) => `<button class="anchor" data-goto="product" data-item="source:${esc(ref)}">${esc(label)}</button>`;
-    const about = `<dl class="qi-gwt qi-facts">`
-      + factRow("From", `${esc(testKinds[x.group])}${x.asked?.via ? ` <span class="k">· ${esc(VIA_WORD[x.asked.via] || "")}</span>` : ""}`)
-      + (o.kind === "issue" ? factRow("Issue", `${issueA(o.number)} ${esc(text(o.title || ""))}`) : factRow("Scenario", `${srcA(o.title || ref)} <span class="num">${esc(refLabel(ref))}</span>`))
+    const plain = plainSteps(x);
+    const about = (plain.list.length ? `<ol class="qi-plain">${plain.list.map((t) => `<li>${esc(t)}</li>`).join("")}</ol>${plain.own ? "" : `<p class="k">${tipped("From the test's steps", "Quality Inspector describes the test in plain words the next time it runs or repairs it.")}</p>`}` : "")
+      + `<dl class="qi-gwt qi-facts">`
+      + (o.kind === "issue" ? factRow("Issue", `${issueA(o.number)} ${esc(text(o.title || ""))}`, x.asked?.via ? `Tested ${VIA_WORD[x.asked.via] || ""}`.trim() : "")
+        : factRow(FROM_SHORT[x.group] || "Scenario", `${srcA(o.title || ref)} <span class="num">${esc(refLabel(ref))}</span>`, x.asked?.via ? `Asked ${VIA_WORD[x.asked.via] || ""}`.trim() : ""))
       + peopleRows(x, o)
       + factRow("First run", whenHtml(x.first_run))
       + factRow("Last run", last ? `${whenHtml(last.utc)} · build ${buildA(last.build || "?")}${lastRun ? ` · <button class="anchor" data-goto="runs" data-item="${esc(lastRun.id)}">${esc(lastRun.id)}</button>` : last.row ? ` <span class="k">· the result of each check is no longer kept</span>` : ""}` : `<span class="k">It has not run yet</span>`)
-      + factRow("Next run", esc(next))
-      + factRow("Kept", `${esc(TIER[x.tier] || x.tier || "")} <span class="k">${esc(TIER_TIP[x.tier] || "")}${x.promoted_utc ? ` Since ${esc(day(x.promoted_utc))}.` : ""}</span>`)
+      + factRow("Next run", (([short, ...why]) => tipped(esc(short), cap1(why.join(": "))))(String(next).split(": ")))
+      + factRow("Kept", tipped(esc(TIER[x.tier] || x.tier || ""), `${TIER_TIP[x.tier] || ""}${x.promoted_utc ? ` Since ${day(x.promoted_utc)}.` : ""}`))
       + `</dl>`;
     const checks = `<ol class="qi-checks">${x.its.map((i) => { const [w, s] = running(i) ? ["Running", "running"] : [verdictOf(i.verdict?.value)[0], testState(i)];
       const spark = (i.history || []).slice(-RUNS_SHOWN).map((y) => { const [ww, ss] = verdictOf(y.value); return `<span class="qi-dm" data-s="${esc(ss)}" title="${esc(`${ww} · ${dayWord(y.utc)}, build ${y.build || "?"}`)}"></span>`; }).join("");
-      return `<li><span class="num">${esc(i.id)}</span><span class="cn"><button class="anchor" data-item="${esc(i.key)}">${esc(i.name || i.then || i.id)}</button>${i.kind === "exploration" ? ` <span class="k">· beyond the criteria, never decides the result</span>` : ""}</span><span class="chip tag ${TAG_INK[s] || ""}">${esc(w)}</span><span class="qi-spark" aria-label="The last runs of ${esc(i.id)}">${spark}</span></li>`; }).join("")}</ol>`;
+      return ckRow(i, { nameHtml: esc(i.name || i.then || i.id), note: (i.kind === "exploration" ? ` <span class="k">· beyond the criteria, never decides the result</span>` : "") + stepInChip(stepInOf(i)), tag: `<span class="chip tag ${TAG_INK[s] || ""}">${esc(w)}</span>`, spark }); }).join("")}</ol>`;
     return head(x.title || ref, refLabel(ref), `${refLabel(ref) !== ref ? `<span class="num" title="Its name in the profile">${esc(ref)}</span> · ` : ""}${esc(testKinds[x.group])} · <span title="${esc(TIER_TIP[x.tier] || "")}">Kept: ${esc(TIER[x.tier] || x.tier || "")}</span>`)
       + statusBox(st, SUITE_WORD[st], `${d.filter((i) => testState(i) === "pass").length} of ${d.length} checks pass on their newest run.`, actions, now)
       + (ms.length ? `<div class="qi-upkeep">${ms.map((m) => `<p><b>${esc(UPKEEP_KIND[m.kind] || human(m.kind))}: Quality Inspector waits for your decision.</b> <button class="anchor" data-goto="tests" data-item="${esc(m.id)}">Open ${esc(m.id)}</button></p>`).join("")}</div>` : "")
       + (x.summary ? `<p class="lead">${esc(x.summary)}</p>` : o.summary ? `<p class="lead">${esc(o.summary)}</p>` : "")
       + `<div class="qi-about">${sect("About this test", about)}${pic ? stillHtml(pic, `${pic.id} · ${dayWord(pic.verdict?.utc)} · build ${pic.verdict?.build || "?"}`) : ""}</div>`
-      + sect(`Its checks · ${x.its.length}`, `<p class="k">Each check is one criterion the test checks. Open a check for its steps, its screens and its runs.</p>${checks}`)
+      + sect(`Its checks · ${x.its.length}`, `<p class="k">Each check is one criterion the test checks. Click a row for its criterion; open the check for its steps, its screens and its runs.</p>${checks}`)
       + (x.crit.length ? sect(`Criteria it does not check · ${x.crit.length}`, `<ul class="qi-list">${x.crit.map((i) => `<li><span class="num">${esc(i.id)}</span> ${esc(i.name || i.then || "")} <span class="k">— ${esc(noTestWhy(i))}</span></li>`).join("")}</ul><p>${srcA("Open its criteria")} to make a test of them.</p>`) : "")
       + suiteRuns(x)
       + sect("Screens it opens", (() => { const ps = [...new Set(x.its.flatMap((i) => i.pages || []))]; return ps.length ? `<ul class="qi-list">${ps.map((p) => `<li><button class="anchor" data-goto="product" data-item="screen:${esc(p)}">${esc(p)}</button></li>`).join("")}</ul>` : ""; })());
@@ -2726,9 +2792,9 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const actions = [cmdBtn(writeCmd(ref), covered ? "Test it again" : "Write its tests", covered ? "Quality Inspector tests the whole issue or scenario again and writes a test for each criterion it can" : "Quality Inspector writes a test for each criterion it can, and runs it", covered < x.its.length),
       mayCmd("test this scenario: On the page /: xxxxxxxxxx") ? `<button class="btn" data-scen-from="${esc(ref)}" title="[Opens a dialog] The chosen criteria become a new scenario in your words: you can change them before you send it">Make a scenario from the chosen…</button>` : ""].join("");
     const crit = `<ol class="qi-crit">${x.its.map((i) => { const t = i.file ? suiteOf(i) : null, s = i.file ? testState(i) : "none", [vw] = verdictOf(i.verdict?.value);
-      const gwt = [["Given", i.given], ["When", i.when], ["Then", i.then]].filter(([, v]) => v);
-      return `<li><label class="ck"><input type="checkbox" name="crit" value="${esc(i.key)}"${i.file ? "" : " checked"} aria-label="Choose ${esc(i.id)}" /></label><div><div class="t"><span class="num">${esc(i.id)}</span> <b>${esc(i.name || i.then || i.id)}</b></div>`
-        + (gwt.length ? `<dl class="qi-gwt">${gwt.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "") + (i.quote ? `<blockquote class="qi-quote">“${esc(i.quote)}”</blockquote>` : "")
+      const id = `crit-${esc(i.key).replace(/[^\w-]/g, "-")}`;
+      return `<li><input class="ck" type="checkbox" id="${id}" name="crit" value="${esc(i.key)}"${i.file ? "" : " checked"} /><div><label class="t" for="${id}"><span class="num">${esc(i.id)}</span> <b>${esc(i.name || i.then || i.id)}</b></label>`
+        + acRows(i)
         + `<p class="k">${t ? `Checked by <button class="anchor" data-goto="tests" data-item="${esc(i.key)}">${esc(i.id)} of ${esc(t.title || t.ref)}</button> ${dot(s, i.file && i.verdict ? vw : "Not run yet")}` : `No test: ${esc(noTestWhy(i))}.`}</p></div></li>`; }).join("")}</ol>`;
     return head(o.title || ref, refLabel(ref), `${refLabel(ref) !== ref ? `<span class="num" title="Its name in the profile">${esc(ref)}</span> · ` : ""}${o.kind === "issue" ? `Issue ${issueA(o.number)}` : esc(testKinds[GROUP_OF(o)] || "Scenario")} · ${plural(x.its.length, "criterion", "criteria")}`)
       + statusBox(st, w, "How many of its criteria a written test checks.", actions)
@@ -2739,23 +2805,26 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
       + sect(`Criteria · ${x.its.length}`, `<p class="k">Choose the criteria a new scenario should check, then press <b>Make a scenario from the chosen</b>. The criteria with no test are chosen first.</p><form class="qi-critform" data-crit-of="${esc(ref)}">${crit}</form>`);
   }
   // An upkeep proposal (M-n): what changed for a kept test, what Quality Inspector proposes, the person's word.
-  const upkeepDo = (m) => (m.kind === "rework" && m.proposal === "rewrite" ? "Use the new way" : UPKEEP_DO[m.proposal] || m.proposal);
+  const upkeepDo = (m) => (m.kind === "rework" && m.proposal === "rewrite" ? "Use the new way" : m.kind === "intervention" && m.proposal === "rewrite" ? "Add the step to the test" : UPKEEP_DO[m.proposal] || m.proposal);
   function renderUpkeep(m) {
     const t = byRef(m.test), act = (k, label, tip, primary) => cmdBtn(`${k} ${m.id}`, label, tip, primary);
-    const newWay = m.kind === "rework" && m.proposal === "rewrite";
+    const newWay = m.kind === "rework" && m.proposal === "rewrite", stepIn = m.kind === "intervention", prep = stepIn && m.proposal === "prepare";
     const because = (m.because || []).map((b) => `<li>${b.issue ? issueA(b.issue, `Issue #${b.issue}`) : issueA(b.pr, `PR #${b.pr}`)} ↗${b.quote ? ` <q>${esc(b.quote)}</q>` : ""}</li>`).join("");
     const ways = (m.before?.length || m.after?.length) ? `<div class="qi-ways"><div class="was"><h4>The old way</h4><ol>${(m.before || []).map((x) => `<li>${esc(x)}</li>`).join("")}</ol></div>`
       + `<div class="now"><h4>The new way</h4><ol>${(m.after || []).map((x, k) => `<li class="${(m.before || [])[k] === x ? "" : "chg"}">${esc(x)}</li>`).join("")}</ol></div></div>` : "";
-    const diff = m.diff ? `<details class="qi-fold"><summary>The change to the test file</summary><pre class="qi-diff">${String(m.diff).split("\n").map((l) => `<span data-d="${l.startsWith("+") && !l.startsWith("+++") ? "add" : l.startsWith("-") && !l.startsWith("---") ? "del" : ""}">${esc(l)}</span>`).join("\n")}</pre></details>` : "";
+    const diff = m.diff ? `<details class="qi-fold"><summary>${prep ? "The change to the preparation (lib/prepare.ts)" : "The change to the test file"}</summary><pre class="qi-diff">${String(m.diff).split("\n").map((l) => `<span data-d="${l.startsWith("+") && !l.startsWith("+++") ? "add" : l.startsWith("-") && !l.startsWith("---") ? "del" : ""}">${esc(l)}</span>`).join("\n")}</pre></details>` : "";
     return head(UPKEEP_KIND[m.kind] || human(m.kind), m.id, t ? `<button class="anchor" data-goto="tests" data-item="${esc(t.key)}">${esc(t.name || "")} <span class="num">${esc(m.test)}</span></button>` : esc(m.test))
-      + statusBox("look", "Needs a decision", newWay ? "The test did not pass. Quality Inspector found a new way to do its steps and waits for your word before it changes the test." : "Quality Inspector waits for a person's word before it changes a kept test.",
-        [act("accept", newWay ? "Use the new way" : `Accept: ${(UPKEEP_DO[m.proposal] || m.proposal).toLowerCase()}`, newWay ? "Quality Inspector changes the steps of the test to the new way, runs it, and records the change. The check does not change." : "Quality Inspector does what it proposes", true),
-          act("keep", "Keep it as it is", newWay ? "The test stays as it is and fails while the product does not do the old way" : "Nothing changes; the proposal closes"),
+      + statusBox("look", "Needs a decision", stepIn ? "A test stopped on a screen it did not expect. Quality Inspector stepped in so that the test could go on. Should the test do this without help next time?" : newWay ? "The test did not pass. Quality Inspector found a new way to do its steps and waits for your word before it changes the test." : "Quality Inspector waits for a person's word before it changes a kept test.",
+        [stepIn ? act("accept", prep ? "Add it to the preparation" : "Add the step to the test", prep ? "Every run does this step after the sign-in, before the tests, when the screen shows. The tests do not change." : "The step goes into the test before its check, and the test runs again. The check does not change.", true) : act("accept", newWay ? "Use the new way" : `Accept: ${(UPKEEP_DO[m.proposal] || m.proposal).toLowerCase()}`, newWay ? "Quality Inspector changes the steps of the test to the new way, runs it, and records the change. The check does not change." : "Quality Inspector does what it proposes", true),
+ stepIn ? act("keep", "Leave it: it was one time", "Nothing changes. If the same screen shows again, Quality Inspector steps in the same way and does not ask again.") : act("keep", "Keep it as it is", newWay ? "The test stays as it is and fails while the product does not do the old way" : "Nothing changes; the proposal closes"),
           more([act("rewrite", "Rewrite the test", "Quality Inspector writes the test anew"), act("retire", "Retire the test", "The test stops running")].filter(Boolean))].join(""), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?")}`)
       + (noSpec(m) ? `<div class="qi-nospec" role="note"><b>No issue or pull request asks for this change.</b> The product does this in a new way, but no specification says so. It can be a regression: make sure that the change is intended before you use the new way.</div>` : "")
       + (because ? sect("Why it changed", `<ul class="qi-list">${because}</ul>`) : "")
-      + sect("What changed", m.basis ? `<p>${esc(m.basis)}</p>` : "")
-      + (ways ? sect("The steps before the check", ways + (m.found ? `<p class="k">Where Quality Inspector found the new way: ${esc(m.found)}</p>` : "")) : sect("What Quality Inspector proposes", `<p>${esc(upkeepDo(m))}.</p>`))
+      + (stepIn ? sect("What Quality Inspector saw", `<p>${esc(m.saw || m.basis || "")}</p>`) + sect("What it did", m.did ? `<p>${esc(m.did)}</p>` : "")
+        + sect("The step it proposes", m.step ? `<p>${esc(m.step)}</p><p class="k">${prep ? "In the preparation: after the sign-in, for every test, only when the screen shows." : "In the test, before its check."}</p>` : "")
+        + sect(`Tests the same screen stopped${(m.stopped || []).length ? ` · ${m.stopped.length}` : ""}`, (m.stopped || []).length ? `<ul class="qi-list">${m.stopped.map((r) => { const t2 = byRef(r); return `<li>${t2 ? `<button class="anchor" data-item="${esc(t2.key)}">${esc(t2.name || r)}</button>` : esc(r)} <span class="num">${esc(r)}</span></li>`; }).join("")}</ul>` : "")
+        : sect("What changed", m.basis ? `<p>${esc(m.basis)}</p>` : ""))
+      + (ways ? sect("The steps before the check", ways + (m.found ? `<p class="k">Where Quality Inspector found the new way: ${esc(m.found)}</p>` : "")) : stepIn ? "" : sect("What Quality Inspector proposes", `<p>${esc(upkeepDo(m))}.</p>`))
       + diff
       + sect("The test", t ? `<p><button class="anchor" data-item="${esc(t.key)}">${esc(t.name || t.id)} <span class="num">${esc(testLabel(t))}</span></button></p>` : "");
   }
@@ -2818,7 +2887,8 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
       + `<p class="hint">Questions about this request go to its own chat: <b>Ask Quality Inspector</b> in the corner.</p>`;
   }
   // A test's open proposals as a box on its page and in a report: what waits, with its warning.
-  const upkeepBox = (i) => { const ms = i ? upkeepFor(i) : []; if (!ms.length) return "";
+  // A step-in's proposal is linked from its step-in box (stepInBox) where that box shows.
+  const upkeepBox = (i) => { const ms = i ? upkeepFor(i).filter((m) => !(m.kind === "intervention" && stepInOf(i))) : []; if (!ms.length) return "";
     return `<div class="qi-upkeep">${ms.map((m) => `<p><b>${m.kind === "rework" && m.proposal === "rewrite" ? "A new way to do this test waits for your decision." : `${esc(UPKEEP_KIND[m.kind] || human(m.kind))}: Quality Inspector waits for your decision.`}</b> `
       + `<button class="anchor" data-goto="tests" data-item="${esc(m.id)}">Open ${esc(m.id)}</button>${noSpec(m) ? ` <span class="chip tag warn">No issue or PR for this change</span>` : ""}</p>`).join("")}</div>`; };
   // A feature or a collection: its tests, run together, and its criteria as Gherkin.
@@ -2839,13 +2909,13 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   // the report artifact, linked. The list at the left walks the reports; the report has no Previous or Next of its own.
   const ST_WORD = { passed: ["Passed", "pass"], failed: ["Failed", "fail"], flaky: ["Flaky", "look"], "timed-out": ["Timed out", "blocked"], interrupted: ["Stopped", "blocked"], skipped: ["Skipped", "none"], "not-reached": ["Not reached", "none"], missing: ["No run", "none"], "no-test": ["No test", "none"] };
   const secs = (ms) => (ms == null ? "" : ms < 1000 ? `${ms} ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 60000)} min`);
-  function sideHtml(x, title, build, name) {
+  function sideHtml(x, title, build, name, stepAt = null) {
     if (!x) return "";
     const [w, s] = ST_WORD[x.st] || [x.st, "none"], failed = (x.steps || []).some((st) => st[2] === "failed" || st[2] === "timed-out");
     return `<div class="qi-side"><div class="qi-side-h"><b>${esc(title)}</b>${build ? `<span class="k">build ${buildA(build)}</span>` : ""}<span class="grow"></span>${dot(s, w)}${stw(s, w)}${x.ms != null ? `<span class="k">${esc(secs(x.ms))}</span>` : ""}</div>`
       + (x.err ? `<p class="qi-err">${esc(x.err)}</p>` : "")
       + (x.video ? `<div><button type="button" class="btn small" data-video="${esc(x.video)}" data-cap="${esc(`${name || ""} · ${title}${build ? `, build ${build}` : ""}`)}" title="[Opens a dialog] Plays the video of this test on the page">▶ Play the video</button></div>` : "")
-      + (walkable(x) ? walkList(x) : x.shots?.length ? `<div class="qi-shots">${x.shots.map((sh) => `<figure>${shotBtn(sh)}<figcaption>${esc(sh.cap)}</figcaption></figure>`).join("")}</div>` : "")
+      + (walkable(x) ? walkList(x, stepAt ? { stepAt } : null) : x.shots?.length ? `<div class="qi-shots">${x.shots.map((sh) => `<figure>${shotBtn(sh)}<figcaption>${esc(sh.cap)}</figcaption></figure>`).join("")}</div>` : "")
       + (walkable(x) ? "" : x.steps?.length ? `<details class="qi-steplist"${failed ? " open" : ""}><summary>Steps · ${x.steps.length + (x.more || 0)}</summary><ol>${x.steps.map(([api, label, st, ms]) => `<li class="${st === "failed" || st === "timed-out" ? "bad" : ""}"><span class="wl">${stepLine(api, label)}</span><span class="k">${esc(ST_WORD[st]?.[0] || "")}${ms != null ? ` · ${esc(secs(ms))}` : ""}</span></li>`).join("")}${x.more ? `<li class="k">… ${x.more} more steps in the full report</li>` : ""}</ol></details>` : "")
       + `</div>`;
   }
@@ -2855,7 +2925,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   // A shot's frames (catalog.mjs → frameOf): boxes as parts of the shot's width, drawn over it at any size.
   const framesHtml = (f) => f?.boxes?.length ? `<span class="qi-frames" data-by="${esc(f.by)}" aria-hidden="true">${f.boxes.map(([x, y, w, h]) => `<i style="left:${x * 100}%;width:${w * 100}%;margin-top:${y * 100}%;padding-top:${h * 100}%"></i>`).join("")}</span>` : "";
   // A shot button carries what the full-size view says beside it: what is wrong, where to look, the step.
-  const shotData = (sh, ctx) => [["frame", sh.frame ? JSON.stringify(sh.frame) : ""], ["wrong", ctx?.wrong], ["where", ctx?.where], ["step", ctx?.step], ["nobox", ctx?.nobox]]
+  const shotData = (sh, ctx) => [["frame", sh.frame ? JSON.stringify(sh.frame) : ""], ["wrong", ctx?.wrong], ["expected", ctx?.expected], ["where", ctx?.where], ["step", ctx?.step], ["nobox", ctx?.nobox]]
     .filter(([, v]) => v).map(([k, v]) => ` data-${k}="${esc(v)}"`).join("");
   const shotBtn = (sh, cls = "", ctx = null) => sh.img ? `<button type="button" class="qi-thumb${cls}" data-shot="${esc(sh.img)}" data-cap="${esc(sh.cap)}"${shotData(sh, ctx)} title="Shows the screenshot at its full size${ctx?.wrong ? ", with what is wrong" : ""}"><img data-img="${esc(sh.img)}" alt="${esc(sh.cap)}" />${framesHtml(sh.frame)}</button>` : `<div class="qi-thumb none">Not on this page</div>`;
   // A step in plain words (docs/dashboard-page.md → The walk): who did it — the tester, or the product
@@ -2912,8 +2982,8 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const bad = (st) => st === "failed" || st === "timed-out";
     const legend = `<p class="qi-who-key k">${whoChip("tester")} what the test did · ${whoChip("product")} what ${esc(productName() === "The product" ? "the product" : productName())} showed · hold the pointer on a step for its technical form</p>`;
     return legend + `<ol class="qi-walk">${(x.steps || []).map(([api, label, st, ms], n) => { const pics = byAt.get(n) || [], say = stepSay(api, label);
-      const shotCtx = (sh) => sh.fail || sh.frame ? { wrong: ctx?.wrong || (sh.frame?.saw ?? ""), where: ctx?.where, step: `Step ${n + 1} · ${say.text}`, nobox: sh.fail && !sh.frame && /getBy/.test(String(label)) ? "1" : "" } : null;
-      return `<li class="${bad(st) ? "bad" : ""}${pics.length ? " pic" : ""}" data-who="${say.who}"><span class="wn">${n + 1}</span><div class="wb"><div class="wl">${stepLine(api, label)}${bad(st) ? stw("fail", ST_WORD[st][0]) : ""}${ms != null ? `<span class="k">${esc(secs(ms))}</span>` : ""}</div>`
+      const shotCtx = (sh) => sh.fail || sh.frame ? { wrong: ctx?.wrong || (sh.frame?.saw ?? ""), expected: ctx?.expected, where: ctx?.where, step: `Step ${n + 1} · ${say.text}`, nobox: sh.fail && !sh.frame && /getBy/.test(String(label)) ? "1" : "" } : null;
+      return `<li class="${bad(st) ? "bad" : ""}${pics.length ? " pic" : ""}${ctx?.stepAt === n + 1 ? " stepin" : ""}" data-who="${say.who}"><span class="wn">${n + 1}</span><div class="wb"><div class="wl">${stepLine(api, label)}${ctx?.stepAt === n + 1 ? `<span class="chip tag stepin" title="The test stopped at this step; Quality Inspector stepped in, and the test went on">Stepped in here</span>` : ""}${bad(st) ? stw("fail", ST_WORD[st][0]) : ""}${ms != null ? `<span class="k">${esc(secs(ms))}</span>` : ""}</div>`
         + (pics.length ? `<div class="wp">${pics.map((sh) => `<figure>${shotBtn(sh, sh.fail ? " fail" : "", shotCtx(sh))}<figcaption>${esc(sh.cap)}</figcaption></figure>`).join("")}</div>` : "") + `</div></li>`; }).join("")}`
       + (x.more ? `<li class="k"><span class="wn">…</span><div>${x.more} more steps in the full report</div></li>` : "") + `</ol>`;
   }
@@ -2930,6 +3000,9 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const re = /^\/(.*)\/[a-z]*$/.exec(l); if (!re || !/\\|\[|\+|\*/.test(re[1])) return l;
     return re[1].replace(/^\^|\$$/g, "").replace(/\[[^\]]*\][+*]?|\.[+*]|\\d[+*]?|\\w[+*]?/g, "…").replace(/\\(.)/g, "$1"); };
   // What is wrong, alone: what the frame shows, else the agent's `wrong`, else the step that failed.
+  // What the agent expected and what was there instead (docs/reporting.md → `expected` and `wrong`); a run
+  // without its words: the criterion's Then and the step that failed.
+  const wrongHtml = (expected, wrong) => `<dl class="qi-gwt qi-wrong">${expected ? `<dt>Expected</dt><dd>${esc(expected)}</dd>` : ""}<dt>Instead</dt><dd>${wrong ? esc(wrong) : `<span class="k">Not described: the run kept only its result</span>`}</dd></dl>`;
   function wrongOf(i, e, x, newest) {
     if (newest && i?.marked === "agent" && i.mark_saw) return i.mark_saw;
     if (e?.wrong) return e.wrong;
@@ -2963,11 +3036,11 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const now = marked ? { img: i.still_sharp || i.still, cap: `${testLabel(i)} — ${i.mark_saw || "the failing check"}` } : fs ? { ...fs, cap: `${testLabel(i)} — the screen at the failure` } : null;
     const frame = marked ? (i.marked === "test" ? "The red frame marks the check that failed." : "The orange frame marks what is wrong.") : "";
     const n = failAt(x), fst = n >= 0 ? x.steps[n] : null;
-    const ctx = { wrong, where, step: fst ? `Step ${n + 1} · ${stepSay(fst[0], fst[1]).text}` : "", nobox: !marked && !now?.frame && /getBy/.test(String(fst?.[1] || "")) ? "1" : "" };
+    const ctx = { wrong, expected: e?.expected || i.then || "", stepAt: e?.intervened?.at || null, where, step: fst ? `Step ${n + 1} · ${stepSay(fst[0], fst[1]).text}` : "", nobox: !marked && !now?.frame && /getBy/.test(String(fst?.[1] || "")) ? "1" : "" };
     const pic = (sh, cls) => shotBtn(sh, cls, cls ? ctx : null);
     const exp = [i.given && ["Given", i.given], i.when && ["When", i.when], i.then && ["Then", i.then]].filter(Boolean);
     const pics = now || wrong ? `<div class="qi-fail${ok && now ? " two" : ""}">`
-      + `<figure class="now">${now ? pic(now, " fail") : ""}<figcaption><h4>What is wrong</h4>${wrong ? `<p>${esc(wrong)}</p>` : `<p class="k">The run says no more than its result.</p>`}${frame ? `<p class="k"><span class="mk" data-by="${esc(i.marked)}"></span>${frame}</p>` : ""}</figcaption></figure>`
+      + `<figure class="now">${now ? pic(now, " fail") : ""}<figcaption><h4>What is wrong</h4>${wrongHtml(ctx.expected, wrong)}${frame ? `<p class="k"><span class="mk" data-by="${esc(i.marked)}"></span>${frame}</p>` : ""}</figcaption></figure>`
       + (ok && now ? `<figure class="ok">${pic({ img: ok.sh.img, cap: `${testLabel(i)} — how it should look` }, "")}<figcaption><h4>How it should look</h4><p class="k">${ok.from}.</p></figcaption></figure>` : "")
       + `</div>` : "";
     const gwt = exp.length ? `<div class="qi-exp"><h4>Expected</h4><dl class="qi-gwt">${exp.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>` : "";
@@ -3004,6 +3077,16 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   }
   const newFailures = (r) => { const prev = before(r); if (!prev) return 0; const bad = (v) => ["fail", "look", "blocked"].includes(verdictOf(v)[1]); const was = new Map((prev.entries || []).map((e) => [e.key, e.value]));
     return (r.entries || []).filter((e) => bad(e.value) && was.has(e.key) && !bad(was.get(e.key))).length; };
+  // The way from a report back to its test: an issue's or a scenario's run goes to that test; a nightly
+  // run, to the test or check whose page opened it.
+  function runUp(r) {
+    const own = (r.type === "issue" || r.type === "scenario") ? suiteByRef(r.ref) : null;
+    const came = !own && S.came?.tab === "tests" ? S.came.item : null;
+    const x = own || (/^test:/.test(came || "") ? suites().find((y) => `test:${y.key}` === came) : null), i = !x && came ? tests().find((y) => y.key === came) : null;
+    if (x) return `<button class="btn small" data-goto="tests" data-item="test:${esc(x.key)}" title="Back to the test of this report">← ${esc(text(x.title || x.ref))}</button>`;
+    if (i && (r.entries || []).some((e) => e.key === i.key)) return `<button class="btn small" data-goto="tests" data-item="${esc(i.key)}" title="Back to the check that opened this report">← ${esc(i.name || i.id)}</button>`;
+    return "";
+  }
   function renderRun(r) {
     const [w, s] = verdictOf(r.verdict);
     const c = Object.entries(r.counts || {}).filter(([, n]) => n);
@@ -3012,13 +3095,13 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const video = !playsHere && safeUrl(r.report) ? `<a class="btn" href="${safeUrl(r.report)}" target="_blank" rel="noopener noreferrer" title="The videos of this run are no longer kept here. Its report, in a new tab, keeps them.">The report with the videos ↗</a>` : "";
     const results = (r.entries || []).map((e) => {
       const i = tests().find((x) => x.key === e.key), x = rep[e.key], [ew, es] = verdictOf(e.value);
-      return `<details class="qi-res" data-key="${esc(e.key)}"${es === "fail" || es === "look" || es === "blocked" ? " open" : ""}><summary><span class="t">${esc(i?.name || e.key)}</span><span class="num">${esc(i ? testLabel(i) : "")}</span>${dot(es, ew)}${stw(es, ew)}</summary>`
-        + `<div class="qi-res-b">${upkeepBox(i)}${["fail", "look", "blocked"].includes(es) ? failView(i, x?.c ? { r, x: x.c, e, res: x } : null, i && i.verdict?.utc === r.utc) + (e.why ? `<details class="qi-fold"><summary>The agent's note</summary><p class="qi-note">${esc(e.why)}</p></details>` : "") : e.why ? `<p>${esc(e.why)}</p>` : ""}${i ? `<p class="k"><button class="anchor" data-goto="tests" data-item="${esc(i.key)}">Open the test</button></p>` : ""}`
-        + (x ? (["fail", "look", "blocked"].includes(es) ? `<details class="qi-fold"><summary>The steps on the new build and on the last release</summary><div class="qi-sides">${sideHtml(x.c, "New build", r.build, i?.name)}${sideHtml(x.b, "Last release", r.baseline, i?.name)}</div></details>`
-          : `<div class="qi-sides">${sideHtml(x.c, "New build", r.build, i?.name)}${sideHtml(x.b, "Last release", r.baseline, i?.name)}</div>`) : `<p class="k">The steps and screenshots of this test are not on the page. ${video ? "The full report has them." : ""}</p>`)
+      return `<details class="qi-res" data-key="${esc(e.key)}"${es === "fail" || es === "look" || es === "blocked" ? " open" : ""}><summary><span class="t">${esc(i?.name || e.key)}</span><span class="num">${esc(i ? testLabel(i) : "")}</span>${dot(es, ew)}${stw(es, ew)}${stepInChip(e.intervened)}</summary>`
+        + `<div class="qi-res-b">${stepInBox(e.intervened, i ? stepInProposal(i) : null)}${upkeepBox(i)}${["fail", "look", "blocked"].includes(es) ? failView(i, x?.c ? { r, x: x.c, e, res: x } : null, i && i.verdict?.utc === r.utc) + (e.why ? `<details class="qi-fold"><summary>The agent's note</summary><p class="qi-note">${esc(e.why)}</p></details>` : "") : e.why ? `<p>${esc(e.why)}</p>` : ""}${i ? `<p class="k"><button class="anchor" data-goto="tests" data-item="${esc(i.key)}">Open the test</button></p>` : ""}`
+        + (x ? (["fail", "look", "blocked"].includes(es) ? `<details class="qi-fold"><summary>The steps on the new build and on the last release</summary><div class="qi-sides">${sideHtml(x.c, "New build", r.build, i?.name, e.intervened?.at)}${sideHtml(x.b, "Last release", r.baseline, i?.name)}</div></details>`
+          : `<div class="qi-sides">${sideHtml(x.c, "New build", r.build, i?.name, e.intervened?.at)}${sideHtml(x.b, "Last release", r.baseline, i?.name)}</div>`) : `<p class="k">The steps and screenshots of this test are not on the page. ${video ? "The full report has them." : ""}</p>`)
         + `</div></details>`;
     }).join("");
-    return head(runTitle(r), r.id, `${esc(when(r.utc))} · build ${buildA(r.build || "?")}${r.baseline ? ` against the last release ${esc(r.baseline)}` : ""}`)
+    return head(runTitle(r), r.id, `${esc(when(r.utc))} · build ${buildA(r.build || "?")}${r.baseline ? ` against the last release ${esc(r.baseline)}` : ""}`, "", runUp(r))
       + statusBox(s, w, STATE_TIP[s], video, [r.trigger?.why && esc(r.trigger.why), r.secs && `took ${Math.round(r.secs / 60)} min`].filter(Boolean).join(" · "))
       + (a?.summary ? `<p class="lead">${esc(a.summary)}</p>` : "")
       + sinceBefore(r)
@@ -4057,7 +4140,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const mark = frame ? `<p class="qi-shotkey"><span class="mk" data-by="${esc(frame.by)}"></span>${frame.by === "test" ? "The red frame marks the check that failed." : "The orange frame marks what is wrong."}${frame.saw && frame.saw !== d.wrong ? ` ${esc(frame.saw)}` : ""}</p>`
       : burned ? `<p class="qi-shotkey">The frame on the picture marks what is wrong.</p>`
       : d.nobox ? `<p class="qi-shotkey k">No frame: what the test looked for is not on this screen. Look for where it should be.</p>` : "";
-    why.innerHTML = d.wrong || d.where || frame ? `<h4>What is wrong</h4><p>${esc(d.wrong || frame?.saw || "The run says no more than its result.")}</p>${mark}`
+    why.innerHTML = d.wrong || d.where || frame ? `<h4>What is wrong</h4>${wrongHtml(d.expected, d.wrong || frame?.saw || "")}${mark}`
       + (d.where ? `<h4>Where to look</h4>${wherePath(d.where)}` : "") + (d.step ? `<h4>The step</h4><p class="k">${esc(d.step)}</p>` : "") : "";
     why.hidden = !why.innerHTML; $("#shot-dialog").classList.toggle("has-why", !why.hidden);
     $("#shot-dialog").showModal();
@@ -4154,7 +4237,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     if (t.matches("[data-reload]")) { location.reload(); return; }
     if (t.matches("[data-ask-page]")) { askTest({ page: t.dataset.askPage, control: t.dataset.askControl }); return; }
     if (t.matches("[data-filter]")) { const [k, v] = t.dataset.filter.split(":"); S[k] = v; store.set(`qi-${k}`, v); if (!k.endsWith("Page") && !t.closest(".qi-tiles")) S.item = S.item; draw(); return; }
-    if (t.matches("[data-item]")) { if (t.dataset.goto) S.tab = t.dataset.goto; S.item = t.dataset.item; placeProduct(); draw(); }
+    if (t.matches("[data-item]")) { S.came = S.item ? { tab: S.tab, item: S.item } : null; if (t.dataset.goto) S.tab = t.dataset.goto; S.item = t.dataset.item; placeProduct(); draw(); }
   });
   // An open More closes on a click outside it, on Escape, and once something in it is picked.
   // A menu opens under its ⋯ to the right; where that runs past the window's edge, to the left or up.
@@ -4346,7 +4429,8 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     $("#me").innerHTML = `<span class="who-full">${esc(who)}</span><span class="av">${esc(who[0].toUpperCase())}</span>`; $("#me-who").textContent = `${who} · ${human(S.me.role || "viewer")}`;
     $("#me").dataset.tip = `You are ${S.me.role === "admin" ? "an admin" : `a ${S.me.role || "viewer"}`}. ${ROLE_DO[S.me.role] || ""}`;
     document.body.classList.toggle("ro", !canAct()); document.body.classList.toggle("na", !isOp());
-    for (const k of ["probFilter", "testPage", "testFilter", "runPage", "runFilter", "productPage", "designFilter"]) { const v = store.get(`qi-${k}`); if (v) S[k] = v; }
+    // Tests and Runs always open on their first page, All; the filters a person chose stay.
+    for (const k of ["probFilter", "testFilter", "runFilter", "productPage", "designFilter"]) { const v = store.get(`qi-${k}`); if (v) S[k] = v; }
     // A page or filter a person kept from an older page that is gone now: the default, or where it moved.
     if (!testKinds[S.testPage]) { if (S.testPage === "features") S.productPage = "features"; if (S.testPage === "upkeep") S.testFilter = "decide"; S.testPage = "all"; }
     if (!["map", "coverage", "screenshots", "design", "builds"].includes(S.productPage)) S.productPage = "map";

@@ -163,6 +163,10 @@ cmd_run() {
     # Model calls leave through the gateway with the connection's placeholder, which it swaps
     # for the credential (lib/profile.sh → model_auth); e2e.config.ts picks the header.
     while IFS='=' read -r k v; do [ -n "$k" ] && export "$k=$v"; done < <(model_auth)
+    # The connection lent to the product (lend_model), as its placeholder: the preparation's
+    # params (suite-skeleton/lib/prepare.ts, docs/stepping-in.md). All empty when not lent.
+    IFS='|' read -r QI_MODEL_KEY QI_MODEL_KIND QI_MODEL_BASE_URL <<<"$(model_env)"
+    export QI_MODEL_KEY QI_MODEL_KIND QI_MODEL_BASE_URL
     PLAYWRIGHT_BROWSERS_PATH="$(cat .browsers-path 2>/dev/null || echo "${PLAYWRIGHT_BROWSERS_PATH:-/opt/ms-playwright}")"
     export PLAYWRIGHT_BROWSERS_PATH
     npx e2e run "$@" --output "$out" --reporter list --trace="$rec" --video="$rec" \

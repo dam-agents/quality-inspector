@@ -102,6 +102,14 @@ Then update the file, set its `work/SUITE.md` `assert_hash` from
 A heal never touches a criteria file. Three heals of the same test inside a month →
 `needs-review` from then on, and a `fighting` proposal: the test is fighting the product.
 
+## Stepping in first
+
+A test that stopped before its frozen block on a screen it did not expect — the product waits for a
+one-time set-up, or a new dialog or step stands in its way — gets a step-in before this triage decides
+it ([stepping-in.md](stepping-in.md)): the test goes on to its check, the result says so, and a proposal
+`intervention` asks the operator about next time. A `flow` step-in that passes is the `needs-review` of
+**Reworking the steps before a block** below, its `rewrite` proposal the step-in's own.
+
 ## Reworking the steps before a block
 
 A test that stops at a step outside every frozen block — a field, a dialog or a sequence the
@@ -192,6 +200,8 @@ criterion that no longer holds is `regression`, its explanation naming
 
 ## What never happens
 
+- A step-in never acts inside a frozen block, never steps over an error the screen shows, and never
+  makes a `flow` copy's pass `verified` ([stepping-in.md](stepping-in.md)).
 - A failing check is never deleted, loosened (`toBeVisible` → `toBeAttached`, an exact
   text → a substring) or replaced by `agent.assert` to make a run green.
 - A `regression` is never downgraded because a completed issue merely mentions the same

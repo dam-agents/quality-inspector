@@ -102,7 +102,9 @@ build **carries its change**: the change merged, and the candidate was published
    - Explorations, on the same candidate install, never on the baseline:
      `suite.sh run issue-<n>-explorations --evidence failures --strict --tag issue-<n>-ex`.
    Refresh the row after each install.
-7. **Confirm every failure** before judging it: re-run each failing AC on the build where
+7. **Step in** where a test stopped before its block on a screen it did not expect — a one-time
+   set-up the product waits for, a way that is out of date ([stepping-in.md](stepping-in.md)).
+   **Confirm every failure** before judging it: re-run each failing AC on the build where
    it failed with `--strict --repeat-each 3 --no-cache` ([triage.md](triage.md) → Order of
    work, step 1); mixed results → `flaky`. **Judge each AC** from the two summaries, the
    failing steps and the screenshots, per [reporting.md](reporting.md) → Verdicts (with

@@ -31,6 +31,7 @@ summary: <what the issue asks for and why, in one or two sentences>
 
 ## AC-1 — <short name>
 quote: <the source's own words for this criterion, verbatim>
+from: title | done-when | body | comment <YYYY-MM-DD>
 Given <state a user can set up through the UI, CLI or API>
 When <one user action>
 Then <an observable outcome a user can see or a client can read>
@@ -53,8 +54,11 @@ name of a person.
 
 `quote:` is the source's sentence or sentences that state the criterion, verbatim: its language,
 product copy and punctuation, its line breaks as one space, at most 400 characters. A reader
-compares it with the frozen Given/When/Then. An older file without `summary:` or `quote:` stays
-as it is; the next freeze writes them.
+compares it with the frozen Given/When/Then. `from:` is where those words stand: the issue's
+title, its Done when section, the rest of its text, or the comment of that date (an issue's file
+only); the dashboard shows it as the criterion's source ([dashboard-page.md](dashboard-page.md) →
+Criteria). An older file without `summary:`, `quote:` or `from:` stays as it is (the dashboard takes
+the header's `source:`); the next freeze writes them.
 
 ## Rules
 

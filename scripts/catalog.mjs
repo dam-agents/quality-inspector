@@ -118,6 +118,7 @@ const features = rows(join(work, 'FEATURES.md')).filter(([id]) => /^[a-z0-9][a-z
 // A rework's details (docs/maintenance.md → The proposal's details) and its diff: the agent's own words,
 // cut and checked like a basis; a file of another shape is left out.
 const MAINT_DIFF_MAX = 12 * 1024;
+const TEST_REF_RE = /^(#\d{1,7}|S-\d{1,6}|P-[a-z0-9][a-z0-9-]{0,40})( (AC|IN)-\d{1,3})?$/;
 function maintDetails(id) {
   const d = readJson(join(work, 'maintenance', `${id}.json`));
   const out = {};
@@ -127,6 +128,12 @@ function maintDetails(id) {
       const n = Number.isInteger(b?.issue) ? b.issue : Number.isInteger(b?.pr) ? b.pr : null;
       return n && n > 0 ? { [Number.isInteger(b.issue) ? 'issue' : 'pr']: n, quote: said(b.quote, 300) } : null; }).filter(Boolean);
     Object.assign(out, { spec: d.spec && because.length > 0, because: d.spec ? because : [], before: steps(d.before), after: steps(d.after), found: said(d.found, 300) });
+  }
+  // A step-in's details (docs/stepping-in.md → The proposal): its class, what the agent saw and did,
+  // the step it proposes in words, and the tests the same screen stopped.
+  if (d && typeof d === 'object' && !Array.isArray(d) && ['setup', 'flow'].includes(d.step_in)) {
+    Object.assign(out, { step_in: d.step_in, saw: said(d.saw, 300), did: said(d.did, 300), step: said(d.step, 300),
+      stopped: (Array.isArray(d.stopped) ? d.stopped : []).filter((t) => typeof t === 'string' && TEST_REF_RE.test(t)).slice(0, 30) });
   }
   let diff = null;
   try { diff = readFileSync(join(work, 'maintenance', `${id}.diff`), 'utf8'); } catch { /* none prepared */ }
@@ -149,6 +156,7 @@ function parseCriteria(text) {
   if (!text) return null;
   const title = (text.match(/^# (?:#\d+|S-\d+|P-[a-z0-9][a-z0-9-]*) — (.*?)(?:\s{2,}\S+:.*)?$/m) ?? [])[1] ?? null;
   const summary = (text.split(/^## /m)[0].match(/^summary:\s*(\S.*?)\s*$/m) ?? [])[1]?.slice(0, 400) ?? null;
+  const source = (text.split(/^## /m)[0].match(/^source:\s*([\w-]+)/m) ?? [])[1] ?? null;
   const acs = [];
   for (const sec of text.split(/^## /m).slice(1)) {
     const head = sec.split('\n')[0];
@@ -158,12 +166,18 @@ function parseCriteria(text) {
     const testable = line('testable');
     acs.push({
       id, name: (head.match(/ — (.*)$/) ?? [])[1] ?? null, goal: line('Goal'),
-      quote: line('quote'),
+      quote: line('quote'), from: FROM_OF(line('from') ?? source),
       given: line('Given'), when: line('When'), then: line('Then') ?? line('Expected'),
       surface: line('surface'), testable: testable == null ? true : /^yes/.test(testable),
     });
   }
-  return { title, summary, acs };
+  return { title, summary, source, acs };
+}
+// Where in the issue a criterion's words stand (docs/acceptance-criteria.md → Output): its `from:` line,
+// else the file's `source:` line. Only these shapes; anything else is no source.
+function FROM_OF(v) {
+  const t = String(v ?? '').trim(), c = t.match(/^comment\s+(\d{4}-\d{2}-\d{2})\b/);
+  return c ? { kind: 'comment', date: c[1] } : ['title', 'done-when', 'body'].includes(t) ? { kind: t } : null;
 }
 
 // ------------------------------------------------------------------- test files
@@ -177,6 +191,13 @@ function parseTestFile(src) {
   const head = first >= 0 ? src.slice(0, first) : src;
   const summary = (head.match(/@qi-summary\s+(.+?)(?=\s*(?:@qi-|\*\/|\n|$))/) ?? [])[1]?.trim() ?? null;
   const area = (head.match(/@qi-area\s+([\w-]+)/) ?? [])[1] ?? null;
+  // The test in plain words, from the user's side (docs/test-authoring.md → File and test shape):
+  // `@qi-scenario` and a `- ` bullet a line, up to the next tag or the comment's end.
+  const scenario = [];
+  for (const l of ((head.match(/@qi-scenario\b([\s\S]*?)(?=@qi-|\*\/|$)/) ?? [])[1] ?? '').split('\n').map((x) => x.replace(/^\s*\*?\s?/, '').trim())) {
+    if (/^[-•]\s+/.test(l)) scenario.push(l.replace(/^[-•]\s+/, ''));
+    else if (l && scenario.length) scenario[scenario.length - 1] += ` ${l}`;
+  }
   const starts = [...src.matchAll(/^\s*test\(\s*/gm)].map((m) => m.index);
   const tests = starts.map((s, i) => {
     const body = src.slice(s, starts[i + 1] ?? src.length);
@@ -202,7 +223,7 @@ function parseTestFile(src) {
       body,
     };
   });
-  return { summary, area, tests };
+  return { summary, area, scenario, tests };
 }
 
 // --------------------------------------------------------------------- verdicts
@@ -272,9 +293,25 @@ const triggerOf = (v) => {
 };
 const whyOf = (e) => (CAUSE_OF.has(e?.verdict) || e?.verdict === 'inconclusive' || e?.verdict === 'healed' || e?.verdict === 'superseded' ? said(e.explanation) ?? said(e.note) : null);
 const withWhy = (o, w) => (w ? { ...o, why: w } : o); // only a result the agent explained carries `why`
-// What is wrong, alone (docs/reporting.md → `wrong`): the page puts it beside the screen at the failure.
-const wrongOf = (e) => (CAUSE_OF.has(e?.verdict) || e?.verdict === 'partial' ? said(e?.wrong, 200) : null);
-const withWrong = (o, w) => (w ? { ...o, wrong: w } : o);
+// What is wrong, in the agent's words (docs/reporting.md → `expected` and `wrong`): what it expected and what
+// was there instead. The page puts them beside the screen at the failure.
+const wrongOf = (e) => {
+  if (!(CAUSE_OF.has(e?.verdict) || e?.verdict === 'partial')) return null;
+  const wrong = said(e?.wrong, 300), expected = said(e?.expected, 300);
+  return wrong || expected ? { ...(wrong ? { wrong } : {}), ...(expected ? { expected } : {}) } : null;
+};
+const withWrong = (o, w) => (w ? { ...o, ...w } : o);
+// Where the agent stepped in (docs/stepping-in.md → Record): its class, the step, what it saw and what it
+// did, in its own words — on a pass too. The page marks the result with it.
+const STEP_AT_MAX = 999;
+const stepInOf = (e) => {
+  const x = e?.intervened;
+  if (!x || typeof x !== 'object' || !['setup', 'flow'].includes(x.kind)) return null;
+  const saw = said(x.saw, 300), did = said(x.did, 300);
+  return saw || did ? { kind: x.kind, at: Number.isInteger(x.at) && x.at > 0 && x.at <= STEP_AT_MAX ? x.at : null, saw, did } : null;
+};
+// An entry's own words beside its verdict: what was wrong (not a pass), and where the agent stepped in.
+const wordsOf = (e) => { const w = wrongOf(e), s = stepInOf(e); return w || s ? { ...(w ?? {}), ...(s ? { intervened: s } : {}) } : null; };
 // The agent's mark (docs/reporting.md → The mark), kept only to frame the report's shot it names; never on the page as such.
 const withMark = (o, m) => (agentBoxes(m).length && m.side !== 'baseline' ? { ...o, _mark: m } : o);
 const WORST = ['regression', 'failed', 'needs-review', 'flaky', 'inconclusive', 'partial', 'blocked', 'not-testable', 'passed', 'verified'];
@@ -291,7 +328,7 @@ function readVerdicts(dir, okey, run, ref) {
     const worst = (v.acs ?? []).map((e) => e?.verdict).filter(Boolean).sort((a, b) => rank(a) - rank(b))[0] ?? null;
     runs.push({ type: run, ref, build, baseline: v.baseline ?? null, utc, verdict: v.verdict ?? worst, report: artRef(dir), secs: secsOf(v, utc), cost_usd: costOf(v),
       analysis: analysisOf(v), trigger: triggerOf(v), _ev: { c: v.candidate_run ?? null, b: v.baseline_run ?? null, x: v.explorations_run ?? null },
-      entries: [...(v.acs ?? []), ...(v.intents ?? []), ...(v.explorations ?? []).filter((e) => !isObserved(e))].filter((e) => e?.id && e.verdict).map((e) => withMark(withWrong(withWhy({ key: `${okey}/${e.id}`, value: e.verdict, cause: causeOf(e) }, whyOf(e)), wrongOf(e)), e.mark)) });
+      entries: [...(v.acs ?? []), ...(v.intents ?? []), ...(v.explorations ?? []).filter((e) => !isObserved(e))].filter((e) => e?.id && e.verdict).map((e) => withMark(withWrong(withWhy({ key: `${okey}/${e.id}`, value: e.verdict, cause: causeOf(e) }, whyOf(e)), wordsOf(e)), e.mark)) });
     // An intent test (docs/intent.md) runs in the same candidate run as the criteria.
     for (const ac of [...(v.acs ?? []), ...(v.intents ?? [])]) {
       const key = `${okey}/${ac.id}`;
@@ -360,7 +397,7 @@ const nights = [];
 const nightOutcomes = new Map(); // build -> Map(item key -> value)
 const nightCauses = new Map(); // build -> Map(item key -> cause)
 const nightWhy = new Map(); // build -> Map(item key -> the agent's sentence)
-const nightWrong = new Map(); // build -> Map(item key -> what is wrong, alone)
+const nightWrong = new Map(); // build -> Map(item key -> what is wrong, alone, and where the agent stepped in)
 const nightMark = new Map(); // build -> Map(item key -> the agent's mark)
 const nightFile = new Map(); // build -> its verdicts.json
 for (const c of ls(join(work, 'regression'))) {
@@ -373,7 +410,7 @@ for (const c of ls(join(work, 'regression'))) {
     per.set(`${okey}/${e.id}`, e.verdict);
     if (causeOf(e)) why.set(`${okey}/${e.id}`, causeOf(e));
     if (whyOf(e)) said.set(`${okey}/${e.id}`, whyOf(e));
-    if (wrongOf(e)) wrong.set(`${okey}/${e.id}`, wrongOf(e));
+    if (wordsOf(e)) wrong.set(`${okey}/${e.id}`, wordsOf(e));
     if (withMark({}, e.mark)._mark) marks.set(`${okey}/${e.id}`, e.mark);
   }
   nightOutcomes.set(c, per); nightCauses.set(c, why); nightWhy.set(c, said); nightWrong.set(c, wrong); nightMark.set(c, marks);
@@ -532,6 +569,8 @@ function scenarioFacts(ref) {
 // ------------------------------------------------------------------------- items
 const perf = readJson(join(work, 'perf', 'trend.json'))?.tests ?? {};
 const items = [];
+const plainSteps = new Map(); // test key (issue-42) -> the file's `@qi-scenario` bullets
+const SCENARIO_MAX = 12;
 const testFiles = ls(join(work, 'suite', 'tests')).filter((f) => /^((issue|scenario)-\d+|profile-[a-z0-9][a-z0-9-]*)\.e2e\.ts$/.test(f)).sort((a, b) =>
   a.localeCompare(b, 'en', { numeric: true }));
 const origins = new Set([...testFiles.map((f) => f.replace(/\.e2e\.ts$/, '')),
@@ -549,7 +588,8 @@ for (const okey of [...origins].sort((a, b) => a.localeCompare(b, 'en', { numeri
   const exps = isIssue ? parseCriteria(read(join(work, 'issues', num, `explorations-${qa.get(num)?.acHash}.md`))) : null;
   const ins = isIssue ? parseCriteria(read(join(work, 'issues', num, `intent-${qa.get(num)?.acHash}.md`))) : null;
   const src = read(join(work, 'suite', file));
-  const parsed = src ? parseTestFile(src) : { summary: null, area: null, tests: [] };
+  const parsed = src ? parseTestFile(src) : { summary: null, area: null, scenario: [], tests: [] };
+  if (parsed.scenario.length) plainSteps.set(okey, parsed.scenario.slice(0, SCENARIO_MAX).map((x) => said(x, 240)).filter(Boolean));
   const meta = isIssue ? issueMeta.get(num) : null;
   const origin = isIssue
     ? { kind: 'issue', ref, number: +num, title: meta?.title ?? titles.get(okey) ?? crit?.title ?? null, summary: crit?.summary ?? null, labels: meta?.labels ?? null, state: meta?.state ?? null,
@@ -584,7 +624,7 @@ for (const okey of [...origins].sort((a, b) => a.localeCompare(b, 'en', { numeri
       key, file: t ? file : null, origin, id,
       kind: ex ? 'exploration' : id.startsWith('IN') ? 'intent' : 'criterion',
       name: testNames.get(key) ?? c.name ?? t?.title?.replace(/^.*?(?:AC|IN|EX)-\d+(?:,\s*(?:AC|IN|EX)-\d+)*:\s*/, '') ?? null, renamed: testNames.has(key), goal: c.goal ?? null,
-      quote: isIssue ? c.quote ?? null : null, given: c.given ?? null, when: c.when ?? null, then: c.then ?? null,
+      quote: isIssue ? c.quote ?? null : null, from: isIssue ? c.from ?? null : null, given: c.given ?? null, when: c.when ?? null, then: c.then ?? null,
       surface: c.surface ?? null, testable: c.testable ?? true,
       tier: !t ? 'untracked' : ex ? 'exploratory' : (row?.tier ?? 'untracked'), // explorations are never promoted
       promoted_utc: t && !ex ? row?.promoted ?? null : null, drift: t && !ex ? drifted(file) : false,
@@ -621,6 +661,7 @@ const suites = testFiles.map((f) => {
   const first = mine[0] ?? null;
   return { key: okey, ref, file, group: GROUP_OF(origin), title: origin.title ?? its.find((i) => i.name)?.name ?? null,
     summary: its.find((i) => i.summary)?.summary ?? null, area: its.find((i) => i.area)?.area ?? null,
+    scenario: plainSteps.get(okey) ?? [],
     tier: row?.tier ?? 'untracked', promoted_utc: row?.promoted ?? null,
     checks: its.filter((i) => i.file).map((i) => i.key), criteria: its.filter((i) => !i.file).map((i) => i.key),
     first_run: first?.utc ?? null, last_run: mine.at(-1)?.utc ?? null, asked: first?.trigger ?? null };
