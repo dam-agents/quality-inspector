@@ -33,15 +33,7 @@ The operator may share the page beyond themselves, so it carries only what conce
   items its file covers), its `criteria` (the items it does not cover), `first_run`, `last_run` and
   `asked` — the first run's `trigger` (`via`, `who`, `why`). An item with no test file is a criterion,
   never a test: it stays among the items for Product → Criteria.
-- **People:** who answers for a test and for what it checks, by name. An issue's `author` (its GitHub
-  login) and `assignees`; `prs` — each pull request that closes it (`Closes #N` in its title or body,
-  read whole for the number alone): its number, state, `author` and `assignees`. The labelled pull
-  requests come with the issues listing; for a closed tested issue with none, one page of the listing
-  from just before it closed, oldest update first, at most 20 issues a build, kept per issue and close time
-  in `work/catalog/closers.json`. A requested scenario's requester is the first run's `trigger.who`
-  (a Slack name, the dashboard viewer, the operator — [reporting.md](reporting.md) → **Who started the
-  run**); a profile scenario's owner its file's `owner:` line ([profile-contract.md](profile-contract.md)
-  → `scenarios/`). Logins only as GitHub allows them (`lib/pr-text.mjs` → `login`); never an email.
+- **People:** each issue's `author`, `assignees` and closing pull requests `prs` (**People**, below).
 - **Around them:** the newest UI map's pages with their coverage and shot, the operator's
   collections, and **every run** (the newest 400):
   - each night of `work/REGRESSION.log` — its counts, the criteria that were not `unchanged`, the
@@ -96,6 +88,19 @@ The operator may share the page beyond themselves, so it carries only what conce
   repeats 6 words in a row of a request or a profile scenario's source, and a `notes` entry counts them); a run by hand's error text; `work/LESSONS.md`; a blocker's notes file; the operator conversation; a security finding or anything else
   of `work/security/`; anything of `work/env/`; a credential value or a token (the builder refuses the page). A new field follows
   the same rule; `scripts/tests/test_catalog.sh` holds it.
+
+## People
+
+Who answers for a test and for what it checks, by name. An issue's `author` (its GitHub
+login) and `assignees`; `prs` — each pull request that closes it (`Closes #N` in its title or body,
+read whole for the number alone, as the deploy gate reads it — [issue-qa.md](issue-qa.md) → The
+deploy gate): its number, state, `author` and `assignees`. The labelled pull
+requests come with the issues listing; for a closed tested issue with none, one page of the listing
+from just before it closed, oldest update first, at most 20 issues a build, kept per issue and close time
+in `work/catalog/closers.json`. A requested scenario's requester is the first run's `trigger.who`
+(a Slack name, the dashboard viewer, the operator — [reporting.md](reporting.md) → **Who started the
+run**); a profile scenario's owner its file's `owner:` line ([profile-contract.md](profile-contract.md)
+→ `scenarios/`). Logins only as GitHub allows them (`lib/pr-text.mjs` → `login`); never an email.
 
 ## Describing and categorizing
 
