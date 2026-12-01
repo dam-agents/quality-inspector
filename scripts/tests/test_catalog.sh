@@ -73,15 +73,14 @@ C
 cat > "$W/issues/42/verdicts-abc-c1.json" <<'J'
 {"issue":42,"title":"Rename <b>projects</b>","ac_hash":"abc","candidate":"c1","baseline":"b1","candidate_run":"cand","baseline_run":"base",
  "verdict":"partial","generated_utc":"2026-10-02T14:00:00Z","trigger":{"via":"github","who":null,"why":"label qa:ready on #42"},
- "acs":[{"id":"AC-1","name":"renamed","verdict":"verified","wrong":"A PASS HAS NO WRONG","expected":"A PASS EXPECTS NOTHING","intervened":{"kind":"setup","at":2,"saw":"The page asks to connect a provider.","did":"Connected the lent model in Settings."}},{"id":"AC-2","name":"internal","testable":false,"verdict":"not-testable","intervened":{"kind":"bogus","saw":"x","did":"y"}}],
+ "acs":[{"id":"AC-1","name":"renamed","verdict":"verified","wrong":"A PASS HAS NO WRONG","expected":"A PASS EXPECTS NOTHING"},{"id":"AC-2","name":"internal","testable":false,"verdict":"not-testable"}],
  "explorations":[{"id":"EX-1","verdict":"observation","note":"NOTE-SECRET"},{"id":"EX-2","risk":"R-1","mode":"observe","verdict":"observation"}],
  "notes":["NOTE-SECRET in the notes"]}
 J
 echo abc123 > "$W/issues/42/artifact.id"
 echo 'http://share.example/a/plain' > "$W/issues/42/artifact.url" # not https: the reference stays
 cat > "$W/regression/c2/verdicts.json" <<'J'
-{"mode":"regression","candidate":"c2","trigger":{"via":"schedule","who":"Regression run","why":"nightly regression of the new build c2"},"acs":[{"issue":42,"id":"AC-1","verdict":"healed","explanation":"The tab moved to the side bar."},
-   {"scenario":"S-7","id":"AC-1","verdict":"regression","cause":"product","expected":"The list shows the uploaded file.","wrong":"The list is empty after the upload."}],
+{"mode":"regression","candidate":"c2","trigger":{"via":"schedule","who":"Regression run","why":"nightly regression of the new build c2"},"acs":[{"issue":42,"id":"AC-1","verdict":"healed","explanation":"The tab moved to the side bar."}],
  "analysis":{"summary":"One check was repaired.","next":null,"problems":[{"title":"The tab moved","about":["#42 AC-1","rm -rf /","#42"],"cause":"bogus","severity":"low","certainty":"high",
    "what":"The tab is not in the top bar.","where":"/projects","why":"The new build moved it.","fix":"Nothing: the agent repaired the check.","extra":"dropped"},{"what":"no title: dropped"}]},
  "context":{"previous":"c1","issues":[{"number":40,"title":"Projects get tabs"}],"ui_diff":"- renamed tab \"Tasks\" → \"To-dos\" on /projects","signals":{"console_errors_new":["E1"],"slow_tests":[]}}}
@@ -186,12 +185,7 @@ assert "a criterion's source, the test in plain words, expected and wrong" '(.it
   and (.items[] | select(.key == "issue-42/AC-2") | .from == {kind: "comment", date: "2026-10-02"})
   and (.suites[] | select(.key == "issue-42") | .scenario == ["The owner opens Projects and renames a project, with the menu of the project.", "The list shows the new name, with its task."])
   and (.suites[] | select(.key == "scenario-7") | .scenario == [])
-  and ([.. | objects | select(.wrong == "A PASS HAS NO WRONG" or .expected == "A PASS EXPECTS NOTHING")] | length == 0)
-  and ([.runs[] | .entries[]? | select(.key == "scenario-7/AC-1" and .value == "regression")][0] | .expected == "The list shows the uploaded file." and .wrong == "The list is empty after the upload.")' "$data"
-# A step-in (docs/stepping-in.md → Record): on a pass too; another class is dropped.
-assert "a step-in reaches the page, on a pass too; an unknown class does not" '([.runs[] | .entries[]? | select(.key == "issue-42/AC-1" and .value == "verified")][0].intervened
-    == {kind: "setup", at: 2, saw: "The page asks to connect a provider.", did: "Connected the lent model in Settings."})
-  and ([.runs[] | .entries[]? | select(.intervened.kind == "bogus")] | length == 0)' "$data"
+  and ([.. | objects | select(.wrong == "A PASS HAS NO WRONG" or .expected == "A PASS EXPECTS NOTHING")] | length == 0)' "$data"
 # The viewer's script parses: no test drives the page, so a syntax error would ship silently.
 node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8");require("fs").writeFileSync(process.argv[2],[...s.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((x)=>x[1]).join("\n"))' \
   "$SCRIPTS/catalog/viewer.html" "$SANDBOX/viewer.js" && node --check "$SANDBOX/viewer.js" 2>/dev/null
@@ -702,4 +696,19 @@ assert "the output counts the reports on the page" '.reports >= 1 and (.report_s
 out="$(QI_CATALOG_REPORT_MAX=10 node "$SCRIPTS/catalog.mjs")"; data="$(page_data)"
 assert "over its text budget a run keeps only its link" '[.runs[] | select(.rep)] | length == 0' "$data"
 assert "a note says so" '.notes | any(test("older report\\(s\\) not on the page"))' "$out"
+
+# What was expected and what was there instead (docs/reporting.md → What is wrong), on a result that is
+# not a pass; where the agent stepped in (docs/stepping-in.md → Record and propose), on a pass too, and an
+# unknown class of it dropped.
+jq '.acs += [{"scenario":"S-7","id":"AC-1","verdict":"regression","cause":"product","expected":"The list shows the uploaded file.","wrong":"The list is empty after the upload."}]' \
+  "$W/regression/c2/verdicts.json" > "$W/v.tmp" && mv "$W/v.tmp" "$W/regression/c2/verdicts.json"
+jq '.acs |= map(if .id == "AC-1" then . + {intervened: {kind: "setup", at: 2, saw: "The page asks to connect a provider.", did: "Connected the lent model in Settings."}}
+  elif .id == "AC-2" then . + {intervened: {kind: "bogus", saw: "x", did: "y"}} else . end)' \
+  "$W/issues/42/verdicts-abc-c1.json" > "$W/v.tmp" && mv "$W/v.tmp" "$W/issues/42/verdicts-abc-c1.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null; data="$(page_data)"
+assert "expected and wrong reach the page for a regression" '([.runs[] | .entries[]? | select(.key == "scenario-7/AC-1" and .value == "regression")][0]
+  | .expected == "The list shows the uploaded file." and .wrong == "The list is empty after the upload.")' "$data"
+assert "a step-in reaches the page, on a pass too; an unknown class does not" '([.runs[] | select(.type == "issue" and .ref == "#42") | .entries[] | select(.key == "issue-42/AC-1")][0].intervened
+    == {kind: "setup", at: 2, saw: "The page asks to connect a provider.", did: "Connected the lent model in Settings."})
+  and ([.runs[] | .entries[]? | select(.intervened.kind == "bogus")] | length == 0)' "$data"
 exit $FAILED
