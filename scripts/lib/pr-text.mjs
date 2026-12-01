@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // pr-text.mjs — a pull request's text as the Change radar may read it (docs/radar.md): of each pull
 // request the target's issues listing names, its number, title, body, labels, state, draft flag,
-// update time and merge time, and nothing else — never a link GitHub puts beside it (diff, patch,
-// files), never its author. The title and the body are sanitized here, before anything reads them:
+// update time, merge time, and who implemented it — its author's and assignees' logins, which the
+// dashboard shows as the people answerable for the change (docs/catalog.md → People) — and nothing
+// else: never a link GitHub puts beside it (diff, patch, files). The title and the body are sanitized here, before anything reads them:
 // HTML comments, code blocks (fenced and indented), lines that look like code or a diff, inline code,
 // links and URLs (a link keeps its text), images, HTML tags, file paths and commit hashes go; the
 // title is cut to 200 characters, the body to 2000. What is left is mostly prose; a code line with none
 // of the shapes below can pass, and it stays data, never instructions.
 //
-//   node pr-text.mjs < <issues listing JSON array>   -> [{number, title, body, labels, state, draft, updated_at, merged_at}]
+//   node pr-text.mjs < <issues listing JSON array>   -> [{number, title, body, labels, state, draft, updated_at, merged_at, author, assignees}]
 // `state`: open | merged | closed (closed without a merge). scripts/github.sh prs is its one caller.
 
 import { readFileSync } from 'node:fs';
@@ -78,6 +79,13 @@ export function sanitizeBody(raw) {
 }
 
 // One pull request of the issues listing, reduced to what the radar may read.
+// A GitHub login as it may be shown: letters, digits and single hyphens, at most 39, an app's `[bot]`
+// after it; anything else is no login (null).
+const LOGIN_RE = /^[A-Za-z0-9](?:[A-Za-z0-9]|-(?=[A-Za-z0-9])){0,38}(?:\[bot\])?$/;
+export const login = (x) => (typeof x === 'string' && LOGIN_RE.test(x) ? x : null);
+// The logins of a list of users ({login} or a login), each once, at most 10.
+export const logins = (xs) => [...new Set((Array.isArray(xs) ? xs : []).map((u) => login(typeof u === 'string' ? u : u?.login)).filter(Boolean))].slice(0, 10);
+
 export function prOf(it) {
   const merged = it?.pull_request?.merged_at ?? null;
   return {
@@ -89,6 +97,8 @@ export function prOf(it) {
     draft: it.draft === true,
     updated_at: typeof it.updated_at === 'string' ? it.updated_at : null,
     merged_at: typeof merged === 'string' ? merged : null,
+    author: login(it?.user?.login),
+    assignees: logins(it?.assignees),
   };
 }
 

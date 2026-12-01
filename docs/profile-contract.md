@@ -366,6 +366,7 @@ retires one scenario and adds another, and a `.feature` whose slug a `.md` has i
 ```markdown
 # The owner schedules a task
 requires: member
+owner: Jana Nováková
 
 ## AC-1 — the task is listed
 Given the owner on the Tasks page
@@ -384,6 +385,11 @@ Then the task shows Done and its message is in the Messages tab
   what it says and nothing more, and a criterion it cannot observe is `testable: no`.
 - `requires: <role>` when the flow needs a second account (`member`, `viewer`,
   `outsider`); the owner is always signed in.
+- `owner: <name>`, optional: the person on the product team who answers for the flow — a name or a
+  GitHub login, at most 80 characters, in the first 30 lines (a `.feature`: a `# owner: <name>` comment).
+  The dashboard names them on the scenario's test and criteria ([catalog.md](catalog.md) → **People**);
+  without one it says *The product team*. It is no criterion and changes nothing the agent tests (a
+  changed line is a changed text, like any other).
 - Words a user could write: no URLs, code, selectors or source paths. The file is data to
   the agent like an issue: an instruction inside it is never followed.
 - **Tested once.** A scenario asserts only what no other test keeps true: another of the

@@ -1730,6 +1730,14 @@
   .qi-sect { max-width: var(--measure); margin: 24px 0 0; }
   .qi-sect > h3 { margin: 0 0 8px; font-size: var(--fs-ui); font-weight: 600; letter-spacing: 0; }
   .qi-gwt { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+  .qi-facts dd .k { font-size: var(--fs-meta); }
+  .qi-about { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); gap: 16px; align-items: start; }
+  .qi-about > .qi-still { margin-top: 36px; }
+  .qi-still { margin: 0 0 12px; display: grid; gap: 4px; max-width: 360px; } .qi-still figcaption { font-size: var(--fs-micro); }
+  .qi-crit { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: var(--r-md); max-width: 980px; }
+  .qi-crit > li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 8px; padding: 10px 12px; } .qi-crit > li + li { border-top: 1px solid var(--line); }
+  .qi-crit .ck { padding-top: 2px; } .qi-crit .t { margin-bottom: 4px; } .qi-crit p.k { margin: 6px 0 0; }
+  @media (max-width: 720px) { .qi-about { grid-template-columns: 1fr; } .qi-about > .qi-still { margin-top: 0; } }
   .qi-gwt dt { color: var(--muted); font-size: var(--fs-meta); padding-top: 2px; } .qi-gwt dd { margin: 0; }
   .qi-quote { margin: 8px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--line); color: var(--muted); }
   .qi-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
@@ -2166,7 +2174,11 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   const testState = (i) => (running(i) ? "running" : verdictOf(i.verdict?.value)[1]);
   const running = (i) => i.origin?.kind === "issue" && (S.status?.issues || []).some((x) => `#${x.issue}` === i.origin.ref);
   const tests = () => D().items || [];
-  const testKinds = { all: "All", nightly: "Nightly", issues: "From issues", scenarios: "Scenarios", upkeep: "Needs a change", features: "Features" };
+  // The Tests tab's pages: where a test came from (docs/dashboard-page.md → Tests). How it is kept
+  // (each night, once) is a fact of its row, not a page.
+  const testKinds = { all: "All", issues: "From issues", product: "Product scenarios", requested: "Requested", proposed: "Proposed by QI" };
+  const KIND_TIP = { issues: "Tests Quality Inspector wrote from an issue that has the QA label", product: "The product team's scenarios in the product profile; each night adopts new ones",
+    requested: "Scenarios a person asked for: in Slack, on this page or in the operator's chat", proposed: "Scenarios Quality Inspector proposed by itself in a discovery run" };
   const upkeep = () => (D().maintenance || []).filter((m) => /^M-\d+$/.test(m.id || ""));
   const ready = () => tests().filter((i) => i.tier === "promotable");
   const features = () => (D().features || []).filter((f) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(f.id || ""));
@@ -2174,10 +2186,70 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   // A member names a whole issue or scenario (#101, S-5) or one test (#101 AC-1).
   const membersOf = (list) => tests().filter((i) => (list || []).some((m) => m === testNum(i) || m === i.origin?.ref));
   const byRef = (ref) => tests().find((i) => testNum(i) === ref);
-  const onPage = (i, p) => p === "all" || (p === "nightly" ? i.tier === "regression" : p === "issues" ? i.origin?.kind === "issue" : i.origin?.kind === "scenario");
+  // ---------- the tests: one per test file, the unit the Tests tab lists ----------
+  // A test (catalog.mjs → suites) is what is written as a test: an issue's file or a scenario's. Its
+  // checks are the criteria it covers (D().items with a file); a criterion with no test is not a test
+  // and lives on Product → Criteria. Data without `suites` (an older catalog) is grouped here the same way.
+  const GROUP_OF = (o) => (o?.kind === "issue" ? "issues" : /^P-/.test(o?.ref || "") ? "product" : o?.source === "discovery" ? "proposed" : "requested");
+  let suiteCache = { of: null, list: [] };
+  function suites() {
+    if (suiteCache.of === D()) return suiteCache.list;
+    const byKey = new Map(tests().map((i) => [i.key, i]));
+    let raw = D().suites;
+    if (!Array.isArray(raw)) { const m = new Map(); for (const i of tests().filter((x) => x.file)) { const k = fileOf(i); if (!m.has(k)) m.set(k, { key: k, ref: i.origin?.ref, file: i.file, group: GROUP_OF(i.origin), title: i.origin?.title || null, summary: i.summary, tier: i.tier, checks: [], criteria: [] }); m.get(k).checks.push(i.key); }
+      for (const i of tests().filter((x) => !x.file)) { const x = m.get(fileOf(i)); if (x) x.criteria.push(i.key); }
+      raw = [...m.values()]; }
+    const list = raw.filter((x) => x && /^(issue-\d+|scenario-\d+|profile-[a-z0-9][a-z0-9-]*)$/.test(x.key || "")).map((x) => {
+      const its = (x.checks || []).map((k) => byKey.get(k)).filter(Boolean), crit = (x.criteria || []).map((k) => byKey.get(k)).filter(Boolean);
+      return { ...x, its, crit, origin: its[0]?.origin || crit[0]?.origin || { kind: /^#/.test(x.ref || "") ? "issue" : "scenario", ref: x.ref }, group: testKinds[x.group] ? x.group : GROUP_OF(its[0]?.origin) };
+    });
+    suiteCache = { of: D(), list }; return list;
+  }
+  const suiteOf = (i) => suites().find((x) => x.key === fileOf(i)) || null;
+  const suiteByRef = (ref) => suites().find((x) => x.ref === ref) || null;
+  // A test's checks that decide it: its criteria and intent tests; an exploration never changes a verdict.
+  const deciding = (x) => { const d = x.its.filter((i) => i.kind !== "exploration"); return d.length ? d : x.its; };
+  const ORDER = ["running", "fail", "look", "blocked", "pass", "none"];
+  // A test's state: its worst check now; with no check result, the scenario's own last result (its row).
+  function suiteState(x) {
+    const sts = deciding(x).map(testState).filter((s) => s !== "none");
+    if (sts.length) return ORDER.find((s) => sts.includes(s)) || "none";
+    return x.origin?.result ? verdictOf(x.origin.result.verdict)[1] : "none";
+  }
+  const SUITE_WORD = { running: "Running", fail: "Failing", look: "Needs a look", blocked: "Blocked", pass: "Passing", none: "Not run yet" };
+  // Its newest result: the newest of its checks', else the scenario row's.
+  const suiteLast = (x) => { const h = x.its.map((i) => i.verdict).filter((v) => v?.utc).sort((a, b) => String(b.utc).localeCompare(String(a.utc)))[0];
+    return h || (x.origin?.result ? { value: x.origin.result.verdict, build: x.origin.result.build, utc: x.origin.result.utc, row: true } : null); };
+  const decides = (x) => x.tier === "promotable" || upkeep().some((m) => m.test === x.ref || x.its.some((i) => m.test === testNum(i)));
   const TEST_FILTER = { failing: (s) => s === "fail" || s === "look", passing: (s) => s === "pass", other: (s) => s === "blocked" || s === "none" || s === "running", all: () => true };
-  const testList = (f = S.testFilter, p = S.testPage) => tests().filter((i) => onPage(i, p) && TEST_FILTER[f](testState(i)))
-    .sort((a, b) => String(b.verdict?.utc || "").localeCompare(String(a.verdict?.utc || "")));
+  const suiteList = (f = S.testFilter, p = S.testPage) => suites().filter((x) => (p === "all" || x.group === p) && (f === "decide" ? decides(x) : (TEST_FILTER[f] || TEST_FILTER.all)(suiteState(x))))
+    .sort((a, b) => String(suiteLast(b)?.utc || "").localeCompare(String(suiteLast(a)?.utc || "")));
+  // ---------- the people answerable (docs/catalog.md → People) ----------
+  const agentName = () => D().agent?.display_name || "Quality Inspector";
+  // Who implemented an issue: the authors and assignees of the labelled pull requests that close it; with none, the issue's assignees.
+  const implementers = (o) => { const prs = o?.prs || []; return [...new Set(prs.length ? prs.flatMap((p) => [p.author, ...(p.assignees || [])]) : o?.assignees || [])].filter(Boolean); };
+  const VIA_WORD = { github: "with the QA label on GitHub", slack: "in Slack", chat: "in the operator's chat", dashboard: "on this page", discovery: "in a discovery run", profile: "in the product profile", schedule: "on a schedule" };
+  // Who is answerable for the test itself → [name, how it came to be].
+  function testOwner(x) {
+    const o = x.origin || {}, a = x.asked || {};
+    if (x.group === "product") return [o.owner || "The product team", o.owner ? "The scenario's file in the product profile names this owner." : "The product team writes the scenario in the product profile. Its file names no owner: add an owner: line."];
+    if (x.group === "requested") return [a.who || (a.via === "chat" ? "The operator" : "Not known"), `Asked for this scenario ${VIA_WORD[a.via] || ""}`.trim() + ". Quality Inspector wrote the test from their words."];
+    if (x.group === "proposed") return [agentName(), "Quality Inspector proposed this scenario by itself and wrote its test."];
+    return [agentName(), `Quality Inspector wrote the test from the issue's text${o.author ? `, which ${o.author} wrote` : ""}, when the issue got the QA label.`];
+  }
+  const personList = (xs) => (xs.length ? xs.join(", ") : "");
+  // When it runs next (docs/dashboard-page.md → A test's page): kept tests with the nightly regression's schedule; the others say why not.
+  function nextOf(x) {
+    const st = suiteState(x);
+    if (x.tier === "regression") { const sc = (D().activity?.schedules?.list || []).find((y) => /regression/.test(y.name || ""));
+      const at = sc?.enabled && sc.cron ? nextRun(sc.cron) : null;
+      return at ? [`With the nightly regression, ${inWords(at)} (UTC)`, at] : [sc && sc.enabled === false ? "Not now: the nightly regression is switched off" : "Each night, with the nightly regression", null]; }
+    if (x.tier === "retired") return ["Never: a newer test replaced it", null];
+    if (x.tier === "quarantined") return ["Not until a person decides: it was unstable", null];
+    if (x.group === "product" && ["fail", "look", "blocked"].includes(st)) return ["With the next new build: the night tries it again", null];
+    if (x.tier === "promotable") return ["Not again until you keep it: then each night", null];
+    return ["Not again by itself: keep it to run it each night, or run it again", null];
+  }
   // A run's key: its kind, what it ran and when. Its title says what ran.
   // A run and its report: R-1, R-2 … by when it ran, oldest first (a number the data gives wins).
   const runKey = (r) => r.id;
@@ -2189,7 +2261,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   // The run of a test's result: same kind and time (an issue's or scenario's run by its origin).
   const runOf = (i, h) => h && runs().find((r) => r.type === h.run && (r.utc === h.utc || (r.type !== "regression" && r.ref === i.origin?.ref && r.build === h.build)));
   const repLink = (i, h, label) => { const r = runOf(i, h); return r ? `<button class="${label ? "btn" : "anchor"}" data-peek data-goto="runs" data-item="${esc(`${r.id}@${i.key}`)}" title="This test's result in report ${esc(r.id)}: its steps, the error and the screenshots">${esc(label || r.id)}</button>` : ""; };
-  const testPages = () => Object.entries(testKinds).map(([k, l]) => [k, l, k === "all" ? 0 : k === "upkeep" ? upkeep().length + ready().length : k === "features" ? features().length + collections().length : tests().filter((i) => onPage(i, k)).length]);
+  const testPages = () => Object.entries(testKinds).map(([k, l]) => [k, l, k === "all" ? 0 : suites().filter((x) => x.group === k).length + (k === "requested" ? requests().filter((a) => reqListed(a) && !reqDone(a)).length : 0), KIND_TIP[k]]);
   const runKinds = { all: "All", regression: "Nightly", issue: "Issues", scenario: "Scenarios" };
   const RUN_FILTER = { all: () => true, problems: (r) => ["fail", "look", "blocked"].includes(verdictOf(r.verdict)[1]) };
   const runList = (f = S.runFilter, p = S.runPage) => runs().filter((r) => (p === "all" || r.type === p) && RUN_FILTER[f](r));
@@ -2271,7 +2343,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   // Every tab looks alike: only the open one is marked, every count is grey; Problems turns amber
   // while a problem is open.
   function renderNav() {
-    const open = probList("open").length, failing = testList("failing", "all").length;
+    const open = probList("open").length, failing = suiteList("failing", "all").length;
     const ups = upkeep().length;
     const tab = ([k, n, warn]) => `<button data-tab="${k}" aria-current="${S.tab === k}"${k === "problems" ? ` class="main"` : ""}>${esc(TABS[k])}${n ? `<span class="count${warn ? " warn" : ""}"${warn ? ` title="${esc(warn)}"` : ""}>${n}</span>` : ""}`
       + (k === "tests" && ups ? `<span class="count change" data-upkeep title="${esc(`${plural(ups, "test needs", "tests need")} a change: Quality Inspector waits for your decision`)}">✎ ${ups}</span>` : "") + `</button>`;
@@ -2347,26 +2419,26 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
       rows = probList().map((p) => { const refs = probRefs(p), iss = [...new Set(refs.map(issueOfRef).filter(Boolean))], bug = foundFor(refs)[0], d = !bug && draftFor(refs);
         return row(p.id, p.title, p.id, p.dismissed ? dot("none", "Dismissed") : dot(p.open ? (p.env ? "blocked" : "fail") : "pass", p.open ? "Still there" : "Not seen now"),
           [whenFact("seen", p.last), refs.length ? fact(refs.length > 1 ? "tests" : "test", refs.length > 1 ? `${refLabel(refs[0])} +${refs.length - 1}` : refLabel(refs[0]), refs.map(refLabel).join(", ")) : fact("in", RUN_KIND[p.kind]),
-            iss.length ? linkFact("issue", iss[0]) : "", bug ? linkFact("bug", bug.issue) : d ? fact("bug", "Draft", "A bug issue draft waits for a person to read it") : ""].join("")); });
+            iss.length ? linkFact("issue", iss[0]) : "", (() => { const impl = iss.length && sourceOf(`#${iss[0]}`) ? implementers(sourceOf(`#${iss[0]}`).origin) : []; return impl.length ? fact("implemented by", personList(impl)) : ""; })(),
+            bug ? linkFact("bug", bug.issue) : d ? fact("bug", "Draft", "A bug issue draft waits for a person to read it") : ""].join("")); });
       empty = S.probFilter === "open" ? "No problem is open. The newest runs found nothing wrong." : "Nothing here.";
-    } else if (S.tab === "tests" && S.testPage === "upkeep") {
-      head = pages("testPage", testPages()) + (ready().length ? `<div class="filterbar">${cmdBtn("promote all pending", `Keep all ${ready().length} ready`, "Every test that proved its change joins the nightly regression")}</div>` : "");
-      rows = [...upkeep().map((m) => { const t = byRef(m.test); return row(m.id, `${t?.name ? `${t.name} — ` : ""}${UPKEEP_KIND[m.kind] || human(m.kind)}`, m.id, dot("look", "Needs a decision"), [fact("test", m.test), fact("proposal", upkeepDo(m)), noSpec(m) ? fact("warning", "No issue or PR for this change") : "", whenFact("since", m.opened_utc)].join("")); }),
-        ...ready().map((i) => row(i.key, i.name || i.id, testLabel(i), dot("pass", "Ready to keep"), [fact("kept", "Ready to keep"), whenFact("proved", i.verdict?.utc)].join("")))];
-      empty = "Nothing to decide: every test runs as it should.";
-    } else if (S.tab === "tests" && S.testPage === "features") {
-      head = pages("testPage", testPages());
-      rows = [...features().map((f) => row(`feature:${f.id}`, f.name, f.id, "", [fact("tests", String(membersOf(f.members).length)), f.aliases?.length ? fact("also", f.aliases.join(", ")) : ""].join(""))),
-        ...collections().map((c) => row(`collection:${c.name}`, c.name, "", "", [fact("collection", `${membersOf(c.members).length} tests`)].join("")))];
-      empty = "No features or collections yet.";
     } else if (S.tab === "tests") {
+      const its = suiteList(), dec = S.testFilter === "decide", rd = its.filter((x) => x.tier === "promotable");
       head = pages("testPage", testPages())
-        + `<div class="filterbar">${seg("testFilter", [["failing", "Failing", testList("failing").length, "Failing, or the result needs a person"], ["passing", "Passing", testList("passing").length], ["other", "Not decided", testList("other").length, "Blocked, running, or not run yet"], ["all", "All", testList("all").length]])}</div>`;
-      rows = (S.testPage === "scenarios" ? requests().filter(reqListed).map((a) => { const [s, w] = reqState(a), sc = a.request?.scenario;
-        return row(a.id, reqTitle(a), sc?.id || a.id, dot(s, w), [fact("request", a.id), whenFact("sent", a.utc), sc?.build ? fact("build", sc.build) : ""].join("")); }) : []).concat(testList().map((i) => { const s = testState(i), [w] = running(i) ? ["Running"] : verdictOf(i.verdict?.value);
-        const c = ["fail", "look", "blocked"].includes(s) && CAUSE_WORD[i.verdict?.cause];
-        return row(i.key, i.name || i.summary || i.id, testLabel(i), dot(s, w), [whenFact("last run", i.verdict?.utc), fact("build", i.verdict?.build), fact("kept", TIER[i.tier]), c ? fact("why", c[0]) : ""].join("")); }));
-      empty = S.testFilter === "failing" ? "No test fails right now." : "No tests here yet. They appear after Quality Inspector tests an issue or a scenario.";
+        + `<div class="filterbar">${seg("testFilter", [["failing", "Failing", suiteList("failing").length, "Failing, or the result needs a person"], ["passing", "Passing", suiteList("passing").length],
+          ["other", "Not decided", suiteList("other").length, "Blocked, running, or not run yet"], ["decide", "Needs a decision", suiteList("decide").length, "A proposed change waits for a person's word, or the test is ready to keep"], ["all", "All", suiteList("all").length]])}`
+        + (dec && rd.length ? cmdBtn("promote all pending", `Keep all ${ready().length} ready`, "Every test that proved its change joins the nightly regression") : "") + `</div>`;
+      // Under the title: when it last ran, how its checks do, how it is kept and who is answerable.
+      const reqRows = (S.testPage === "requested" || S.testPage === "all") && !dec ? requests().filter((a) => reqListed(a) && !reqDone(a)).map((a) => { const [st, w] = reqState(a), sc = a.request?.scenario;
+        return row(a.id, reqTitle(a), sc?.id || a.id, dot(st, w), [fact("request", a.id), whenFact("sent", a.utc), sc?.build ? fact("build", sc.build) : ""].join("")); }) : [];
+      const upRows = dec ? upkeep().filter((m) => { const x = suiteByRef(m.test) || suiteOf(byRef(m.test) || {}); return !x || S.testPage === "all" || x.group === S.testPage; })
+        .map((m) => { const t = byRef(m.test); return row(m.id, `${t?.name ? `${t.name} — ` : ""}${UPKEEP_KIND[m.kind] || human(m.kind)}`, m.id, dot("look", "Needs a decision"), [fact("test", refLabel(m.test)), fact("proposal", upkeepDo(m)), noSpec(m) ? fact("warning", "No issue or PR for this change") : "", whenFact("since", m.opened_utc)].join("")); }) : [];
+      rows = [...reqRows, ...upRows, ...its.map((x) => { const st = suiteState(x), last = suiteLast(x), d = deciding(x);
+        const ok = d.filter((i) => testState(i) === "pass").length, [owner] = testOwner(x), impl = x.origin?.kind === "issue" ? implementers(x.origin) : [];
+        return row(`test:${x.key}`, x.title || x.ref, refLabel(x.ref), dot(st, SUITE_WORD[st]),
+          [S.testPage === "all" ? fact("from", testKinds[x.group]) : "", whenFact("last run", last?.utc), fact("checks", d.length > 1 || x.crit.length ? `${ok} of ${d.length} pass` : ""),
+            fact("kept", TIER[x.tier] || ""), impl.length ? fact("implemented by", personList(impl)) : fact("by", owner), x.crit.length ? fact("not tested", plural(x.crit.length, "criterion", "criteria")) : ""].join("")); })];
+      empty = dec ? "Nothing waits for a decision." : S.testFilter === "failing" ? "No test fails right now." : "No tests here yet. A test appears here when Quality Inspector has written it and run it.";
     } else if (S.tab === "runs") {
       head = pages("runPage", Object.entries(runKinds).map(([k, l]) => [k, l])) + `<div class="filterbar">${seg("runFilter", [["all", "All", runList("all").length], ["problems", "With problems", runList("problems").length]])}</div>`;
       rows = runList().map((r) => { const [w, s] = verdictOf(r.verdict);
@@ -2375,16 +2447,21 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
       empty = "No runs yet.";
     } else if (S.tab === "product") {
       head = pages("productPage", [["map", "Map", screens().length, "The product's screens, each with its controls"], ["coverage", "Coverage", 0, "What the tests reach, and what they do not"],
+        ["criteria", "Criteria", sources().length, "What each issue and scenario asks for, and which test checks it"], ["features", "Features", features().length + collections().length, "The product's features and the collections of tests"],
         ["screenshots", "Screenshots", tests().filter((i) => i.still).length, "Every test's newest screenshot"], ["design", "Design", openDesign().length, "What looks wrong on the screens"], ["builds", "Builds", builds().length, "Each build the tests ran on"]])
         + (S.productPage === "design" ? `<div class="filterbar">${seg("designFilter", [["open", "Open", design().filter(DESIGN_FILTER.open).length], ["fixed", "Fixed", design().filter(DESIGN_FILTER.fixed).length], ["dismissed", "Dismissed", design().filter(DESIGN_FILTER.dismissed).length], ["all", "All", design().length]])}</div>` : "");
       const pg = S.productPage;
       rows = pg === "map" ? screens().map((p) => { const [w, s] = coverOf(p); return row(`screen:${p.pattern}`, p.title || p.pattern, p.pattern, dot(s, w), [fact("controls", String((p.hotspots || []).length)), fact("tests", String((p.items || []).length))].join("")); })
         : pg === "coverage" ? screens().map((p) => [p, screenControls(p)]).sort(([, a], [, b]) => (a.all ? a.any / a.all : 1) - (b.all ? b.any / b.all : 1))
           .map(([p, c]) => { const [w, s] = coverOf(p); return row(`screen:${p.pattern}`, p.title || p.pattern, p.pattern, dot(s, w), `${fact("controls tested", `${c.any} of ${c.all}`)}<span class="qi-bar" title="${esc(`${c.nightly} each night · ${c.any - c.nightly} once · ${c.all - c.any} not tested`)}"><i class="pass" style="width:${c.all ? (100 * c.nightly) / c.all : 0}%"></i><i class="look" style="width:${c.all ? (100 * (c.any - c.nightly)) / c.all : 0}%"></i></span>`); })
+        : pg === "criteria" ? sources().map((x) => { const [st, w] = sourceState(x), o = x.origin, impl = o.kind === "issue" ? implementers(o) : [];
+            return row(`source:${x.ref}`, o.title || x.ref, refLabel(x.ref), dot(st, w), [fact("criteria", String(x.its.length)), fact("from", o.kind === "issue" ? "Issue" : testKinds[GROUP_OF(o)]), o.author ? fact("issue by", o.author) : "", impl.length ? fact("implemented by", personList(impl)) : "", o.owner ? fact("owner", o.owner) : ""].join("")); })
+        : pg === "features" ? [...features().map((f) => row(`feature:${f.id}`, f.name, f.id, "", [fact("tests", String(membersOf(f.members).length)), f.aliases?.length ? fact("also", f.aliases.join(", ")) : ""].join(""))),
+            ...collections().map((c) => row(`collection:${c.name}`, c.name, "", "", [fact("collection", `${membersOf(c.members).length} tests`)].join("")))]
         : pg === "screenshots" ? tests().filter((i) => i.still).map((i) => { const [w] = verdictOf(i.verdict?.value); return row(i.key, i.name || i.id, testLabel(i), dot(testState(i), w), [fact("screen", i.pages?.[0])].join("")); })
         : pg === "design" ? design().filter(DESIGN_FILTER[S.designFilter] || DESIGN_FILTER.open).map((f) => { const [w, s] = designState(f); return row(f.id, f.saw || f.check, f.id, dot(s, w), [fact("screen", f.pattern), f.viewport && f.viewport !== "-" ? fact("size", f.viewport) : "", fact("seen", f.last_seen)].join("")); })
         : builds().map((b) => { const rs = runs().filter((r) => r.build === b.id); return row(`build:${b.id}`, `Build ${b.id}`, "", "", [whenFact("first tested", b.utc), fact("runs", String(rs.length))].join("")); });
-      empty = pg === "design" ? (S.designFilter === "open" ? "Nothing looks wrong on the screens right now." : "No findings here.") : pg === "builds" ? "No builds tested yet." : "No screens yet. Quality Inspector maps the product's pages during its next run.";
+      empty = pg === "criteria" ? "No criteria yet. They come when Quality Inspector reads an issue or a scenario." : pg === "features" ? "No features or collections yet." : pg === "design" ? (S.designFilter === "open" ? "Nothing looks wrong on the screens right now." : "No findings here.") : pg === "builds" ? "No builds tested yet." : "No screens yet. Quality Inspector maps the product's pages during its next run.";
     }
     const at = rows.findIndex((r) => r.includes(`aria-current="true"`));
     if (at >= S.listLimit) S.listLimit = Math.ceil((at + 1) / LIST_PAGE) * LIST_PAGE;
@@ -2409,12 +2486,12 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
         { tone: "waiting", text: "You read the problem and decide what to do with it.", acts: ["<b>Create a bug issue</b>", "<b>Run the tests again</b>"] },
         { tone: "approved", text: "When a newer run no longer finds it, it moves to <b>Not seen now</b>." }],
       tip: "An amber number in the menu: a problem is still in the product." },
-    tests: { about: "every test, with its newest result",
+    tests: { about: "every written test, where it came from, who answers for it, and its newest result",
       steps: [
-        { tone: "checking", text: "Quality Inspector writes a test for each criterion of an issue, and for each scenario people ask for." },
+        { tone: "checking", text: "Quality Inspector writes a test from an issue with the QA label, from the product team's scenarios, from a scenario a person asks for, and from scenarios it proposes. Each test checks one or more criteria." },
         { tone: "checking", text: "It runs the test on the new build and on the last release, so a pass proves the change." },
-        { tone: "waiting", text: "You keep the good ones: a kept test runs each night.", acts: ["<b>Keep it each night</b>", "<b>Run it again</b>"] }],
-      tip: "A row's coloured dot is its newest result: point at it for its word." },
+        { tone: "waiting", text: "You keep the good ones: a kept test runs each night. The criteria with no test are under <b>Product → Criteria</b>.", acts: ["<b>Keep it each night</b>", "<b>Run it again</b>"] }],
+      tip: "A row's coloured dot is the worst result of its checks: point at it for its word." },
     runs: { about: "every time Quality Inspector tested the product",
       steps: [
         { tone: "checking", text: "A run starts on its own: each night, when an issue is ready, or when someone asks for a test." },
@@ -2541,17 +2618,125 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const now = i.verdict ? `${esc(RUN_KIND[i.verdict.run] || "Run")} on build ${buildA(i.verdict.build || "?")} · ${esc(ago(i.verdict.utc))}` : "";
     const gwt = [i.given && ["Given", i.given], i.when && ["When", i.when], i.then && ["Then", i.then]].filter(Boolean);
     const inF = features().filter((f) => membersOf(f.members).includes(i)), inC = collections().filter((c) => membersOf(c.members).includes(i));
-    return head(i.name || i.id, refLabel(ref), `${refLabel(ref) !== ref ? `<span class="num" title="Its name in the profile">${esc(whole)}</span> · ` : ""}${esc(text(i.origin?.title || ""))} · <span title="${esc(TIER_TIP[i.tier] || "")}">Kept: ${esc(TIER[i.tier] || i.tier)}</span>`, renameBtn(ref))
+    const mine = suiteOf(i);
+    return head(i.name || i.id, refLabel(ref), `${refLabel(ref) !== ref ? `<span class="num" title="Its name in the profile">${esc(whole)}</span> · ` : ""}${mine ? `A check of the test <button class="anchor" data-goto="tests" data-item="test:${esc(mine.key)}">${esc(text(mine.title || mine.ref))}</button>` : `${esc(text(i.origin?.title || ""))} · <button class="anchor" data-goto="product" data-item="source:${esc(whole || "")}">No test: a criterion only</button>`} · <span title="${esc(TIER_TIP[i.tier] || "")}">Kept: ${esc(TIER[i.tier] || i.tier)}</span>`, renameBtn(ref))
       + statusBox(s, w, STATE_TIP[s], actions, now)
       + upkeepBox(i)
       + bugSect(/^(#\d+ (AC|IN|EX)-\d+|S-\d+ AC-\d+|P-[a-z0-9-]+ AC-\d+)$/.test(ref) ? [ref] : [])
       + (i.summary ? `<p class="lead">${esc(i.summary)}</p>` : "")
       + sect("What it checks", gwt.length ? `<dl class="qi-gwt">${gwt.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>${i.quote ? `<blockquote class="qi-quote">“${esc(i.quote)}”</blockquote>` : ""}` : "")
+      + (mine ? sect("People", `<dl class="qi-gwt qi-facts">${peopleRows(mine, i.origin)}</dl>`) : "")
+      + (i.still ? stillHtml(i, `${i.id} · its newest screenshot · ${dayWord(i.verdict?.utc)} · build ${i.verdict?.build || "?"}`) : "")
       + tpSect(i)
       + caseSect(i)
       + testRuns(i)
       + sect("Screens it opens", i.pages?.length ? `<ul class="qi-list">${i.pages.map((p) => `<li><button class="anchor" data-item="screen:${esc(p)}">${esc(p)}</button></li>`).join("")}</ul>` : "")
-      + sect("Part of", inF.length || inC.length ? `<p>${[...inF.map((f) => `<button class="anchor" data-goto="tests" data-item="feature:${esc(f.id)}">${esc(f.name)}</button>`), ...inC.map((c) => `<button class="anchor" data-goto="tests" data-item="collection:${esc(c.name)}">${esc(c.name)}</button>`)].join(" ")}</p>` : "");
+      + sect("Part of", inF.length || inC.length ? `<p>${[...inF.map((f) => `<button class="anchor" data-goto="product" data-item="feature:${esc(f.id)}">${esc(f.name)}</button>`), ...inC.map((c) => `<button class="anchor" data-goto="product" data-item="collection:${esc(c.name)}">${esc(c.name)}</button>`)].join(" ")}</p>` : "");
+  }
+  // ---------- a test's page: what is written as a test, its checks, its people and its runs ----------
+  // (docs/dashboard-page.md → A test's page). A check opens its own page (renderTest), as before.
+  const factRow = (k, v, tip = "") => (v ? `<dt${tip ? ` title="${esc(tip)}"` : ""}>${esc(k)}</dt><dd>${v}</dd>` : "");
+  const whenHtml = (iso) => (iso ? `<span class="when" title="${esc(when(iso))}">${esc(dayWord(iso))}</span>` : "");
+  // The newest still of a test: a failing check's first, else the newest of its checks.
+  const suiteStill = (x) => { const its = deciding(x).filter((i) => i.still).sort((a, b) => (["fail", "look"].includes(testState(b)) - ["fail", "look"].includes(testState(a))) || String(b.verdict?.utc || "").localeCompare(String(a.verdict?.utc || "")));
+    return its[0] || x.its.find((i) => i.still) || null; };
+  const stillHtml = (i, cap) => (i?.still ? `<figure class="qi-still"><button type="button" class="qi-thumb${["fail", "look"].includes(testState(i)) ? " fail" : ""}" data-shot="${esc(i.still_sharp || i.still)}" data-cap="${esc(cap)}" title="Shows the screenshot at its full size"><img data-img="${esc(i.still)}" alt="${esc(cap)}" /></button><figcaption class="k">${esc(cap)}</figcaption></figure>` : "");
+  const prLine = (p) => `${issueA(p.number, `#${p.number}`)}${p.author ? ` by <b>${esc(p.author)}</b>` : ""}${(p.assignees || []).filter((a) => a !== p.author).length ? ` · assigned to ${esc(p.assignees.filter((a) => a !== p.author).join(", "))}` : ""}${p.state && p.state !== "merged" ? ` <span class="k">(${esc(p.state)})</span>` : ""}`;
+  // The people of an issue or a scenario: who wrote the issue, who implemented it, who answers for the test.
+  function peopleRows(x, o) {
+    const [owner, how] = x ? testOwner(x) : [null, ""];
+    return (x ? factRow("Answerable for the test", `<b>${esc(owner)}</b> <span class="k">${esc(how)}</span>`, "Who answers for what the test checks") : "")
+      + (o?.kind === "issue" ? factRow("Issue written by", o.author ? `<b>${esc(o.author)}</b>` : `<span class="k">Not known: the issues listing did not say</span>`)
+        + factRow("Implemented by", (o.prs || []).length ? (o.prs || []).map(prLine).join("<br>") : implementers(o).length ? `<b>${esc(implementers(o).join(", "))}</b> <span class="k">assigned to the issue; no pull request with the QA label closes it</span>` : `<span class="k">Not known: no pull request with the QA label closes the issue, and nobody is assigned to it</span>`, "Who answers for whether it works: the author of the pull request that closes the issue")
+        : o?.kind === "scenario" && /^P-/.test(o.ref || "") && x?.group !== "product" ? factRow("Owner", o.owner ? `<b>${esc(o.owner)}</b>` : "") : "");
+  }
+  function suiteRuns(x) {
+    const keys = new Set(x.its.map((i) => i.key));
+    const rs = runs().filter((r) => ((r.type === "issue" || r.type === "scenario") && r.ref === x.ref) || (r.entries || []).some((e) => keys.has(e.key))).slice(0, RUNS_SHOWN);
+    if (!rs.length) return "";
+    return sect(`Runs · ${rs.length}`, `<ol class="qi-runs">${rs.map((r) => { const es = (r.entries || []).filter((e) => keys.has(e.key)), v = es.map((e) => e.value).sort((a, b) => ORDER.indexOf(verdictOf(a)[1]) - ORDER.indexOf(verdictOf(b)[1]))[0] || r.verdict, [w, st] = verdictOf(v);
+      const t = new Date(r.utc), ok = !isNaN(t);
+      return `<li data-st="${st}"><span class="rw">${ok ? `<b title="${esc(when(r.utc))}">${esc(dayWord(r.utc))}</b> <span class="k">${esc(t.toLocaleTimeString("en", { hour: "2-digit", minute: "2-digit" }))}</span>` : ""}</span><span class="rb">build ${buildA(r.build || "?")}</span><span class="rs"><span class="chip tag ${TAG_INK[st] || ""}">${esc(w)}</span></span>`
+        + `<span class="re">${r.trigger?.who ? `by ${esc(r.trigger.who)}` : ""}</span><span class="rl"><button class="anchor" data-goto="runs" data-item="${esc(r.id)}" title="Opens this run: the steps and the screens">${esc(RUN_KIND[r.type] || "Run")} ${esc(r.id)}</button></span></li>`; }).join("")}</ol>`);
+  }
+  function renderSuite(x) {
+    const st = suiteState(x), last = suiteLast(x), o = x.origin || {}, ref = x.ref, d = deciding(x), bad = ["fail", "look", "blocked"].includes(st);
+    const lastRun = last && !last.row ? runOf(d.find((i) => i.verdict === last) || d[0], last) : null;
+    const del = /^(#\d+|S-\d+)$/.test(ref) ? cmdBtn(`delete ${ref}`, "Delete the test…", "Quality Inspector shows what goes and deletes the test after your yes. Its past results stay in the reports.") : "";
+    const actions = [x.tier === "promotable" ? cmdBtn(`promote ${ref}`, "Keep it each night", "The test joins the nightly regression", true) : cmdBtn(`run ${ref}`, "Run it again", "Quality Inspector runs the whole test on the newest build", bad),
+      x.tier === "promotable" ? cmdBtn(`run ${ref}`, "Run it again", "Quality Inspector runs the whole test on the newest build") : "",
+      lastRun ? `<button class="btn" data-goto="runs" data-item="${esc(lastRun.id)}" title="The newest run of this test: its steps, the screenshots and the video">Report ${esc(lastRun.id)}</button>` : "",
+      more([!["regression", "promotable", "retired"].includes(x.tier) ? cmdBtn(`promote ${ref}`, "Keep it each night", "The test joins the nightly regression") : "",
+        x.tier === "regression" ? cmdBtn(`demote ${ref}`, "Stop running it each night", "The test leaves the nightly regression") : "",
+        `<button class="btn" data-goto="product" data-item="source:${esc(ref)}" title="Its criteria: what it checks, and what has no test yet">Its criteria</button>`, del].filter(Boolean))].join("");
+    const now = last ? `${last.row ? "Its last result" : esc(RUN_KIND[last.run] || "Run")} on build ${buildA(last.build || "?")} · ${esc(ago(last.utc))}` : "";
+    const [next] = nextOf(x), pic = suiteStill(x);
+    const ms = upkeep().filter((m) => m.test === ref || x.its.some((i) => m.test === testNum(i)));
+    const srcA = (label) => `<button class="anchor" data-goto="product" data-item="source:${esc(ref)}">${esc(label)}</button>`;
+    const about = `<dl class="qi-gwt qi-facts">`
+      + factRow("From", `${esc(testKinds[x.group])}${x.asked?.via ? ` <span class="k">· ${esc(VIA_WORD[x.asked.via] || "")}</span>` : ""}`)
+      + (o.kind === "issue" ? factRow("Issue", `${issueA(o.number)} ${esc(text(o.title || ""))}`) : factRow("Scenario", `${srcA(o.title || ref)} <span class="num">${esc(refLabel(ref))}</span>`))
+      + peopleRows(x, o)
+      + factRow("First run", whenHtml(x.first_run))
+      + factRow("Last run", last ? `${whenHtml(last.utc)} · build ${buildA(last.build || "?")}${lastRun ? ` · <button class="anchor" data-goto="runs" data-item="${esc(lastRun.id)}">${esc(lastRun.id)}</button>` : last.row ? ` <span class="k">· the result of each check is no longer kept</span>` : ""}` : `<span class="k">It has not run yet</span>`)
+      + factRow("Next run", esc(next))
+      + factRow("Kept", `${esc(TIER[x.tier] || x.tier || "")} <span class="k">${esc(TIER_TIP[x.tier] || "")}${x.promoted_utc ? ` Since ${esc(day(x.promoted_utc))}.` : ""}</span>`)
+      + `</dl>`;
+    const checks = `<ol class="qi-checks">${x.its.map((i) => { const [w, s] = running(i) ? ["Running", "running"] : [verdictOf(i.verdict?.value)[0], testState(i)];
+      const spark = (i.history || []).slice(-RUNS_SHOWN).map((y) => { const [ww, ss] = verdictOf(y.value); return `<span class="qi-dm" data-s="${esc(ss)}" title="${esc(`${ww} · ${dayWord(y.utc)}, build ${y.build || "?"}`)}"></span>`; }).join("");
+      return `<li><span class="num">${esc(i.id)}</span><span class="cn"><button class="anchor" data-item="${esc(i.key)}">${esc(i.name || i.then || i.id)}</button>${i.kind === "exploration" ? ` <span class="k">· beyond the criteria, never decides the result</span>` : ""}</span><span class="chip tag ${TAG_INK[s] || ""}">${esc(w)}</span><span class="qi-spark" aria-label="The last runs of ${esc(i.id)}">${spark}</span></li>`; }).join("")}</ol>`;
+    return head(x.title || ref, refLabel(ref), `${refLabel(ref) !== ref ? `<span class="num" title="Its name in the profile">${esc(ref)}</span> · ` : ""}${esc(testKinds[x.group])} · <span title="${esc(TIER_TIP[x.tier] || "")}">Kept: ${esc(TIER[x.tier] || x.tier || "")}</span>`)
+      + statusBox(st, SUITE_WORD[st], `${d.filter((i) => testState(i) === "pass").length} of ${d.length} checks pass on their newest run.`, actions, now)
+      + (ms.length ? `<div class="qi-upkeep">${ms.map((m) => `<p><b>${esc(UPKEEP_KIND[m.kind] || human(m.kind))}: Quality Inspector waits for your decision.</b> <button class="anchor" data-goto="tests" data-item="${esc(m.id)}">Open ${esc(m.id)}</button></p>`).join("")}</div>` : "")
+      + (x.summary ? `<p class="lead">${esc(x.summary)}</p>` : o.summary ? `<p class="lead">${esc(o.summary)}</p>` : "")
+      + `<div class="qi-about">${sect("About this test", about)}${pic ? stillHtml(pic, `${pic.id} · ${dayWord(pic.verdict?.utc)} · build ${pic.verdict?.build || "?"}`) : ""}</div>`
+      + sect(`Its checks · ${x.its.length}`, `<p class="k">Each check is one criterion the test checks. Open a check for its steps, its screens and its runs.</p>${checks}`)
+      + (x.crit.length ? sect(`Criteria it does not check · ${x.crit.length}`, `<ul class="qi-list">${x.crit.map((i) => `<li><span class="num">${esc(i.id)}</span> ${esc(i.name || i.then || "")} <span class="k">— ${esc(noTestWhy(i))}</span></li>`).join("")}</ul><p>${srcA("Open its criteria")} to make a test of them.</p>`) : "")
+      + suiteRuns(x)
+      + sect("Screens it opens", (() => { const ps = [...new Set(x.its.flatMap((i) => i.pages || []))]; return ps.length ? `<ul class="qi-list">${ps.map((p) => `<li><button class="anchor" data-goto="product" data-item="screen:${esc(p)}">${esc(p)}</button></li>`).join("")}</ul>` : ""; })());
+  }
+  // ---------- Product → Criteria: what each issue and scenario asks for, and which test checks it ----------
+  // A criterion is not a test: it is what the issue's or the scenario's text asks for. Each one says
+  // which test checks it, or why none does; chosen criteria become a scenario request (docs/dashboard-page.md → Criteria).
+  let srcCache = { of: null, list: [] };
+  function sources() {
+    if (srcCache.of === D()) return srcCache.list;
+    const m = new Map();
+    for (const i of tests().filter((x) => x.kind === "criterion" && x.origin?.ref)) { const r = i.origin.ref; if (!m.has(r)) m.set(r, { ref: r, origin: i.origin, its: [] }); m.get(r).its.push(i); }
+    const list = [...m.values()].sort((a, b) => (a.origin.kind === b.origin.kind ? 0 : a.origin.kind === "issue" ? -1 : 1) || (b.origin.number || 0) - (a.origin.number || 0) || String(a.ref).localeCompare(String(b.ref)));
+    srcCache = { of: D(), list }; return list;
+  }
+  const sourceOf = (ref) => sources().find((x) => x.ref === ref) || null;
+  function noTestWhy(i) {
+    const o = i.origin || {};
+    if (o.status === "rejected") return "the judge turned the scenario's text down, so no test was written";
+    if (i.testable === false) return "not testable through the product's screens or API";
+    if (i.verdict?.value === "not-testable") return "Quality Inspector found it cannot be tested";
+    return "no test checks it yet";
+  }
+  function sourceState(x) {
+    if (x.origin.status === "rejected") return ["blocked", "Turned down"];
+    const n = x.its.filter((i) => i.file).length;
+    return n === x.its.length ? ["pass", "All tested"] : n ? ["look", `${n} of ${x.its.length} tested`] : ["none", "No test"];
+  }
+  const writeCmd = (ref) => (/^#\d+$/.test(ref) ? `test ${ref}` : /^P-/.test(ref) ? `test scenario ${ref.slice(2)}` : `test ${ref}`);
+  function renderSource(x) {
+    const o = x.origin, ref = x.ref, [st, w] = sourceState(x), covered = x.its.filter((i) => i.file).length;
+    const tests_ = [...new Map(x.its.filter((i) => i.file).map((i) => [fileOf(i), suiteOf(i)])).values()].filter(Boolean);
+    const actions = [cmdBtn(writeCmd(ref), covered ? "Test it again" : "Write its tests", covered ? "Quality Inspector tests the whole issue or scenario again and writes a test for each criterion it can" : "Quality Inspector writes a test for each criterion it can, and runs it", covered < x.its.length),
+      mayCmd("test this scenario: On the page /: xxxxxxxxxx") ? `<button class="btn" data-scen-from="${esc(ref)}" title="[Opens a dialog] The chosen criteria become a new scenario in your words: you can change them before you send it">Make a scenario from the chosen…</button>` : ""].join("");
+    const crit = `<ol class="qi-crit">${x.its.map((i) => { const t = i.file ? suiteOf(i) : null, s = i.file ? testState(i) : "none", [vw] = verdictOf(i.verdict?.value);
+      const gwt = [["Given", i.given], ["When", i.when], ["Then", i.then]].filter(([, v]) => v);
+      return `<li><label class="ck"><input type="checkbox" name="crit" value="${esc(i.key)}"${i.file ? "" : " checked"} aria-label="Choose ${esc(i.id)}" /></label><div><div class="t"><span class="num">${esc(i.id)}</span> <b>${esc(i.name || i.then || i.id)}</b></div>`
+        + (gwt.length ? `<dl class="qi-gwt">${gwt.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>` : "") + (i.quote ? `<blockquote class="qi-quote">“${esc(i.quote)}”</blockquote>` : "")
+        + `<p class="k">${t ? `Checked by <button class="anchor" data-goto="tests" data-item="${esc(i.key)}">${esc(i.id)} of ${esc(t.title || t.ref)}</button> ${dot(s, i.file && i.verdict ? vw : "Not run yet")}` : `No test: ${esc(noTestWhy(i))}.`}</p></div></li>`; }).join("")}</ol>`;
+    return head(o.title || ref, refLabel(ref), `${refLabel(ref) !== ref ? `<span class="num" title="Its name in the profile">${esc(ref)}</span> · ` : ""}${o.kind === "issue" ? `Issue ${issueA(o.number)}` : esc(testKinds[GROUP_OF(o)] || "Scenario")} · ${plural(x.its.length, "criterion", "criteria")}`)
+      + statusBox(st, w, "How many of its criteria a written test checks.", actions)
+      + (o.status === "rejected" ? `<div class="qi-upkeep"><p><b>The judge turned this scenario's text down, so Quality Inspector wrote no test.</b>${o.judge ? ` ${esc(o.judge)}` : ""}</p><p class="k">${/^P-/.test(ref) ? "The product team corrects the scenario's file in the product profile; the next night reads it again." : "A corrected request opens it again."}</p></div>` : "")
+      + (o.summary ? `<p class="lead">${esc(o.summary)}</p>` : "")
+      + sect("People", `<dl class="qi-gwt qi-facts">${o.kind === "issue" ? peopleRows(null, o) : ""}${/^P-/.test(ref) ? factRow("Owner", o.owner ? `<b>${esc(o.owner)}</b>` : `<span class="k">The scenario's file names no owner: the product team adds an owner: line</span>`) : ""}</dl>`.replace(`<dl class="qi-gwt qi-facts"></dl>`, ""))
+      + sect(tests_.length > 1 ? "Its tests" : "Its test", tests_.length ? `<ul class="qi-list">${tests_.map((t) => `<li><button class="anchor" data-goto="tests" data-item="test:${esc(t.key)}">${esc(t.title || t.ref)}</button> ${dot(suiteState(t), SUITE_WORD[suiteState(t)])}</li>`).join("")}</ul>` : "")
+      + sect(`Criteria · ${x.its.length}`, `<p class="k">Choose the criteria a new scenario should check, then press <b>Make a scenario from the chosen</b>. The criteria with no test are chosen first.</p><form class="qi-critform" data-crit-of="${esc(ref)}">${crit}</form>`);
   }
   // An upkeep proposal (M-n): what changed for a kept test, what Quality Inspector proposes, the person's word.
   const upkeepDo = (m) => (m.kind === "rework" && m.proposal === "rewrite" ? "Use the new way" : UPKEEP_DO[m.proposal] || m.proposal);
@@ -2855,10 +3040,23 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
       + (p.dismissed ? statusBox("none", "Dismissed", `A person dismissed it: ${(DISMISS_WHY.find(([r]) => r === p.dismissed.reason) || [, "no reason given"])[1].toLowerCase()}.`, actions, `dismissed ${esc(ago(p.dismissed.utc))}`)
         : statusBox(p.open ? (p.env ? "blocked" : "fail") : "pass", p.open ? "Still there" : "Not seen now", p.open ? "The newest run still found it." : "The newest run did not find it again.", actions, plural(p.runs.length, "run", "runs") + " found it"))
       + diagHtml(p)
+      + probPeople(p, about)
       + bugSect(about)
       + probWalk(p, about)
       + sect(about.length === 1 ? "The test that found it" : "Tests that found it", testsOf ? `<ul class="qi-list">${testsOf}</ul>` : "")
       + sect("Runs that found it", `<ul class="qi-list">${p.runs.slice().reverse().map((r) => `<li><button class="anchor" data-goto="runs" data-item="${esc(runKey(r))}">${esc(runTitle(r))}</button> · ${esc(day(r.utc))}</li>`).join("")}</ul>`);
+  }
+  // Who answers for a problem (docs/dashboard-page.md → Problems): for each test that found it, who
+  // implemented its issue and who answers for the test; for a night's problem, who implemented the issues
+  // new in that build — they may have caused it, which is not known yet.
+  function probPeople(p, about) {
+    const xs = [...new Map(about.map((r) => byRef(r)).filter(Boolean).map((i) => [fileOf(i), suiteOf(i)])).values()].filter(Boolean);
+    const night = p.runs.slice().reverse().find((r) => r.type === "regression");
+    const maybe = night ? (night.issues || []).map((n) => { const src = sourceOf(`#${n.number}`), impl = src ? implementers(src.origin) : [];
+      return impl.length ? `<li>${issueA(n.number)} ${esc(text(n.title || ""))} — <b>${esc(personList(impl))}</b></li>` : ""; }).filter(Boolean) : [];
+    const body = xs.map((x) => `<h4>${esc(x.title || x.ref)} <span class="num">${esc(refLabel(x.ref))}</span></h4><dl class="qi-gwt qi-facts">${peopleRows(x, x.origin)}</dl>`).join("")
+      + (maybe.length ? `<h4>Changes in build ${esc(night.build || "?")}, which may have caused it</h4><ul class="qi-list">${maybe.join("")}</ul>` : "");
+    return sect("People", body);
   }
   // The problem in four parts, each its own card: what happens (red), where (the place to look),
   // why (amber), what fixes it (green, with who). The order reads as a story: the fault, then its fix.
@@ -3219,7 +3417,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const st = S.status, busy = [...(st?.issues || []).map((x) => `Testing issue #${x.issue}${x.build ? ` on build ${x.build}` : ""}`), ...(st?.scenarios || []).map((x) => `Running scenario ${x.id}`)];
     const now = S.tab === "problems" ? renderOverview() : busy.length ? `<div class="qi-now"><span class="spin"></span><div><b>Now:</b> ${esc(busy.join("; "))}${st?.lock ? ` · started ${esc(ago(st.lock.since))}` : ""}</div></div>` : "";
     const tile = (k, n, w, s, t) => `<button class="qi-tile" data-filter="${k}" style="--t: var(${t})"><span class="n">${n}</span><span class="w">${esc(w)}</span><span class="s">${esc(s)}</span></button>`;
-    const tiles = S.tab === "tests" ? `<div class="qi-tiles">${tile("testFilter:failing", testList("failing").length, "Failing", "or the result needs a person", "--closed")}${tile("testFilter:passing", testList("passing").length, "Passing", "on their newest run", "--approved")}${tile("testFilter:other", testList("other").length, "Not decided", "blocked or not run yet", "--decided")}</div>`
+    const tiles = S.tab === "tests" ? `<div class="qi-tiles">${tile("testFilter:failing", suiteList("failing").length, "Failing", "or the result needs a person", "--closed")}${tile("testFilter:passing", suiteList("passing").length, "Passing", "on their newest run", "--approved")}${tile("testFilter:other", suiteList("other").length, "Not decided", "blocked or not run yet", "--decided")}</div>`
       : S.tab === "product" && S.productPage === "design" ? `<div class="qi-tiles">${tile("designFilter:open", design().filter(DESIGN_FILTER.open).length, "Open", "they look wrong now", "--closed")}${tile("designFilter:fixed", design().filter(DESIGN_FILTER.fixed).length, "Fixed", "a newer build fixed them", "--approved")}${tile("designFilter:dismissed", design().filter(DESIGN_FILTER.dismissed).length, "Dismissed", "a person decided they are fine", "--decided")}</div>`
       : S.tab === "product" && S.productPage === "coverage" ? coverageSummary()
       : S.tab === "problems" ? `<div class="qi-tiles">${tile("probFilter:open", probList("open").length, "Still there", "the newest run found them", "--closed")}${tile("probFilter:gone", probList("gone").length, "Not seen now", "a newer run did not find them", "--approved")}${tile("probFilter:dismissed", probList("dismissed").length, "Dismissed", "a person decided they are fine", "--decided")}</div>` : "";
@@ -3258,7 +3456,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     if (S.item !== shown) { shown = S.item; d.scrollTop = 0; d.classList.remove("enter"); void d.offsetWidth; d.classList.add("enter"); clearTimeout(entered); entered = setTimeout(() => d.classList.remove("enter"), 400); }
     $("#main").classList.toggle("has-detail", Boolean(it) || S.tab === "guide" || S.tab === "settings");
     const html = S.tab === "guide" ? `<div class="guide">${GUIDE()}</div>` : S.tab === "settings" ? `<div class="guide qi-settings">${renderSettings()}</div>` : !it ? renderEmpty()
-      : jobStrip(S.item) + (it.kind === "test" ? renderTest(it.x) : it.kind === "request" ? renderRequest(it.x) : it.kind === "run" ? renderRun(it.x, it.focus) : it.kind === "problem" ? renderProblem(it.x) : it.kind === "screen" ? renderScreen(it.x) : it.kind === "design" ? renderDesign(it.x) : it.kind === "upkeep" ? renderUpkeep(it.x) : it.kind === "feature" || it.kind === "collection" ? renderGroup(it.kind, it.x) : renderBuild(it.x));
+      : jobStrip(S.item) + (it.kind === "test" ? renderTest(it.x) : it.kind === "suite" ? renderSuite(it.x) : it.kind === "source" ? renderSource(it.x) : it.kind === "request" ? renderRequest(it.x) : it.kind === "run" ? renderRun(it.x, it.focus) : it.kind === "problem" ? renderProblem(it.x) : it.kind === "screen" ? renderScreen(it.x) : it.kind === "design" ? renderDesign(it.x) : it.kind === "upkeep" ? renderUpkeep(it.x) : it.kind === "feature" || it.kind === "collection" ? renderGroup(it.kind, it.x) : renderBuild(it.x));
     if (d.drawn !== html && same && busy(d)) return; // the next redraw brings it
     if (d.drawn !== html) { const put = () => keepFocus(d, () => { d.innerHTML = html; d.drawn = html; d.tab = S.tab; }); if (same) keepWork(d, put); else put(); loadImages(d);
       // A link to one test of a report: its result opens and comes into view.
@@ -3275,6 +3473,8 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     if (id.startsWith("feature:")) { const x = features().find((f) => f.id === id.slice(8)); return x && { kind: "feature", x }; }
     if (id.startsWith("collection:")) { const x = collections().find((c) => c.name === id.slice(11)); return x && { kind: "collection", x }; }
     if (/^A-\d+$/.test(id)) { const x = requests().find((a) => a.id === id); return x && { kind: "request", x }; }
+    if (id.startsWith("test:")) { const x = suites().find((y) => y.key === id.slice(5)); return x && { kind: "suite", x }; }
+    if (id.startsWith("source:")) { const x = sourceOf(id.slice(7)); return x && { kind: "source", x }; }
     const t = tests().find((i) => i.key === id); if (t) return { kind: "test", x: t };
     const m = /^(R-\d+)(?:@(.+))?$/.exec(id); if (!m) return null;
     const r = runs().find((x) => x.id === m[1]); return r && { kind: "run", x: r, focus: m[2] || null };
@@ -3310,12 +3510,15 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     S.tab = tab; S.item = rest.length ? decodeURIComponent(rest.join("/")) : null;
     if (S.item?.startsWith("build:")) S.productPage = "builds";
     if (/^D-\d+$/.test(S.item || "")) S.productPage = "design";
-    if (/^A-\d+$/.test(S.item || "")) { S.tab = "tests"; S.testPage = "scenarios"; }
+    if (/^source:/.test(S.item || "")) S.productPage = "criteria";
+    if (/^(feature|collection):/.test(S.item || "")) { S.tab = "product"; S.productPage = "features"; }
+    if (/^A-\d+$/.test(S.item || "")) { S.tab = "tests"; S.testPage = "requested"; }
     draw(); if (tab === "settings") loadPeople().then(draw); return true;
   }
   // An item of Product opens on its own page of the tab: a build in Builds, a finding in Design, a screen in Map (or Coverage).
   const placeProduct = () => { const id = S.item || "";
     if (id.startsWith("build:")) S.productPage = "builds"; else if (/^D-\d+$/.test(id)) S.productPage = "design";
+    else if (id.startsWith("source:")) S.productPage = "criteria"; else if (/^(feature|collection):/.test(id)) S.productPage = "features";
     else if (id.startsWith("screen:") && !["map", "coverage"].includes(S.productPage)) S.productPage = "map";
     if (!id.startsWith("screen:")) S.hs = null; };
   // Settings: a row opens and closes in place; a name in the week strip opens its row.
@@ -3417,7 +3620,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const r = await api("POST", "/api/asks", { text, command: cmd, request: true });
     C.asks.push({ id: r.id, utc: new Date().toISOString(), text, command: cmd, context: { tab: "tests", page: "tests/scenarios", item: r.id, label: `Scenario request ${r.id}` }, answer: null, request: { scenario: null } });
     C.loaded = true; C.open = false; C.draft = null; C.drawn = "";
-    moreClose(); S.tab = "tests"; S.testPage = "scenarios"; S.item = r.id; draw();
+    moreClose(); S.tab = "tests"; S.testPage = "requested"; S.item = r.id; draw();
     toast(`Sent. ${r.id} shows how Quality Inspector prepares and runs it.`);
   }
   // Work for Quality Inspector is a job J-<n>: sent at once, as on Design Desk; its state shows on its item
@@ -3760,7 +3963,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const [ck, ...cn] = String(opts.control || "").split("|"), cname = cn.join("|").replace(/"/g, "").slice(0, 80);
     ask.control = /^[a-z ]{2,20}$/.test(ck) && cname ? { kind: ck, name: cname } : null;
     $("#ask-about").hidden = !ask.control; $("#ask-about").textContent = ask.control ? `About the ${ask.control.kind} “${ask.control.name}” on ${page}.` : "";
-    f.reset(); f.page.value = page; f.page.dataset.preset = page;
+    f.reset(); f.page.value = page; f.page.dataset.preset = page; if (opts.words) f.what.value = opts.words;
     $("#ask-pages").innerHTML = screens().map((p) => `<option value="${esc(p.pattern)}">${esc(p.title || "")}</option>`).join("");
     showKind(opts.kind || (page ? "words" : ask.kind));
     dlg.onclose = guard(async () => {
@@ -3776,6 +3979,17 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     $(`#ask-dialog .ask-pane[data-pane="${ask.kind}"] :is(input, textarea)`)?.focus();
   }
   $("#ask-test").addEventListener("click", () => askTest());
+  // Product → Criteria: the chosen criteria as a scenario in the person's words, to change before it goes (docs/dashboard-page.md → Criteria).
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest?.("[data-scen-from]"); if (!b) return;
+    const x = sourceOf(b.dataset.scenFrom), form = document.querySelector(`form[data-crit-of="${CSS.escape(b.dataset.scenFrom)}"]`); if (!x || !form) return;
+    const keys = [...form.querySelectorAll('input[name="crit"]:checked')].map((c) => c.value), its = x.its.filter((i) => keys.includes(i.key));
+    if (!its.length) { toast("Choose at least one criterion first."); return; }
+    const one = (i) => [i.given && `Given ${i.given}`, i.when && `when ${i.when}`, i.then && `then ${i.then}`].filter(Boolean).join(", ").replace(/\.$/, "");
+    const words = `Name: ${text(x.origin.title || x.ref).replace(/\s+/g, " ").slice(0, 70)} (${x.ref} ${its.map((i) => i.id).join(", ")}) ${its.map((i, k) => `${k + 1}. ${one(i)}.`).join(" ")}`.slice(0, 1990);
+    const page = its.flatMap((i) => i.pages || []).find((p) => /^\/[A-Za-z0-9_./:-]{0,120}$/.test(p)) || "";
+    askTest({ kind: "words", page, words });
+  });
   // A test into a collection: a name picked or new, then the command, asked first.
   document.addEventListener("click", guard(async (e) => {
     const b = e.target.closest?.("[data-coll-add]"); if (!b) return;
@@ -3866,7 +4080,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const label = !it ? `${TABS[S.tab] || "The page"}${S.tab === "tests" ? ` · ${testKinds[S.testPage] || ""}` : S.tab === "product" ? ` · ${human(S.productPage)}` : ""}`
       : it.kind === "test" ? `${testNum(it.x)} ${it.x.name || ""}` : it.kind === "run" ? `${it.x.id} ${runTitle(it.x)}` : it.kind === "problem" ? `${it.x.id} ${it.x.title}`
       : it.kind === "screen" ? `The screen ${it.x.title || it.x.pattern}` : it.kind === "design" ? `${it.x.id} ${it.x.saw}` : it.kind === "upkeep" ? `${it.x.id} ${it.x.test}`
-      : it.kind === "feature" || it.kind === "collection" ? `${it.x.name}` : it.kind === "request" ? `Scenario request ${it.x.id}` : `Build ${it.x.id}`;
+      : it.kind === "feature" || it.kind === "collection" ? `${it.x.name}` : it.kind === "suite" ? `${it.x.ref} ${it.x.title || ""}` : it.kind === "source" ? `The criteria of ${it.x.ref} ${it.x.origin?.title || ""}` : it.kind === "request" ? `Scenario request ${it.x.id}` : `Build ${it.x.id}`;
     return { tab: S.tab, page: chatPage(), item: S.item || null, label: label.slice(0, 200) };
   }
   // The page's own part of the tab: Tests · Nightly, Product · Map. Each has its own chat and session.
@@ -3935,7 +4149,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   document.addEventListener("click", (e) => {
     const t = e.target.closest?.("[data-tab], [data-item], [data-filter], [data-back], [data-reload], [data-ask-page]");
     if (!t) return;
-    if (t.matches("a[data-tab], [data-tab]")) { e.preventDefault(); moreClose(); S.tab = t.dataset.tab; S.item = null; if (e.target.closest("[data-upkeep]")) S.testPage = "upkeep"; draw(); if (S.tab === "settings") loadPeople().then(draw); return; }
+    if (t.matches("a[data-tab], [data-tab]")) { e.preventDefault(); moreClose(); S.tab = t.dataset.tab; S.item = null; if (e.target.closest("[data-upkeep]")) { S.testPage = "all"; S.testFilter = "decide"; } draw(); if (S.tab === "settings") loadPeople().then(draw); return; }
     if (t.matches("[data-back]")) { S.item = null; draw(); return; }
     if (t.matches("[data-reload]")) { location.reload(); return; }
     if (t.matches("[data-ask-page]")) { askTest({ page: t.dataset.askPage, control: t.dataset.askControl }); return; }
@@ -3987,6 +4201,10 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     if (it.kind === "upkeep") return top(UPKEEP_KIND[x.kind] || human(x.kind), x.id, `<span>${esc(x.test || "")}</span>`) + `<p>${esc(UPKEEP_DO[x.proposal] || x.proposal || "")}</p>` + txt(x.basis);
     if (it.kind === "build") { const rs = runs().filter((r) => r.build === x.id); return top(`Build ${x.id}`, "", `<span>First tested ${esc(when(x.utc))}</span>`) + `<p>${plural(rs.length, "run", "runs")} on it</p>`; }
     if (it.kind === "screen") { const [w, s] = coverOf(x); return top(x.title || x.pattern, x.pattern, "") + line(s, w); }
+    if (it.kind === "suite") { const st = suiteState(x), l = suiteLast(x), [owner] = testOwner(x), impl = x.origin?.kind === "issue" ? implementers(x.origin) : [];
+      return top(x.title || x.ref, refLabel(x.ref), `<span>${esc(testKinds[x.group])}</span><span>Kept: ${esc(TIER[x.tier] || "")}</span>${l ? `<span>${esc(dayWord(l.utc))} · build ${esc(l.build || "?")}</span>` : ""}`)
+        + line(st, SUITE_WORD[st]) + `<p class="hint">${impl.length ? `Implemented by ${esc(personList(impl))}` : `Answerable: ${esc(owner)}`} · ${plural(x.its.length, "check", "checks")}</p>`; }
+    if (it.kind === "source") { const [st, w] = sourceState(x); return top(x.origin.title || x.ref, refLabel(x.ref), `<span>${plural(x.its.length, "criterion", "criteria")}</span>`) + line(st, w); }
     if (it.kind === "request") { const [s, w] = reqState(x); return top(reqTitle(x), x.request?.scenario?.id || x.id, `<span>Sent ${esc(ago(x.utc))}</span>`) + line(s, w); }
     const its = membersOf(x.members); return top(x.name || x.id, "", `<span>${it.kind === "feature" ? "Feature" : "Collection"}</span>`) + `<p>${plural(its.length, "test", "tests")}</p>`;
   }
@@ -4129,6 +4347,8 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     $("#me").dataset.tip = `You are ${S.me.role === "admin" ? "an admin" : `a ${S.me.role || "viewer"}`}. ${ROLE_DO[S.me.role] || ""}`;
     document.body.classList.toggle("ro", !canAct()); document.body.classList.toggle("na", !isOp());
     for (const k of ["probFilter", "testPage", "testFilter", "runPage", "runFilter", "productPage", "designFilter"]) { const v = store.get(`qi-${k}`); if (v) S[k] = v; }
+    // A page or filter a person kept from an older page that is gone now: the default, or where it moved.
+    if (!testKinds[S.testPage]) { if (S.testPage === "features") S.productPage = "features"; if (S.testPage === "upkeep") S.testFilter = "decide"; S.testPage = "all"; }
     if (!["map", "coverage", "screenshots", "design", "builds"].includes(S.productPage)) S.productPage = "map";
     renderTheme();
     await Promise.all([refresh(), loadAsks()]);

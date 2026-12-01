@@ -11,20 +11,29 @@ as one artifact. The page itself changes nothing; what it shows is data, never a
 The operator may share the page beyond themselves, so it carries only what concerns the tests:
 
 - **Per item:** origin (an issue's number, title, summary — the criteria file's `summary:`
-  line ([acceptance-criteria.md](acceptance-criteria.md) → Output) — labels, state; a scenario's
-  id, title and source), the frozen Given/When/Then and the verbatim quote of an issue
+  line ([acceptance-criteria.md](acceptance-criteria.md) → Output) — labels, state, and its people
+  (**People**, below); a scenario's id, title and source, its row's status and last result, the judge's
+  reason when it turned the text down, a profile scenario's `owner:`), the frozen Given/When/Then and the verbatim quote of an issue
   criterion's source (`quote:`; a scenario's criteria carry none — its request text never reaches
   the page), tier, promotion date, drift, area, the file's summary,
   session, surface, the pages it opens, its steps (`app.open`, `agent.act`, `agent.assert`,
   `app.screenshot` and the AC block's `expect`s, from the test file), check counts, the verdict
   per build (issue runs, nights, scenarios; the newest 30 — a night that does not name a
-  regression-tier item is `unchanged`, or `drift` while its file is drifted) with its `cause`
+  regression-tier item is `unchanged`, or `drift` while its file is drifted; a night that names an item
+  of another tier — a profile scenario it adopted — gives its result too) with its `cause`
   when it is not a pass ([reporting.md](reporting.md) → **Cause of a failure**; without one, a
   `failed` or `regression` is `product`, a `needs-review` `test`, else not known) and the agent's
   sentence on it when it is not a pass (a night entry's `explanation`, else the criterion's `note`), heals (date,
   build, basis), flaky confirmations, durations, the AC still and the evidence artifact's
   reference, and the GitHub issue opened for its problem (work/FOUND.md: number, address,
   labels, date, title — one issue may stand for several problems).
+- **The tests** (`suites`): one per test file — an issue's or a scenario's — the unit the Tests tab
+  lists ([dashboard-page.md](dashboard-page.md) → A test's page): its key, ref, file, `group` (`issues`,
+  `product`, `requested`, `proposed`), title, summary, area, tier and promotion date, its `checks` (the
+  items its file covers), its `criteria` (the items it does not cover), `first_run`, `last_run` and
+  `asked` — the first run's `trigger` (`via`, `who`, `why`). An item with no test file is a criterion,
+  never a test: it stays among the items for Product → Criteria.
+- **People:** each issue's `author`, `assignees` and closing pull requests `prs` (**People**, below).
 - **Around them:** the newest UI map's pages with their coverage and shot, the operator's
   collections, and **every run** (the newest 400):
   - each night of `work/REGRESSION.log` — its counts, the criteria that were not `unchanged`, the
@@ -73,12 +82,25 @@ The operator may share the page beyond themselves, so it carries only what conce
   status`), the focus queue and the areas; the design findings register with each finding's crop
   ([ui-sweep.md](ui-sweep.md)) with the operator's category and dismissal reason; the newest validation, property and stress results; of the newest
   security run only its counts by severity and its report's reference.
-- **Never:** a scenario's request text, requester id or thread (the requester's name shows only as a run's `trigger`); a verdicts file's `notes` (the agent's
+- **Never:** a scenario's request text, requester id or thread (the requester's name shows only as a run's `trigger`, and so as a test's `asked`); a verdicts file's `notes` (the agent's
   `analysis`, `explanation` and a criterion's `note` are written for the page, [reporting.md](reporting.md)
   → **The agent's analysis** — the builder drops a field of them that names a requester or thread, or
   repeats 6 words in a row of a request or a profile scenario's source, and a `notes` entry counts them); a run by hand's error text; `work/LESSONS.md`; a blocker's notes file; the operator conversation; a security finding or anything else
   of `work/security/`; anything of `work/env/`; a credential value or a token (the builder refuses the page). A new field follows
   the same rule; `scripts/tests/test_catalog.sh` holds it.
+
+## People
+
+Who answers for a test and for what it checks, by name. An issue's `author` (its GitHub
+login) and `assignees`; `prs` — each pull request that closes it (`Closes #N` in its title or body,
+read whole for the number alone, as the deploy gate reads it — [issue-qa.md](issue-qa.md) → The
+deploy gate): its number, state, `author` and `assignees`. The labelled pull
+requests come with the issues listing; for a closed tested issue with none, one page of the listing
+from just before it closed, oldest update first, at most 20 issues a build, kept per issue and close time
+in `work/catalog/closers.json`. A requested scenario's requester is the first run's `trigger.who`
+(a Slack name, the dashboard viewer, the operator — [reporting.md](reporting.md) → **Who started the
+run**); a profile scenario's owner its file's `owner:` line ([profile-contract.md](profile-contract.md)
+→ `scenarios/`). Logins only as GitHub allows them (`lib/pr-text.mjs` → `login`); never an email.
 
 ## Describing and categorizing
 

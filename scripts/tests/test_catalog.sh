@@ -124,7 +124,11 @@ test('#42 EX-1: a viewer cannot rename', { session: 'viewer', tags: ['issue-42-e
   });
 T
 printf '# P-sign-in — the owner signs in\n\n## AC-1 — the dashboard shows\nGiven the sign-in page\nWhen the owner signs in\nThen the dashboard shows\nsurface: ui\ntestable: yes\n' > "$W/scenarios/P-sign-in/criteria-p1.md"
-echo 'SOURCE-SECRET verbatim text' > "$W/scenarios/P-sign-in/source-p1.md"
+printf 'SOURCE-SECRET verbatim text\nowner: Petr Svoboda\n' > "$W/scenarios/P-sign-in/source-p1.md"
+# A rejected scenario: its criteria, the judge's reason, no test (Product → Criteria, never a test).
+mkdir -p "$W/scenarios/S-10"
+printf '# S-10 — export the report\n\n## AC-1 — the export starts\nGiven a report\nWhen the owner exports it\nThen a file downloads\nsurface: ui\ntestable: yes\n' > "$W/scenarios/S-10/criteria-s10.md"
+echo '{"verdict":"reject","reason":"The outcome is not observable on a screen."}' > "$W/scenarios/S-10/judge-spec-s10.json"
 cat > "$W/suite/tests/profile-sign-in.e2e.ts" <<'T'
 test('P-sign-in AC-1: the dashboard shows', { session: 'owner', tags: ['profile-sign-in', 'ac-1'] },
   async ({ app }) => { await app.open('/'); });
@@ -138,7 +142,7 @@ mkdir -p "$W/inventory/c3"
 echo '{"routes":{"/":{"title":"Home","navigates":{"Projects":"/projects","Files":"/files","Recent":"/files"},"links":["All files → /files"],"viewport":[1000,500],"boxes":[["nav","Projects",0,0,100,20],["headings","Welcome home",200,100,300,40],["links","All files",400,300,100,20],
    ["tabs","Recent",600,0,100,20],["rows","Quarterly plan",0,400,500,50,"/projects"]]},
  "/projects":{"title":"Projects","buttons":["Rename"],"viewport":[1000,500],"boxes":[["buttons","Rename",100,50,200,25],["tabs","Recent",600,0,100,20],["buttons","toString",0,0,50,20],["links","Files",0,100,50,20,"/files"],["tabs","Members",300,0,100,20],["headings","Members",0,200,100,20],["inputs","Members",0,250,100,20]],"navigates":{"Members":"/files"}},"/files":{"title":"Files"}}}' > "$W/inventory/c3/inventory.json"
-echo '[{"number":42,"title":"Rename <b>projects</b>","state":"closed","labels":[{"name":"area:projects"}]},{"number":57,"title":"Upload progress","state":"open","labels":[]},{"number":63,"title":"Bulk delete","state":"open","labels":[]},{"number":65,"title":"A labelled pull request","state":"open","labels":[],"pull_request":{"url":"x"}},{"number":67,"title":"Retest in progress","state":"open","labels":[{"name":"qa:retest"}]}]' > "$STUB_DIR/issues.json"
+echo '[{"number":42,"title":"Rename <b>projects</b>","state":"closed","closed_at":"2026-10-02T12:00:00Z","labels":[{"name":"area:projects"}],"user":{"login":"ann-writes"},"assignees":[{"login":"kim"},{"login":"<b>no</b>"}]},{"number":57,"title":"Upload progress","state":"open","labels":[]},{"number":63,"title":"Bulk delete","state":"open","labels":[]},{"number":65,"title":"A labelled pull request","state":"open","labels":[],"pull_request":{"url":"x"},"user":{"login":"dev-ann"},"assignees":[{"login":"bo"}],"body":"A long text first. Fixes #42"},{"number":67,"title":"Retest in progress","state":"open","labels":[{"name":"qa:retest"}]}]' > "$STUB_DIR/issues.json"
 # Overview → Activity: the lock (never its session), the rows on their way, the waiting issues, the schedules.
 mkdir -p "$W/env"; echo 'issues 2026-10-22T19:35:00Z SESSION-SECRET-ID' > "$W/env/LOCK"
 printf '| 57 | def | c4 | b1 | - | in_progress | 2026-10-22T19:50:00Z |\n| 67 | jkl | c4 | b1 | - | in_progress | 2026-10-22T19:40:00Z |\n' >> "$W/QA.md"
@@ -160,7 +164,7 @@ printf '%s\n' '{"ts":"2026-10-02T14:05:00Z","run":"r","job":"issues","level":"in
   '{"ts":"2026-10-02T14:06:00Z","run":"r","job":"issues","level":"info","event":"issue_done","msg":"issue=420 verdict=failed minutes=5 model_steps=9"}' > "$W/logs/events-2026-10-02.jsonl"
 out="$(node "$SCRIPTS/catalog.mjs")"; rc=$?
 assert_eq "catalog exits 0" 0 "$rc"
-assert "summary" '.items == 5 and .changed == true and (.hash | test("^[0-9a-f]{12}$")) and (.thumbnails | test("none due|unavailable")) and .notes == []' "$out"
+assert "summary" '.items == 6 and .changed == true and (.hash | test("^[0-9a-f]{12}$")) and (.thumbnails | test("none due|unavailable")) and .notes == []' "$out"
 [ -e "$W/catalog/thumbs/issue-99-ac-1.jpg" ] || [ -e "$W/catalog/thumbs/issue-99-ac-1.full.webp" ] && { echo "  a thumbnail of a gone item was kept"; FAILED=1; }
 html="$(cat "$W/catalog/index.html")"
 page_data() { node -e 'const h=require("fs").readFileSync(process.argv[1],"utf8");const m=h.match(/<script type="application\/json" id="qi-catalog-data">([\s\S]*?)<\/script>/);process.stdout.write(m[1])' "$W/catalog/index.html"; }
@@ -297,9 +301,21 @@ assert "a risk check in observe mode is no item and no run entry" '([.items[] | 
   and ([.runs[]? | .entries[]? | select(.key == "issue-42/EX-2")] | length == 0)' "$data"
 assert "AC-2 not testable" '.items[] | select(.key == "issue-42/AC-2") | .testable == false and .tier == "untracked" and .verdict.value == "not-testable"' "$data"
 assert "EX-1 exploration" '.items[] | select(.key == "issue-42/EX-1") | .kind == "exploration" and .tier == "exploratory" and (.history | all(.run != "regression")) and .session == "viewer" and .then == "renaming is not offered" and .checks.agent_asserts == 1' "$data"
-assert "scenario item" '.items[] | select(.key == "scenario-7/AC-1") | .origin == {"kind":"scenario","ref":"S-7","title":"upload a <i>large</i> file","source":"slack"} and .verdict.value == "passed"
+assert "scenario item" '.items[] | select(.key == "scenario-7/AC-1") | .origin == {"kind":"scenario","ref":"S-7","title":"upload a <i>large</i> file","source":"slack","status":"reported","result":{"verdict":"passed","build":"c1","utc":"2026-10-04T10:03:11Z"},"judge":null,"owner":null} and .verdict.value == "passed"
   and .summary == "Big uploads finish." and .area == "files" and [.steps[].kind] == ["open","act"]' "$data"
-assert "profile scenario item" '.items[] | select(.key == "profile-sign-in/AC-1") | .origin == {"kind":"scenario","ref":"P-sign-in","title":"the owner signs in","source":"profile"} and .tier == "regression" and .then == "the dashboard shows"' "$data"
+assert "profile scenario item" '.items[] | select(.key == "profile-sign-in/AC-1") | .origin == {"kind":"scenario","ref":"P-sign-in","title":"the owner signs in","source":"profile","status":"reported","result":{"verdict":"passed","build":"c1","utc":"2026-10-05T03:10:00Z"},"judge":null,"owner":"Petr Svoboda"} and .tier == "regression" and .then == "the dashboard shows"' "$data"
+# People (docs/catalog.md → People): the issue's author and assignees (a login GitHub would not allow is
+# dropped), the labelled pull request that closes it with its author and assignees; no further ask then.
+assert "people: the issue's author, assignees and the pull request that closes it" "$i"' | .origin.author == "ann-writes" and .origin.assignees == ["kim"]
+  and .origin.prs == [{"number":65,"state":"open","author":"dev-ann","assignees":["bo"]}]' "$data"
+grep -q 'sort=updated' "$STUB_DIR/gh.calls" && { echo "  a closer was asked for although the labelled pull request names it"; FAILED=1; }
+# The tests (docs/dashboard-page.md → A test's page): one per test file, its group, checks and criteria, who asked.
+assert "the tests: one per test file, grouped by where they came from" '[.suites[] | .key + ":" + .group] == ["issue-42:issues","profile-sign-in:product","scenario-7:requested"]' "$data"
+assert "a test's checks are what its file covers; a criterion with none stays out" '.suites[] | select(.key == "issue-42") | .ref == "#42" and .tier == "regression"
+  and (.checks | index("issue-42/AC-1")) != null and (.checks | index("issue-42/EX-1")) != null and .criteria == ["issue-42/AC-2"] and .asked.via == "github"' "$data"
+assert "a requested test: who asked, from its first run" '.suites[] | select(.key == "scenario-7") | .asked == {"via":"slack","who":"Jana Nováková","why":"scenario request"} and .first_run == "2026-10-04T10:00:00Z"' "$data"
+assert "a rejected scenario: its criteria and the judge's reason, never a test" '(.items[] | select(.key == "scenario-10/AC-1") | .file == null and .origin.status == "rejected" and .origin.judge == "The outcome is not observable on a screen.")
+  and ([.suites[] | select(.ref == "S-10")] | length == 0)' "$data"
 assert "nights and builds" '(.nights | length) == 2 and .nights[0].counts.healed == 1 and ([.builds[].id] | index("c3")) != null' "$data"
 assert "runs: newest first; nights, an environment failure, issue and scenario runs" '[.runs[] | .type + ":" + (.ref // "-") + ":" + .build + ":" + .verdict]
   == ["regression:-:c3:unchanged","regression:-:c2:healed","regression:-:c2:environment","scenario:S-7:c1:passed","issue:#42:c1:partial"]' "$data"
@@ -332,7 +348,7 @@ assert "findings: validation and stress as they are, security only counted" '.fi
   and .findings.security == {"candidate":"c1","utc":null,"counts":{"critical":0,"high":2,"medium":1},"report":"platform://artifacts/sec1"}' "$data"
 assert "findings: no property run yet is null" '.findings.property == null' "$data"
 assert "requests on their way: id, source, state — never the requester or thread" '.findings.requests == [{"id":"S-9","source":"dashboard","status":"queued","build":null,"verdict":null,"utc":"2026-10-22T08:00:00Z","title":null},
-  {"id":"S-10","source":"slack","status":"rejected","build":null,"verdict":null,"utc":"2026-10-21T08:00:00Z","title":null}]' "$data"
+  {"id":"S-10","source":"slack","status":"rejected","build":null,"verdict":null,"utc":"2026-10-21T08:00:00Z","title":"export the report"}]' "$data"
 assert "profile scenarios to adopt: id, the file's title, kind and when, in the nightly order" '.findings.profile_queue == {"cap":3,"list":[
   {"id":"P-sign-in","title":"Sign-in","kind":"changed","when":"next"},{"id":"P-upload","title":"Upload a <b>file</b>","kind":"new","when":"next"}]}' "$data"
 assert "a focus run, its checks without their notes" '.findings.focus == [{"run":"upload-c3","area":"Upload","build":"c3","utc":null,"checks":[{"id":"FX-1","heuristic":"negative-path","given":null,"when":null,"expected":"refused visibly","verdict":"observation","severity":"minor"}]}]' "$data"
