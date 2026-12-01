@@ -73,7 +73,7 @@ C
 cat > "$W/issues/42/verdicts-abc-c1.json" <<'J'
 {"issue":42,"title":"Rename <b>projects</b>","ac_hash":"abc","candidate":"c1","baseline":"b1","candidate_run":"cand","baseline_run":"base",
  "verdict":"partial","generated_utc":"2026-10-02T14:00:00Z","trigger":{"via":"github","who":null,"why":"label qa:ready on #42"},
- "acs":[{"id":"AC-1","name":"renamed","verdict":"verified","wrong":"A PASS HAS NO WRONG","expected":"A PASS EXPECTS NOTHING","intervened":{"kind":"setup","at":2,"saw":"The page asks to connect a provider.","did":"Connected the lent model in Settings."}},{"id":"IN-9","verdict":"passed","intervened":{"kind":"bogus","saw":"x","did":"y"}},{"id":"AC-2","name":"internal","testable":false,"verdict":"not-testable"}],
+ "acs":[{"id":"AC-1","name":"renamed","verdict":"verified","wrong":"A PASS HAS NO WRONG","expected":"A PASS EXPECTS NOTHING","intervened":{"kind":"setup","at":2,"saw":"The page asks to connect a provider.","did":"Connected the lent model in Settings."}},{"id":"AC-2","name":"internal","testable":false,"verdict":"not-testable","intervened":{"kind":"bogus","saw":"x","did":"y"}}],
  "explorations":[{"id":"EX-1","verdict":"observation","note":"NOTE-SECRET"},{"id":"EX-2","risk":"R-1","mode":"observe","verdict":"observation"}],
  "notes":["NOTE-SECRET in the notes"]}
 J
