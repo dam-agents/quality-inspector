@@ -105,14 +105,21 @@ export function specLint(title, body) {
 
 // The deploy gate (docs/issue-qa.md → The deploy gate): an issue is tested only on a build
 // published after its change merged. A pull request carrying the QA label stands for the issues it
-// closes — GitHub's closing keywords before a `#<n>` of the same repository, read from its sanitized
-// text (lib/pr-text.mjs) and nothing else of it.
-const CLOSES = /(?:^|[^\w/#-])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)[ \t]*:?[ \t]+#(\d{1,7})\b/gi;
-export function closingRefs(pr) {
-  const p = prOf(pr); const out = new Set();
-  for (const t of [p.title, p.body]) for (const m of t.matchAll(CLOSES)) out.add(Number(m[1]));
-  return [...out].filter((n) => n > 0 && n !== p.number).sort((a, b) => a - b);
+// closes — GitHub's closing keywords before a `#<n>` of the same repository. They are matched on its
+// whole title and body, as GitHub reads them: not inside an HTML comment, a code block or inline
+// code, and not cut to the sanitized text's length (lib/pr-text.mjs). Only the numbers are taken;
+// the raw text is never returned or kept.
+export const CLOSES = /(?:^|[^\w/#-])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)[ \t]*:?[ \t]+#(\d{1,7})\b/gi;
+const prose = (raw) => String(raw ?? '').replace(/\r\n?/g, '\n')
+  .replace(/<!--[\s\S]*?(?:-->|$)/g, ' ')
+  .replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1[^\n]*$|(?![\s\S]))/gm, ' ')
+  .replace(/``[^`\n]*``|`[^`\n]*`/g, ' ');
+export function closingNumbers(pr) {
+  const out = new Set();
+  for (const t of [pr?.title, pr?.body]) for (const m of prose(t).matchAll(CLOSES)) out.add(Number(m[1]));
+  return [...out].filter((n) => n > 0 && n !== pr?.number).sort((a, b) => a - b);
 }
+export const closingRefs = closingNumbers;
 // The labelled pull requests of a listing, each with the issues it closes.
 export function labelledPrs(listing) {
   return listing.filter((x) => x && x.pull_request && Number.isInteger(x.number))

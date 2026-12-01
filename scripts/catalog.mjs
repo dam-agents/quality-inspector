@@ -50,6 +50,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { controlRe, esc, matchable, pageRe } from './lib/match.mjs';
 import { AGENT_RGB, agentBoxes, drawMarks, splitMark } from './lib/shot-mark.mjs';
 import { checksOf } from './lib/walk.mjs';
+import { login, logins, prOf } from './lib/pr-text.mjs';
+import { closingNumbers } from './lib/scan-issues.mjs';
 import { deskRef } from './lib/ux-field.mjs';
 import { mtime, read, readJson, tableRows } from './lib/util.mjs';
 
@@ -82,7 +84,8 @@ const cfg = (k) => {
 const suite = new Map(rows(join(work, 'SUITE.md')).map(([test, owner, tier, hash, promoted]) =>
   [test, { owner, tier, hash, promoted: promoted && promoted !== '-' ? promoted : null }]));
 const qa = new Map(rows(join(work, 'QA.md')).map(([n, acHash]) => [n, { acHash }]));
-const scen = new Map(rows(join(work, 'SCENARIOS.md')).map(([id, source, , , specHash]) => [id, { source, specHash }]));
+const scen = new Map(rows(join(work, 'SCENARIOS.md')).map(([id, source, , , specHash, build, verdict, status, utc]) => [id,
+  { source, specHash, status: status || null, result: verdict && verdict !== '-' ? { verdict, build: build && build !== '-' ? build : null, utc: utc || null } : null }]));
 // What a scenario's requester said stays off the page (docs/catalog.md → Never), also inside the agent's
 // own text: a field that names a requester or thread, or repeats 6 words in a row of a request
 // (request.md, a profile scenario's source-*), is dropped — whatever the agent wrote.
@@ -396,6 +399,10 @@ for (const line of (read(join(work, 'REGRESSION.log')) ?? '').split('\n')) {
   // What the night's report says beside its entries: the change context's issues, the UI diff's
   // text, the signals' counts and the agent's analysis.
   const v = nightFile.get(m[2]);
+  // A night's entries are candidate runs too: a kept test's and a profile scenario the night adopted
+  // (docs/scenarios.md → Profile scenarios), whose stills come from the night's run.
+  const nightRun = v?.candidate_run ?? (existsSync(join(runsRoot, `regression-${m[2]}`, 'report.json')) ? `regression-${m[2]}` : null);
+  if (nightRun) for (const [key] of nightOutcomes.get(m[2]) ?? []) (stillRuns.get(key) ?? stillRuns.set(key, []).get(key)).push({ label: nightRun, utc: m[1], mark: nightMark.get(m[2])?.get(key) ?? null });
   const ctx = v?.context ?? {};
   const signals = Object.fromEntries(Object.entries(ctx.signals ?? {}).map(([k, x]) => [k, Array.isArray(x) ? x.length : +x || 0]));
   runs.push({ type: 'regression', ref: null, build: m[2], utc: m[1], counts,
@@ -445,6 +452,7 @@ runs.splice(RUNS_MAX);
 // ------------------------------------------------------------------------ issues
 // One paginated GET of the labelled issues for labels, state and title (best effort).
 const issueMeta = new Map();
+const prsOf = new Map(); // issue number -> the labelled pull requests that close it: [{number, state, author, assignees}]
 let issuesListed = false;
 const target = process.env.QI_TARGET_REPO ?? cfg('target_repo');
 if (target && process.env.QI_CATALOG_OFFLINE !== '1') {
@@ -453,17 +461,72 @@ if (target && process.env.QI_CATALOG_OFFLINE !== '1') {
   try {
     const out = execFileSync('gh', ['api', ...(host ? ['--hostname', host] : []), '--paginate', '-X', 'GET', `repos/${repo}/issues`,
       '-f', `labels=${cfg('qa_label') || 'qa:ready'}`, '-f', 'state=all', '-f', 'per_page=100',
-      // GitHub lists pull requests among the issues; no run ever claims one (scripts/github.sh).
-      '--jq', '.[] | select(has("pull_request") | not) | {number, title, state, labels: [.labels[]? | .name? // .]} | tojson'],
+      // GitHub lists pull requests among the issues: a labelled one names who implemented the issue it
+      // closes (its author and assignees, lib/pr-text.mjs); its body is read only for "Closes #N".
+      '--jq', '.[] | {number, title, state, closed_at, labels: [.labels[]? | .name? // .], "user": {login: .user.login}, assignees: [.assignees[]? | {login}],'
+        + ' pull_request: (if has("pull_request") then {merged_at: .pull_request.merged_at} else null end), body: (if has("pull_request") then .body else null end)} | tojson'],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000 });
+    const listed = [];
     for (const line of out.split('\n').filter(Boolean)) {
       let x; try { x = JSON.parse(line); } catch { continue; }
-      for (const i of [x].flat()) {
-        if (i?.number != null && !i.pull_request) issueMeta.set(String(i.number), { title: i.title ?? null, labels: (i.labels ?? []).map((l) => l?.name ?? l), state: i.state ?? null });
-      }
+      for (const i of [x].flat()) if (i?.number != null) listed.push(i);
     }
+    for (const i of listed.filter((x) => !x.pull_request)) {
+      issueMeta.set(String(i.number), { title: i.title ?? null, labels: (i.labels ?? []).map((l) => l?.name ?? l), state: i.state ?? null,
+        author: login(i.user?.login), assignees: logins(i.assignees), closed_at: typeof i.closed_at === 'string' ? i.closed_at : null });
+    }
+    // The issues a pull request closes: "Closes #N" in its whole title or body (lib/scan-issues.mjs,
+    // the deploy gate's own reading). Only the numbers are read; the text is never kept.
+    const closesOf = closingNumbers;
+    const prsIn = (xs) => xs.filter((x) => x?.pull_request && Number.isInteger(x.number)).map((x) => ({ ...prOf(x), closes: closesOf(x) }));
+    const closers = (xs) => { for (const p of prsIn(xs)) for (const n of p.closes) {
+      const list = prsOf.get(String(n)) ?? prsOf.set(String(n), []).get(String(n));
+      if (!list.some((x) => x.number === p.number)) list.push({ number: p.number, state: p.state, author: p.author, assignees: p.assignees });
+    } };
+    closers(listed);
     issuesListed = true;
+    // A pull request that closes a tested issue need not carry the QA label. For a closed tested issue
+    // with no labelled closer: one page of the listing, the items updated from just before the issue
+    // closed, oldest update first — the merge that closed it is among the first. Only a pull request's
+    // number, state, people and "Closes #N" are read (lib/pr-text.mjs). work/catalog/closers.json keeps
+    // what was found per issue and its close time, so an issue is asked for once; at most CLOSER_ASKS a build.
+    const CLOSERS = join(outDir, 'closers.json'), CLOSER_ASKS = 20;
+    const known = (() => { const c = readJson(CLOSERS); return c && typeof c === 'object' && !Array.isArray(c) ? c : {}; })();
+    let asked = 0, failed = false;
+    for (const n of [...qa.keys()].filter((x) => issueMeta.get(x)?.state === 'closed' && issueMeta.get(x)?.closed_at && !prsOf.has(x))) {
+      const closed = issueMeta.get(n).closed_at;
+      if (known[n]?.closed_at !== closed) {
+        if (asked >= CLOSER_ASKS || failed) continue;
+        asked++;
+        try {
+          const since = new Date(Date.parse(closed) - 120000).toISOString().replace(/\.\d+Z$/, 'Z');
+          const got = execFileSync('gh', ['api', ...(host ? ['--hostname', host] : []), '-X', 'GET', `repos/${repo}/issues`, '-f', 'state=closed', '-f', `since=${since}`,
+            '-f', 'sort=updated', '-f', 'direction=asc', '-f', 'per_page=100', '--jq', '.[] | select(has("pull_request")) | {number, title, state, labels: [], "user": {login: .user.login},'
+              + ' assignees: [.assignees[]? | {login}], pull_request: {merged_at: .pull_request.merged_at}, body} | tojson'],
+          { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000 });
+          const prs = [];
+          for (const line of got.split('\n').filter(Boolean)) { let x; try { x = JSON.parse(line); } catch { continue; } for (const i of [x].flat()) if (i?.pull_request) prs.push(i); }
+          known[n] = { closed_at: closed, prs: prsIn(prs).filter((p) => p.closes.includes(+n)).map((p) => ({ number: p.number, state: p.state, author: p.author, assignees: p.assignees })) };
+        } catch { failed = true; notes.push('who implemented some tested issues is not known (the pull requests listing failed)'); continue; }
+      }
+      if (known[n]?.prs?.length) prsOf.set(n, known[n].prs.filter((p) => Number.isInteger(p?.number)).map((p) => ({ number: p.number, state: p.state ?? null, author: login(p.author), assignees: logins(p.assignees) })));
+    }
+    if (asked) { mkdirSync(outDir, { recursive: true }); writeFileSync(`${CLOSERS}.tmp`, JSON.stringify(known)); renameSync(`${CLOSERS}.tmp`, CLOSERS); }
   } catch { notes.push('issue labels and state unavailable (the issues listing failed)'); }
+}
+
+// A scenario's state beside its criteria (docs/catalog.md → People): its row's status; when the judge
+// turned its text down, the judge's reason (the agent's words, said); a profile scenario's `owner:`
+// line, the product team's person answerable for it (docs/profile-contract.md → scenarios/).
+const OWNER_RE = /^[\p{L}\p{N}][\p{L}\p{N} .,'@()_+-]{0,79}$/u;
+function scenarioFacts(ref) {
+  const row = scen.get(ref), dir = join(work, 'scenarios', ref), h = row?.specHash;
+  const judge = h ? readJson(join(dir, `judge-spec-${h}.json`)) : null;
+  const src = h ? read(join(dir, `source-${h}.md`)) ?? read(join(dir, `source-${h}.feature`)) : null;
+  const owner = (/^[ \t#]*owner:[ \t]*(.+?)[ \t]*$/im.exec((src ?? '').split('\n').slice(0, 30).join('\n')) ?? [])[1] ?? null;
+  // The row's verdict: the scenario's last result as a whole, for when its runs' files are gone (retention).
+  return { status: row?.status ?? null, result: row?.result ?? null, judge: row?.status === 'rejected' && judge && typeof judge === 'object' ? said(judge.reason, 400) : null,
+    owner: ref.startsWith('P-') && owner && OWNER_RE.test(owner) ? owner : null };
 }
 
 // ------------------------------------------------------------------------- items
@@ -489,8 +552,9 @@ for (const okey of [...origins].sort((a, b) => a.localeCompare(b, 'en', { numeri
   const parsed = src ? parseTestFile(src) : { summary: null, area: null, tests: [] };
   const meta = isIssue ? issueMeta.get(num) : null;
   const origin = isIssue
-    ? { kind: 'issue', ref, number: +num, title: meta?.title ?? titles.get(okey) ?? crit?.title ?? null, summary: crit?.summary ?? null, labels: meta?.labels ?? null, state: meta?.state ?? null }
-    : { kind: 'scenario', ref, title: crit?.title ?? titles.get(okey) ?? null, source: scen.get(ref)?.source ?? null };
+    ? { kind: 'issue', ref, number: +num, title: meta?.title ?? titles.get(okey) ?? crit?.title ?? null, summary: crit?.summary ?? null, labels: meta?.labels ?? null, state: meta?.state ?? null,
+      author: meta?.author ?? null, assignees: meta?.assignees ?? [], prs: prsOf.get(num) ?? [] }
+    : { kind: 'scenario', ref, title: crit?.title ?? titles.get(okey) ?? null, source: scen.get(ref)?.source ?? null, ...scenarioFacts(ref) };
   const ids = [...new Set([...(crit?.acs ?? []).map((a) => a.id), ...(ins?.acs ?? []).map((a) => a.id), ...(exps?.acs ?? []).map((a) => a.id),
     ...parsed.tests.flatMap((t) => t.ids)])];
   for (const id of ids) {
@@ -508,6 +572,10 @@ for (const okey of [...origins].sort((a, b) => a.localeCompare(b, 'en', { numeri
       if (drifted(file)) while (skipped > 0 && since[skipped - 1].counts.drift > 0) skipped--;
       since.forEach((n, j) => hist.push(withWhy({ build: n.build, run: 'regression',
         value: nightOutcomes.get(n.build)?.get(key) ?? (j >= skipped ? 'drift' : 'unchanged'), utc: n.utc, cause: nightCauses.get(n.build)?.get(key) ?? null }, nightWhy.get(n.build)?.get(key))));
+    } else {
+      // Not kept each night, yet a night ran it: a profile scenario the night adopted or retried.
+      for (const n of nights) { const value = nightOutcomes.get(n.build)?.get(key);
+        if (value) hist.push(withWhy({ build: n.build, run: 'regression', value, utc: n.utc, cause: nightCauses.get(n.build)?.get(key) ?? null }, nightWhy.get(n.build)?.get(key))); }
     }
     hist.sort((a, b) => String(a.utc).localeCompare(String(b.utc)));
     hist.splice(0, Math.max(0, hist.length - HISTORY_MAX));
@@ -533,6 +601,30 @@ for (const okey of [...origins].sort((a, b) => a.localeCompare(b, 'en', { numeri
     });
   }
 }
+
+// ------------------------------------------------------------------------- tests
+// The tests the Tests tab lists (docs/dashboard-page.md → Tests): one per test file — an issue's, a
+// scenario's — with its checks (the items its file covers) and the criteria it does not cover. Its
+// group says where it came from: from issues, the product's scenarios, a person's request, or proposed
+// by Quality Inspector. Its first run's trigger says who asked for it (docs/reporting.md → Who started the run).
+const GROUP_OF = (o) => (o.kind === 'issue' ? 'issues' : String(o.ref).startsWith('P-') ? 'product' : o.source === 'discovery' ? 'proposed' : 'requested');
+const suites = testFiles.map((f) => {
+  const okey = f.replace(/\.e2e\.ts$/, ''), file = `tests/${f}`, row = suite.get(file);
+  const its = items.filter((i) => i.key.startsWith(`${okey}/`));
+  const kind = okey.slice(0, okey.indexOf('-')), num = okey.slice(okey.indexOf('-') + 1);
+  const ref = kind === 'issue' ? `#${num}` : kind === 'profile' ? `P-${num}` : `S-${num}`;
+  const origin = its[0]?.origin ?? (kind === 'issue' ? { kind: 'issue', ref, number: +num, title: issueMeta.get(num)?.title ?? null }
+    : { kind: 'scenario', ref, title: null, source: scen.get(ref)?.source ?? null });
+  const keys = new Set(its.map((i) => i.key));
+  const mine = runs.filter((r) => ((r.type === 'issue' || r.type === 'scenario') && r.ref === ref) || (r.entries ?? []).some((e) => keys.has(e.key)))
+    .sort((a, b) => String(a.utc).localeCompare(String(b.utc)));
+  const first = mine[0] ?? null;
+  return { key: okey, ref, file, group: GROUP_OF(origin), title: origin.title ?? its.find((i) => i.name)?.name ?? null,
+    summary: its.find((i) => i.summary)?.summary ?? null, area: its.find((i) => i.area)?.area ?? null,
+    tier: row?.tier ?? 'untracked', promoted_utc: row?.promoted ?? null,
+    checks: its.filter((i) => i.file).map((i) => i.key), criteria: its.filter((i) => !i.file).map((i) => i.key),
+    first_run: first?.utc ?? null, last_run: mine.at(-1)?.utc ?? null, asked: first?.trigger ?? null };
+});
 
 // --------------------------------------------------------------------- coverage
 const maps = ls(join(work, 'inventory')).filter((b) => existsSync(join(work, 'inventory', b, 'inventory.json')))
@@ -759,7 +851,7 @@ function framed(item, src, boxes, by, saw) {
 function stillSource(item) {
   const [okey] = item.key.split('/');
   const tag = item.kind === 'exploration' ? `${okey}-ex` : okey;
-  for (const { label, mark } of (stillRuns.get(item.key) ?? []).slice().reverse()) {
+  for (const { label, mark } of (stillRuns.get(item.key) ?? []).slice().sort((a, b) => String(a.utc).localeCompare(String(b.utc))).reverse()) {
     const report = readJson(join(runsRoot, label, 'report.json'));
     const res = (report?.run?.results ?? []).find((r) => (r.tags ?? []).includes(tag) && (r.tags ?? []).includes(item.id.toLowerCase()));
     const att = res?.attempts?.at(-1);
@@ -1016,7 +1108,7 @@ const data = {
   agent: { display_name: cfg('display_name') || 'Quality Inspector', version: (read(join(HERE, '..', 'VERSION')) ?? '').trim() || null },
   product, target: target || null,
   issue_url: target ? `https://${host}/${target.split('/').slice(-2).join('/')}/issues/{n}` : null,
-  builds, collections, features, maintenance, blockers, items, pages, uncovered_nav: uncoveredNav, nights, runs,
+  builds, collections, features, maintenance, blockers, items, suites, pages, uncovered_nav: uncoveredNav, nights, runs,
   modules, design, findings, activity, areas, found, drafts,
   // The labels a new issue gets: found_label always, fix_label (the software architect's) on request.
   issue_labels: { found: cfg('found_label') || 'qa:found', fix: cfg('fix_label') || null },

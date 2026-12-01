@@ -11,7 +11,9 @@ never changes a test, a criterion, a tier or a verdict, and it never writes to G
 
 Of a pull request, **only its text**, through the issues listing that already serves the issues
 (`github.sh prs`; GitHub lists pull requests among issues): `number`, `title`, `body`, `labels`,
-`state`, `draft`, `updated_at`, `pull_request.merged_at` — nothing else
+`state`, `draft`, `updated_at`, `pull_request.merged_at`, and who implemented it — the author's and the
+assignees' GitHub logins, people the dashboard names as answerable for the change ([catalog.md](catalog.md)
+→ **People**), never code — nothing else
 ([black-box.md](black-box.md) → You never request or read). The script sanitizes the title and body
 before anything reads them (`scripts/lib/pr-text.mjs`, its header lists what goes: code, paths, links,
 diff lines, HTML comments, hashes; title ≤ 200, body ≤ 2000 characters). Never its diff, files,

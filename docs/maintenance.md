@@ -132,7 +132,7 @@ unchanged, a predicted or `rework` test the triage absorbed — and changes no t
 ## Where it shows
 
 The nightly summary names the open proposals, newest first ([regression.md](regression.md)
-step 9); the dashboard lists them under Tests → **Needs a change**, with a count on the Tests tab,
+step 9); the dashboard lists them under Tests → **Needs a decision**, with a count on the Tests tab,
 and links each from its test's page: the basis, a rework's old and new steps side by side, the issue or
 pull request that explains it or the warning that none does, the diff folded, and the buttons
 ([catalog.md](catalog.md)); the

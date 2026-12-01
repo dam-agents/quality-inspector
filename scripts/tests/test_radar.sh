@@ -27,12 +27,14 @@ const body = ["## What", "The **API keys** tab is now [Access tokens](https://ex
 console.log(JSON.stringify([
   { number: 5, title: "Rename `ApiKeys` in src/settings/Tabs.tsx — see https://x.y/z <!-- x -->", body, labels: [{ name: "ui" }],
     state: "closed", draft: false, updated_at: "2026-10-25T09:00:00Z", user: { login: "dev" }, author_association: "MEMBER",
+    assignees: [{ login: "ann" }, { login: "bo[bot]" }, { login: "<b>x</b>" }, { login: "ann" }],
     pull_request: { url: "u", diff_url: "d", patch_url: "p", merged_at: "2026-10-25T08:00:00Z" } },
   { number: 6, title: "an issue", body: "x", state: "open" },
-  { number: 7, title: "T".repeat(300), body: "word ".repeat(1000), state: "open", draft: true, labels: [], updated_at: "2026-10-25T10:00:00Z", pull_request: {} },
+  { number: 7, title: "T".repeat(300), body: "word ".repeat(1000), state: "open", draft: true, labels: [], updated_at: "2026-10-25T10:00:00Z", pull_request: {}, user: { login: "bad login" } },
   { number: 8, title: "Closed", body: "", state: "closed", labels: [], updated_at: "2026-10-25T10:00:00Z", pull_request: { merged_at: null } }]));' > "$SANDBOX/listing.json"
 out="$(node "$SCRIPTS/lib/pr-text.mjs" < "$SANDBOX/listing.json")"
-assert "pull requests only, each with the eight fields alone" 'map(.number) == [5,7,8] and all(.[]; keys == ["body","draft","labels","merged_at","number","state","title","updated_at"])' "$out"
+assert "pull requests only, each with the ten fields alone" 'map(.number) == [5,7,8] and all(.[]; keys == ["assignees","author","body","draft","labels","merged_at","number","state","title","updated_at"])' "$out"
+assert "who implemented it: the author's login, the assignees' logins; no login is null" '.[0].author == "dev" and .[0].assignees == ["ann","bo[bot]"] and .[1].author == null and .[1].assignees == []' "$out"
 assert "states: merged, open, closed unmerged" 'map(.state) == ["merged","open","closed"] and .[0].merged_at == "2026-10-25T08:00:00Z" and .[1].draft' "$out"
 assert "the title: no inline code, path, URL or comment" '.[0].title == "Rename in — see"' "$out"
 b="$(jq -r '.[0].body' <<<"$out")"

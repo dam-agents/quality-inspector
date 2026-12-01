@@ -131,13 +131,19 @@ cat > "$STUB_DIR/issues.json" <<'J'
  {"number":41,"title":"Resolves #25","body":"wip","state":"open","draft":true,"labels":[{"name":"qa:ready"}],"pull_request":{"merged_at":null}},
  {"number":42,"title":"Cleanup","body":"Refs #20","state":"closed","labels":[{"name":"qa:ready"}],"pull_request":{"merged_at":"2026-09-29T08:00:00Z"}}]
 J
+# A long description: its closing keyword stands past the sanitized text's 2000 characters, on a
+# line the sanitizer drops (it ends with ";"); one in an HTML comment is not a reference.
+jq --arg long "$(printf 'The list keeps its order after a reload. %.0s' $(seq 60))" \
+  '. + [{number: 43, title: "Keep the order", body: ($long + "\n\n<!-- closes #20 -->\nFixes #21;"), state: "closed",
+    labels: [{name: "qa:ready"}], pull_request: {merged_at: "2026-09-28T08:00:00Z"}}]' "$STUB_DIR/issues.json" > "$SANDBOX/i" && mv "$SANDBOX/i" "$STUB_DIR/issues.json"
 echo '{"number":26,"title":"Unlabelled, closed by #40","body":"## Done when\n- b","state":"open","labels":[]}' > "$STUB_DIR/issue-26.json"
 out="$(bash "$SCRIPTS/preflight.sh" issues)"
 assert "gate: the candidate's publish time is reported" '.candidate_built == "2026-10-01T00:00:00Z"' "$out"
 assert "gate: issues merged before the build are due" '[.issues_due[].issue] == [21,24,26]' "$out"
 assert "gate: a merged labelled PR stands for the issue it closes" '.issues_due[] | select(.issue==24) | .via_pr == [40] and .merged_at == "2026-09-29T08:00:00Z"' "$out"
 assert "gate: an unlabelled issue a labelled PR closes is read and due" '.issues_due[] | select(.issue==26) | .via_pr == [40] and .kind == "first"' "$out"
-assert "gate: a closed issue carries its closed_at" '.issues_due[] | select(.issue==21) | .via_pr == [] and .merged_at == "2026-09-30T10:00:00Z"' "$out"
+assert "gate: a closing keyword past 2000 characters counts; the later closed_at wins" '.issues_due[] | select(.issue==21) | .via_pr == [43] and .merged_at == "2026-09-30T10:00:00Z"' "$out"
+assert "gate: a closing keyword in an HTML comment is not a reference" '.logs | map(select(. == "PR #43 (merged): closes #21")) | length == 1' "$out"
 assert "gate: an open issue with no merged PR waits" '.issues_waiting[] | select(.issue==20) | .reason | test("open and no merged pull request")' "$out"
 assert "gate: a merge after the build waits for a newer one" '.issues_waiting[] | select(.issue==22) | .reason | test("before it")' "$out"
 assert "gate: closed as not planned waits" '.issues_waiting[] | select(.issue==23) | .reason | test("not_planned")' "$out"

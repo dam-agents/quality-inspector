@@ -11,8 +11,10 @@ A label often arrives before the change does, and an old build's answer is worth
 build **carries its change**: the change merged, and the candidate was published after it.
 
 - **A pull request with `qa_label`** stands for the issues it closes — GitHub's closing keywords
-  (`closes`, `fixes`, `resolves` and their forms) before a `#<n>` of the target, in its sanitized
-  title or body (`scripts/lib/pr-text.mjs`; nothing else of it is read — [radar.md](radar.md) → What it reads).
+  (`closes`, `fixes`, `resolves` and their forms) before a `#<n>` of the target, in its whole title
+  or body as GitHub reads them — not in an HTML comment, a code block or inline code
+  (`scripts/lib/scan-issues.mjs`). Only those numbers are taken from the raw text; the rest of it
+  is read sanitized or not at all ([radar.md](radar.md) → What it reads).
   Those issues are due as if labelled (`via_pr`); their criteria still come from the issue alone.
   A labelled pull request that closes no issue is logged and ignored; an unlabelled issue it
   closes is read with the listing (at most 10 a run).

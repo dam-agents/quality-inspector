@@ -7,6 +7,22 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 3.73.0 — 2026-11-30
+
+**Upgrade:**
+1. Nothing to run: the page is read again on every load, and the next catalog build gives the data its
+   tests (`suites`), each issue's people (author, assignees, the pull requests that close it) and
+   `work/catalog/closers.json`. **Behaviour change:** the Tests tab lists what is written as a test, one row
+   per issue's or scenario's test, on the pages **From issues**, **Product scenarios**, **Requested**,
+   **Proposed by QI** and **All**; *Nightly* is a row's fact, *Needs a change* the filter **Needs a decision**,
+   *Features* moved to Product. A criterion with no test is on **Product → Criteria**, never a test.
+   The dashboard names people: the issue's author, who implemented it (the closing pull request's
+   author and assignees — `lib/pr-text.mjs` now reads them), who answers for the test. A profile
+   scenario's file may name its owner (`owner:`, [docs/profile-contract.md](docs/profile-contract.md)).
+   **Behaviour change:** the deploy gate reads a labelled pull request's closing keywords in its whole
+   title and body, not only in the sanitized 2000 characters; one in an HTML comment or code is no
+   reference. An issue that a long pull request closes can become due on the next issues run.
+
 ## 3.72.0 — 2026-11-25
 
 **Upgrade:**
