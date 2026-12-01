@@ -7,6 +7,21 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 3.74.0 — 2026-12-01
+
+**Upgrade:**
+1. Nothing to run: the page is read again on every load, and the next catalog build gives the data its new
+   fields. **Behaviour change** for the agent: a test file's doc comment gets `@qi-scenario` — the test in
+   plain words, a `- ` line each, from the user's side ([docs/test-authoring.md](docs/test-authoring.md));
+   a file without one gets it the next time a run writes or repairs it. A criteria file's criterion gets a
+   `from:` line — where in the issue its words stand ([docs/acceptance-criteria.md](docs/acceptance-criteria.md));
+   older files stay. A verdict entry that is not a pass gets `expected` beside `wrong`: what the agent
+   expected and what was there instead, in its own words ([docs/reporting.md](docs/reporting.md) → What is wrong).
+   The dashboard: Tests and Runs open on **All**; Tests has the filter **Regression**; **About this test**
+   starts with the test in plain words, its values short with the explanation in the tooltip and the
+   closing PR as a link; a check's row opens its criterion in place; a criterion shows its **Source**; a
+   report names its test above the title.
+
 ## 3.73.0 — 2026-11-30
 
 **Upgrade:**

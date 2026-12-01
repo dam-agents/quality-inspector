@@ -128,6 +128,7 @@ const WHY = {
 };
 // What is wrong, alone (docs/reporting.md → `wrong`), for some failures; the others show the step that failed.
 const WRONG = { 'issue-108/AC-2': 'The 60 MB file uploads, and no message shows.', 'issue-101/AC-2': 'The project shows as “Untitled”: the name is empty.' };
+const EXPECTED = { 'issue-108/AC-2': 'A message says the file is too large, and the file does not upload.', 'issue-101/AC-2': 'The project keeps its old name, and the name field says “A name is required”.' };
 const whyOf = (v, ref) => (typeof WHY[v] === 'object' ? WHY[v][ref] : WHY[v]) || null;
 
 const items = [];
@@ -146,7 +147,7 @@ const addItem = (o, ac, k, page, tierHint) => {
   const key = `${o.kind === 'issue' ? `issue-${o.number}` : o.kind === 'scenario' ? `scenario-${o.ref.slice(2)}` : o.ref.toLowerCase()}/AC-${k}`;
   items.push({
     key, file: `tests/${key.split('/')[0]}.e2e.ts`, origin: o, id: `AC-${k}`, kind: 'criterion', name: ac[0], goal: null,
-    quote: ac[4], given: ac[1], when: ac[2], then: ac[3], surface: 'ui', testable: story[0] !== 'not-testable',
+    quote: ac[4], from: o.kind === 'issue' ? (k === 2 ? { kind: 'comment', date: '2026-11-20' } : { kind: 'done-when' }) : null, given: ac[1], when: ac[2], then: ac[3], surface: 'ui', testable: story[0] !== 'not-testable',
     tier, promoted_utc: tier === 'regression' ? history[1]?.utc ?? null : null, drift: story.at(-1) === 'drift', area: o.area,
     summary: null, session: 'owner', pages: [page], steps: [{ kind: 'open', text: page.replace(':id', '12') }, { kind: 'act', text: ac[2] }], checks: { expects: 1, agent_asserts: 0 },
     verdict: history.at(-1) ?? null, history, heals: [], flaky: [], duration_ms: [], still: null, marked: null, mark_saw: null,
@@ -258,7 +259,7 @@ for (const r of runs) {
   for (const i of items) for (const h of i.history) {
     if (h.run !== r.type || (r.type === 'regression' ? h.utc !== r.utc : i.origin.ref !== r.ref) || h.value === 'not-testable') continue;
     if (r.type !== 'regression') h.utc = r.utc; // one issue or scenario run: its tests share its time
-    entries.push({ key: i.key, value: h.value, cause: null, ...(h.why ? { why: h.why } : {}), ...(WRONG[i.key] && ['failed', 'regression'].includes(h.value) ? { wrong: WRONG[i.key] } : {}) });
+    entries.push({ key: i.key, value: h.value, cause: null, ...(h.why ? { why: h.why } : {}), ...(WRONG[i.key] && ['failed', 'regression'].includes(h.value) ? { wrong: WRONG[i.key], expected: EXPECTED[i.key] } : {}) });
     // Red-green: a verified test failed on the last release; an inconclusive one passed there too.
     results[i.key] = { c: side(i, h.value), b: r.type === 'regression' ? null : side(i, h.value === 'inconclusive' ? 'passed' : 'failed') };
   }

@@ -39,6 +39,7 @@ surface: ui
 testable: yes
 
 ## AC-2 — internal cache
+from: comment 2026-10-02
 Given nothing
 When anything
 Then the cache is warm
@@ -72,14 +73,15 @@ C
 cat > "$W/issues/42/verdicts-abc-c1.json" <<'J'
 {"issue":42,"title":"Rename <b>projects</b>","ac_hash":"abc","candidate":"c1","baseline":"b1","candidate_run":"cand","baseline_run":"base",
  "verdict":"partial","generated_utc":"2026-10-02T14:00:00Z","trigger":{"via":"github","who":null,"why":"label qa:ready on #42"},
- "acs":[{"id":"AC-1","name":"renamed","verdict":"verified","wrong":"A PASS HAS NO WRONG"},{"id":"AC-2","name":"internal","testable":false,"verdict":"not-testable"}],
+ "acs":[{"id":"AC-1","name":"renamed","verdict":"verified","wrong":"A PASS HAS NO WRONG","expected":"A PASS EXPECTS NOTHING"},{"id":"AC-2","name":"internal","testable":false,"verdict":"not-testable"}],
  "explorations":[{"id":"EX-1","verdict":"observation","note":"NOTE-SECRET"},{"id":"EX-2","risk":"R-1","mode":"observe","verdict":"observation"}],
  "notes":["NOTE-SECRET in the notes"]}
 J
 echo abc123 > "$W/issues/42/artifact.id"
 echo 'http://share.example/a/plain' > "$W/issues/42/artifact.url" # not https: the reference stays
 cat > "$W/regression/c2/verdicts.json" <<'J'
-{"mode":"regression","candidate":"c2","trigger":{"via":"schedule","who":"Regression run","why":"nightly regression of the new build c2"},"acs":[{"issue":42,"id":"AC-1","verdict":"healed","explanation":"The tab moved to the side bar."}],
+{"mode":"regression","candidate":"c2","trigger":{"via":"schedule","who":"Regression run","why":"nightly regression of the new build c2"},"acs":[{"issue":42,"id":"AC-1","verdict":"healed","explanation":"The tab moved to the side bar."},
+   {"scenario":"S-7","id":"AC-1","verdict":"regression","cause":"product","expected":"The list shows the uploaded file.","wrong":"The list is empty after the upload."}],
  "analysis":{"summary":"One check was repaired.","next":null,"problems":[{"title":"The tab moved","about":["#42 AC-1","rm -rf /","#42"],"cause":"bogus","severity":"low","certainty":"high",
    "what":"The tab is not in the top bar.","where":"/projects","why":"The new build moved it.","fix":"Nothing: the agent repaired the check.","extra":"dropped"},{"what":"no title: dropped"}]},
  "context":{"previous":"c1","issues":[{"number":40,"title":"Projects get tabs"}],"ui_diff":"- renamed tab \"Tasks\" → \"To-dos\" on /projects","signals":{"console_errors_new":["E1"],"slow_tests":[]}}}
@@ -102,7 +104,12 @@ echo '{"build":"c3","run":"validation-c3","cases":[{"id":"VAL-1","page":"/projec
 echo '{"build":"c3","config":{"concurrency":10,"duration_s":60},"counts":{"critical":0,"high":1},"checks":[{"id":"STRESS-API-2","target":"GET /api/projects","status":"fail","severity":"high","evidence":"3 of 900 answered 5xx"}]}' > "$W/stress/c3/stress.json"
 cat > "$W/suite/tests/issue-42.e2e.ts" <<'T'
 /** @qi-summary Renaming a project keeps its tasks.
- *  @qi-area projects */
+ *  @qi-area projects
+ *  @qi-scenario
+ *   - The owner opens Projects and renames a project,
+ *     with the menu of the project.
+ *   - The list shows the new name, with its task.
+ */
 import { test } from '@e2e-dev/web';
 test('#42 AC-1: a renamed project keeps its tasks', { session: 'owner', tags: ['issue-42', 'ac-1'] },
   async ({ app, agent, screen }) => {
@@ -173,6 +180,14 @@ data="$(page_data)"
 # contradiction is no criterion.
 assert "a criterion quotes its source, and a Q section is no criterion" '(.items[] | select(.key == "issue-42/AC-1") | .quote == "The owner renames a project. The tasks stay with it.")
   and ([.items[] | select(.key | test("/Q-"))] | length == 0)' "$data"
+# A criterion's source (docs/acceptance-criteria.md → from:), else the file's source: line; the test in plain
+# words (docs/test-authoring.md → @qi-scenario); what was expected and what was there instead, never for a pass.
+assert "a criterion's source, the test in plain words, expected and wrong" '(.items[] | select(.key == "issue-42/AC-1") | .from == {kind: "done-when"})
+  and (.items[] | select(.key == "issue-42/AC-2") | .from == {kind: "comment", date: "2026-10-02"})
+  and (.suites[] | select(.key == "issue-42") | .scenario == ["The owner opens Projects and renames a project, with the menu of the project.", "The list shows the new name, with its task."])
+  and (.suites[] | select(.key == "scenario-7") | .scenario == [])
+  and ([.. | objects | select(.wrong == "A PASS HAS NO WRONG" or .expected == "A PASS EXPECTS NOTHING")] | length == 0)
+  and ([.runs[] | .entries[]? | select(.key == "scenario-7/AC-1" and .value == "regression")][0] | .expected == "The list shows the uploaded file." and .wrong == "The list is empty after the upload.")' "$data"
 # The viewer's script parses: no test drives the page, so a syntax error would ship silently.
 node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8");require("fs").writeFileSync(process.argv[2],[...s.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((x)=>x[1]).join("\n"))' \
   "$SCRIPTS/catalog/viewer.html" "$SANDBOX/viewer.js" && node --check "$SANDBOX/viewer.js" 2>/dev/null

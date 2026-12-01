@@ -102,7 +102,7 @@ not run — say so, never treat it as clean), `profile_scenarios`, `channel`, `b
 7. **Report**: write `work/regression/<candidate>/verdicts.json` with `"mode": "regression"`
    — one entry per criterion that was not `unchanged`, each with `issue`, `id`, `name`,
    `quote` (from the criteria file), `then`, `verdict` (the category), `cause` for a `regression`, `needs-review`, `flaky` or
-   `blocked` ([triage.md](triage.md) → **Cause**), `explanation`, `wrong` for one that is not a pass ([reporting.md](reporting.md) → **What is wrong**), `because_issue` when an issue explains
+   `blocked` ([triage.md](triage.md) → **Cause**), `explanation`, `expected` and `wrong` for one that is not a pass ([reporting.md](reporting.md) → **What is wrong**), `because_issue` when an issue explains
    it, `heal` `{from, to}` for a repair, `regressed_between` `{from, to, builds_between}`
    for a confirmed regression, and `before_shot` (the previous map's screenshot of the
    page). Add `trigger` ([reporting.md](reporting.md) → **Who started the run**) and `context` `{previous, window, issues[{number,title}], ui_diff, iface_diff, signals}`

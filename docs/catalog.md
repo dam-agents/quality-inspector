@@ -106,7 +106,8 @@ run**); a profile scenario's owner its file's `owner:` line ([profile-contract.m
 
 - A test is described by its criterion and its own steps, plus the file's doc comment
   ([test-authoring.md](test-authoring.md) → File and test shape): `@qi-summary` and `@qi-area`
-  (without one, the first path segment the test opens).
+  (without one, the first path segment the test opens); its `@qi-scenario` bullets are the test's
+  `scenario` (at most 12, each the agent's own text, checked like a basis).
 - **Facets**, automatic: tier, origin, the issue or scenario, kind, verdict, run type, surface, area, page, session,
   issue labels and state, flags (flaky, healed, drift, quarantined, `agent.assert`, still).
 - **Collections**, the operator's, in `work/CATALOG.md` — changed only on their word: in the direct

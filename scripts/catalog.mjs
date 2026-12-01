@@ -149,6 +149,7 @@ function parseCriteria(text) {
   if (!text) return null;
   const title = (text.match(/^# (?:#\d+|S-\d+|P-[a-z0-9][a-z0-9-]*) — (.*?)(?:\s{2,}\S+:.*)?$/m) ?? [])[1] ?? null;
   const summary = (text.split(/^## /m)[0].match(/^summary:\s*(\S.*?)\s*$/m) ?? [])[1]?.slice(0, 400) ?? null;
+  const source = (text.split(/^## /m)[0].match(/^source:\s*([\w-]+)/m) ?? [])[1] ?? null;
   const acs = [];
   for (const sec of text.split(/^## /m).slice(1)) {
     const head = sec.split('\n')[0];
@@ -158,12 +159,18 @@ function parseCriteria(text) {
     const testable = line('testable');
     acs.push({
       id, name: (head.match(/ — (.*)$/) ?? [])[1] ?? null, goal: line('Goal'),
-      quote: line('quote'),
+      quote: line('quote'), from: FROM_OF(line('from') ?? source),
       given: line('Given'), when: line('When'), then: line('Then') ?? line('Expected'),
       surface: line('surface'), testable: testable == null ? true : /^yes/.test(testable),
     });
   }
-  return { title, summary, acs };
+  return { title, summary, source, acs };
+}
+// Where in the issue a criterion's words stand (docs/acceptance-criteria.md → Output): its `from:` line,
+// else the file's `source:` line. Only these shapes; anything else is no source.
+function FROM_OF(v) {
+  const t = String(v ?? '').trim(), c = t.match(/^comment\s+(\d{4}-\d{2}-\d{2})\b/);
+  return c ? { kind: 'comment', date: c[1] } : ['title', 'done-when', 'body'].includes(t) ? { kind: t } : null;
 }
 
 // ------------------------------------------------------------------- test files
@@ -177,6 +184,13 @@ function parseTestFile(src) {
   const head = first >= 0 ? src.slice(0, first) : src;
   const summary = (head.match(/@qi-summary\s+(.+?)(?=\s*(?:@qi-|\*\/|\n|$))/) ?? [])[1]?.trim() ?? null;
   const area = (head.match(/@qi-area\s+([\w-]+)/) ?? [])[1] ?? null;
+  // The test in plain words, from the user's side (docs/test-authoring.md → File and test shape):
+  // `@qi-scenario` and a `- ` bullet a line, up to the next tag or the comment's end.
+  const scenario = [];
+  for (const l of ((head.match(/@qi-scenario\b([\s\S]*?)(?=@qi-|\*\/|$)/) ?? [])[1] ?? '').split('\n').map((x) => x.replace(/^\s*\*?\s?/, '').trim())) {
+    if (/^[-•]\s+/.test(l)) scenario.push(l.replace(/^[-•]\s+/, ''));
+    else if (l && scenario.length) scenario[scenario.length - 1] += ` ${l}`;
+  }
   const starts = [...src.matchAll(/^\s*test\(\s*/gm)].map((m) => m.index);
   const tests = starts.map((s, i) => {
     const body = src.slice(s, starts[i + 1] ?? src.length);
@@ -202,7 +216,7 @@ function parseTestFile(src) {
       body,
     };
   });
-  return { summary, area, tests };
+  return { summary, area, scenario, tests };
 }
 
 // --------------------------------------------------------------------- verdicts
@@ -272,9 +286,14 @@ const triggerOf = (v) => {
 };
 const whyOf = (e) => (CAUSE_OF.has(e?.verdict) || e?.verdict === 'inconclusive' || e?.verdict === 'healed' || e?.verdict === 'superseded' ? said(e.explanation) ?? said(e.note) : null);
 const withWhy = (o, w) => (w ? { ...o, why: w } : o); // only a result the agent explained carries `why`
-// What is wrong, alone (docs/reporting.md → `wrong`): the page puts it beside the screen at the failure.
-const wrongOf = (e) => (CAUSE_OF.has(e?.verdict) || e?.verdict === 'partial' ? said(e?.wrong, 200) : null);
-const withWrong = (o, w) => (w ? { ...o, wrong: w } : o);
+// What is wrong, in the agent's words (docs/reporting.md → `expected` and `wrong`): what it expected and what
+// was there instead. The page puts them beside the screen at the failure.
+const wrongOf = (e) => {
+  if (!(CAUSE_OF.has(e?.verdict) || e?.verdict === 'partial')) return null;
+  const wrong = said(e?.wrong, 300), expected = said(e?.expected, 300);
+  return wrong || expected ? { ...(wrong ? { wrong } : {}), ...(expected ? { expected } : {}) } : null;
+};
+const withWrong = (o, w) => (w ? { ...o, ...w } : o);
 // The agent's mark (docs/reporting.md → The mark), kept only to frame the report's shot it names; never on the page as such.
 const withMark = (o, m) => (agentBoxes(m).length && m.side !== 'baseline' ? { ...o, _mark: m } : o);
 const WORST = ['regression', 'failed', 'needs-review', 'flaky', 'inconclusive', 'partial', 'blocked', 'not-testable', 'passed', 'verified'];
@@ -532,6 +551,8 @@ function scenarioFacts(ref) {
 // ------------------------------------------------------------------------- items
 const perf = readJson(join(work, 'perf', 'trend.json'))?.tests ?? {};
 const items = [];
+const plainSteps = new Map(); // test key (issue-42) -> the file's `@qi-scenario` bullets
+const SCENARIO_MAX = 12;
 const testFiles = ls(join(work, 'suite', 'tests')).filter((f) => /^((issue|scenario)-\d+|profile-[a-z0-9][a-z0-9-]*)\.e2e\.ts$/.test(f)).sort((a, b) =>
   a.localeCompare(b, 'en', { numeric: true }));
 const origins = new Set([...testFiles.map((f) => f.replace(/\.e2e\.ts$/, '')),
@@ -549,7 +570,8 @@ for (const okey of [...origins].sort((a, b) => a.localeCompare(b, 'en', { numeri
   const exps = isIssue ? parseCriteria(read(join(work, 'issues', num, `explorations-${qa.get(num)?.acHash}.md`))) : null;
   const ins = isIssue ? parseCriteria(read(join(work, 'issues', num, `intent-${qa.get(num)?.acHash}.md`))) : null;
   const src = read(join(work, 'suite', file));
-  const parsed = src ? parseTestFile(src) : { summary: null, area: null, tests: [] };
+  const parsed = src ? parseTestFile(src) : { summary: null, area: null, scenario: [], tests: [] };
+  if (parsed.scenario.length) plainSteps.set(okey, parsed.scenario.slice(0, SCENARIO_MAX).map((x) => said(x, 240)).filter(Boolean));
   const meta = isIssue ? issueMeta.get(num) : null;
   const origin = isIssue
     ? { kind: 'issue', ref, number: +num, title: meta?.title ?? titles.get(okey) ?? crit?.title ?? null, summary: crit?.summary ?? null, labels: meta?.labels ?? null, state: meta?.state ?? null,
@@ -584,7 +606,7 @@ for (const okey of [...origins].sort((a, b) => a.localeCompare(b, 'en', { numeri
       key, file: t ? file : null, origin, id,
       kind: ex ? 'exploration' : id.startsWith('IN') ? 'intent' : 'criterion',
       name: testNames.get(key) ?? c.name ?? t?.title?.replace(/^.*?(?:AC|IN|EX)-\d+(?:,\s*(?:AC|IN|EX)-\d+)*:\s*/, '') ?? null, renamed: testNames.has(key), goal: c.goal ?? null,
-      quote: isIssue ? c.quote ?? null : null, given: c.given ?? null, when: c.when ?? null, then: c.then ?? null,
+      quote: isIssue ? c.quote ?? null : null, from: isIssue ? c.from ?? null : null, given: c.given ?? null, when: c.when ?? null, then: c.then ?? null,
       surface: c.surface ?? null, testable: c.testable ?? true,
       tier: !t ? 'untracked' : ex ? 'exploratory' : (row?.tier ?? 'untracked'), // explorations are never promoted
       promoted_utc: t && !ex ? row?.promoted ?? null : null, drift: t && !ex ? drifted(file) : false,
@@ -621,6 +643,7 @@ const suites = testFiles.map((f) => {
   const first = mine[0] ?? null;
   return { key: okey, ref, file, group: GROUP_OF(origin), title: origin.title ?? its.find((i) => i.name)?.name ?? null,
     summary: its.find((i) => i.summary)?.summary ?? null, area: its.find((i) => i.area)?.area ?? null,
+    scenario: plainSteps.get(okey) ?? [],
     tier: row?.tier ?? 'untracked', promoted_utc: row?.promoted ?? null,
     checks: its.filter((i) => i.file).map((i) => i.key), criteria: its.filter((i) => !i.file).map((i) => i.key),
     first_run: first?.utc ?? null, last_run: mine.at(-1)?.utc ?? null, asked: first?.trigger ?? null };

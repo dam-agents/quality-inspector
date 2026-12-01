@@ -78,7 +78,7 @@ Your judgment, the renderer's only input besides the runs:
  "verdict": "partial", "started_utc": "2026-10-12T18:41:07Z", "generated_utc": "2026-10-12T19:20:00Z", "display_name": "<display_name>",
  "acs": [{"id": "AC-1", "name": "…", "quote": "…", "given": "…", "when": "…", "then": "…", "surface": "ui",
           "testable": true, "verdict": "verified", "baseline_blocked_reason": null,
-          "cause": null, "error_at_check": null, "mark": null, "wrong": null, "note": "optional, one sentence"}],
+          "cause": null, "error_at_check": null, "mark": null, "expected": null, "wrong": null, "note": "optional, one sentence"}],
  "open_questions": [{"id": "Q-1", "ac": "AC-2", "question": "…",
                      "variants": [{"source": "the issue", "quote": "…"}, {"source": "a comment of 2026-10-20", "quote": "…"}]}],
  "notes": ["assertion edits after the first run, blocked reasons, anything a reader needs"]}
@@ -150,12 +150,17 @@ that cannot be drawn (a box off the screenshot) is left out with its caption, an
 applies. A problem that does not show on a screenshot (an absent control, a wrong answer of the
 API) gets no mark; leave `mark` out.
 
-**What is wrong — `wrong`.** An entry that is not a pass gets one short sentence of what is
-wrong, and only that: what the user sees or does not get, no steps before it, no criteria it
-stopped ("The Connect Slack channels dialog lists no channel."). The dashboard puts it beside
-the screen at the failure (a failure's page, [dashboard-page.md](dashboard-page.md)); the full story stays in `note` or
-`explanation`. With a `mark`, its `saw` is shown instead. Leave it out and the page names the step
-that failed.
+**What is wrong — `expected` and `wrong`.** Every entry that is not a pass gets both, in your own
+words, as a person who looked at the screen at the failure tells it: `expected` — one sentence of
+what you expected to see or get ("The dialog lists the workspace's channels."); `wrong` — one
+sentence of what was there instead, as the screenshot shows it ("The Connect Slack channels dialog
+lists no channel, and its Save button is grey."). Name what the user sees or does not get — the
+screen, the control, the message — never the step's code, a selector or an error's stack; no steps
+before it, no criteria it stopped. A blocked entry says what stopped the check ("The sign-in page
+shows 'Service unavailable'."). The dashboard puts them beside the screen at the failure (a
+failure's page, [dashboard-page.md](dashboard-page.md)); the full story stays in `note` or
+`explanation`. With a `mark`, its `saw` is shown as what was there. An older entry without them
+shows the criterion's Then and the step that failed.
 
 **The agent's analysis — `analysis`.** Every verdicts file — an issue run's, a scenario run's, a
 night's (`work/regression/<c>/verdicts.json`) — carries your reading of the run for a person, the
