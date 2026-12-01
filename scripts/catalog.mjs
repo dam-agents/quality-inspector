@@ -118,6 +118,7 @@ const features = rows(join(work, 'FEATURES.md')).filter(([id]) => /^[a-z0-9][a-z
 // A rework's details (docs/maintenance.md → The proposal's details) and its diff: the agent's own words,
 // cut and checked like a basis; a file of another shape is left out.
 const MAINT_DIFF_MAX = 12 * 1024;
+const TEST_REF_RE = /^(#\d{1,7}|S-\d{1,6}|P-[a-z0-9][a-z0-9-]{0,40})( (AC|IN)-\d{1,3})?$/;
 function maintDetails(id) {
   const d = readJson(join(work, 'maintenance', `${id}.json`));
   const out = {};
@@ -127,6 +128,12 @@ function maintDetails(id) {
       const n = Number.isInteger(b?.issue) ? b.issue : Number.isInteger(b?.pr) ? b.pr : null;
       return n && n > 0 ? { [Number.isInteger(b.issue) ? 'issue' : 'pr']: n, quote: said(b.quote, 300) } : null; }).filter(Boolean);
     Object.assign(out, { spec: d.spec && because.length > 0, because: d.spec ? because : [], before: steps(d.before), after: steps(d.after), found: said(d.found, 300) });
+  }
+  // A step-in's details (docs/stepping-in.md → The proposal): its class, what the agent saw and did,
+  // the step it proposes in words, and the tests the same screen stopped.
+  if (d && typeof d === 'object' && !Array.isArray(d) && ['setup', 'flow'].includes(d.step_in)) {
+    Object.assign(out, { step_in: d.step_in, saw: said(d.saw, 300), did: said(d.did, 300), step: said(d.step, 300),
+      stopped: (Array.isArray(d.stopped) ? d.stopped : []).filter((t) => typeof t === 'string' && TEST_REF_RE.test(t)).slice(0, 30) });
   }
   let diff = null;
   try { diff = readFileSync(join(work, 'maintenance', `${id}.diff`), 'utf8'); } catch { /* none prepared */ }
@@ -294,6 +301,17 @@ const wrongOf = (e) => {
   return wrong || expected ? { ...(wrong ? { wrong } : {}), ...(expected ? { expected } : {}) } : null;
 };
 const withWrong = (o, w) => (w ? { ...o, ...w } : o);
+// Where the agent stepped in (docs/stepping-in.md → Record): its class, the step, what it saw and what it
+// did, in its own words — on a pass too. The page marks the result with it.
+const STEP_AT_MAX = 999;
+const stepInOf = (e) => {
+  const x = e?.intervened;
+  if (!x || typeof x !== 'object' || !['setup', 'flow'].includes(x.kind)) return null;
+  const saw = said(x.saw, 300), did = said(x.did, 300);
+  return saw || did ? { kind: x.kind, at: Number.isInteger(x.at) && x.at > 0 && x.at <= STEP_AT_MAX ? x.at : null, saw, did } : null;
+};
+// An entry's own words beside its verdict: what was wrong (not a pass), and where the agent stepped in.
+const wordsOf = (e) => { const w = wrongOf(e), s = stepInOf(e); return w || s ? { ...(w ?? {}), ...(s ? { intervened: s } : {}) } : null; };
 // The agent's mark (docs/reporting.md → The mark), kept only to frame the report's shot it names; never on the page as such.
 const withMark = (o, m) => (agentBoxes(m).length && m.side !== 'baseline' ? { ...o, _mark: m } : o);
 const WORST = ['regression', 'failed', 'needs-review', 'flaky', 'inconclusive', 'partial', 'blocked', 'not-testable', 'passed', 'verified'];
@@ -310,7 +328,7 @@ function readVerdicts(dir, okey, run, ref) {
     const worst = (v.acs ?? []).map((e) => e?.verdict).filter(Boolean).sort((a, b) => rank(a) - rank(b))[0] ?? null;
     runs.push({ type: run, ref, build, baseline: v.baseline ?? null, utc, verdict: v.verdict ?? worst, report: artRef(dir), secs: secsOf(v, utc), cost_usd: costOf(v),
       analysis: analysisOf(v), trigger: triggerOf(v), _ev: { c: v.candidate_run ?? null, b: v.baseline_run ?? null, x: v.explorations_run ?? null },
-      entries: [...(v.acs ?? []), ...(v.intents ?? []), ...(v.explorations ?? []).filter((e) => !isObserved(e))].filter((e) => e?.id && e.verdict).map((e) => withMark(withWrong(withWhy({ key: `${okey}/${e.id}`, value: e.verdict, cause: causeOf(e) }, whyOf(e)), wrongOf(e)), e.mark)) });
+      entries: [...(v.acs ?? []), ...(v.intents ?? []), ...(v.explorations ?? []).filter((e) => !isObserved(e))].filter((e) => e?.id && e.verdict).map((e) => withMark(withWrong(withWhy({ key: `${okey}/${e.id}`, value: e.verdict, cause: causeOf(e) }, whyOf(e)), wordsOf(e)), e.mark)) });
     // An intent test (docs/intent.md) runs in the same candidate run as the criteria.
     for (const ac of [...(v.acs ?? []), ...(v.intents ?? [])]) {
       const key = `${okey}/${ac.id}`;
@@ -379,7 +397,7 @@ const nights = [];
 const nightOutcomes = new Map(); // build -> Map(item key -> value)
 const nightCauses = new Map(); // build -> Map(item key -> cause)
 const nightWhy = new Map(); // build -> Map(item key -> the agent's sentence)
-const nightWrong = new Map(); // build -> Map(item key -> what is wrong, alone)
+const nightWrong = new Map(); // build -> Map(item key -> what is wrong, alone, and where the agent stepped in)
 const nightMark = new Map(); // build -> Map(item key -> the agent's mark)
 const nightFile = new Map(); // build -> its verdicts.json
 for (const c of ls(join(work, 'regression'))) {
@@ -392,7 +410,7 @@ for (const c of ls(join(work, 'regression'))) {
     per.set(`${okey}/${e.id}`, e.verdict);
     if (causeOf(e)) why.set(`${okey}/${e.id}`, causeOf(e));
     if (whyOf(e)) said.set(`${okey}/${e.id}`, whyOf(e));
-    if (wrongOf(e)) wrong.set(`${okey}/${e.id}`, wrongOf(e));
+    if (wordsOf(e)) wrong.set(`${okey}/${e.id}`, wordsOf(e));
     if (withMark({}, e.mark)._mark) marks.set(`${okey}/${e.id}`, e.mark);
   }
   nightOutcomes.set(c, per); nightCauses.set(c, why); nightWhy.set(c, said); nightWrong.set(c, wrong); nightMark.set(c, marks);

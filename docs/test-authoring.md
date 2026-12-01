@@ -76,7 +76,9 @@ test('#42 AC-1: a renamed project keeps its tasks', { session: 'owner', tags: ['
 - Keep each `act` to one goal; wrap generated names in `unique()` so replays survive.
 - Tags: `issue-<n>` and `ac-<k>` on every AC test; `smoke` only on the skeleton's smoke and
   injection canary tests (never edit the canary's judgement; [nested-env.md](nested-env.md) → Failures).
-- Sign-in comes from the `owner` setup session; never type credentials in a test.
+- Sign-in comes from the `owner` setup session; never type credentials in a test. The one-time
+  set-up the product needs (a provider to connect, a wizard) is the setup's **preparation**
+  (`lib/prepare.ts`), never a test's steps ([stepping-in.md](stepping-in.md) → **The preparation**).
 - **Clean up only after a pass.** What a test leaves in a sandbox account (a pull request,
   a branch, an issue, a channel post) and what it made in the nested product for that flow
   (a record the flow needed) it removes as the last step of its last AC test, after the last

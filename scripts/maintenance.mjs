@@ -15,9 +15,11 @@
 //   node maintenance.mjs check                 -> {"ok", "problems": []}
 //
 // <test>: `#N`, `#N AC-k`, `#N IN-k`, `S-k[ AC-j]`, `P-<slug>[ AC-j]` (one argument or two). <kind>: needs-review |
-// rework (a step before a frozen block no longer works: the new way proposed, or what is missing) | superseded | drift | quarantined | fighting, one predicted before the replay — obsolete | moved | renamed —, or
+// rework (a step before a frozen block no longer works: the new way proposed, or what is missing) | superseded | drift | quarantined | fighting,
+// `intervention` (the agent stepped in where the test stopped, docs/stepping-in.md: proposal `prepare` — a step of the
+// suite's preparation — or `rewrite` — a step of the test), one predicted before the replay — obsolete | moved | renamed —, or
 // `predicted`: a pull request's text names the test (the Change radar, docs/radar.md; proposal `review`, basis
-// `PR #<n>: <title>`). <proposal>: heal | rewrite | retire | re-promote | review.
+// `PR #<n>: <title>`). <proposal>: heal | rewrite | retire | re-promote | review | prepare (an intervention's only).
 // <state>: accepted | rewritten | retired | kept | resolved. The basis — read from <path>, the call's own
 // `mktemp /tmp/quality-inspector-<kind>.XXXXXX` (<kind> = basis) written with a file tool, never by the
 // shell, since it may quote an issue; removed once read, before the lock is taken (lib/words.mjs) — is a short evidence pointer (a
@@ -60,11 +62,15 @@ const FILE = join(work, 'MAINTENANCE.md');
 const HEADER = '| id | test | kind | build | basis | proposal | state | opened_utc | closed_utc |';
 const TITLE = '# Test maintenance — proposals for recurring tests the product moved away from (docs/maintenance.md)';
 const TRIAGE = ['needs-review', 'rework', 'superseded', 'quarantined', 'fighting'];
+// A step-in waits for a person's word (docs/stepping-in.md): a passing night never closes it, since a
+// reset brings the screen back.
+const STEP_IN = 'intervention';
 const PREDICTED = ['obsolete', 'moved', 'renamed'];
 // A pull request's text names the test (docs/radar.md): the weakest evidence, replaced by any other.
 const PR_KIND = 'predicted';
-const KINDS = [...TRIAGE, 'drift', ...PREDICTED, PR_KIND];
-const PROPOSALS = ['heal', 'rewrite', 'retire', 're-promote', 'review'];
+const stepInOk = (kind, proposal) => (kind === STEP_IN ? ['prepare', 'rewrite'].includes(proposal) : proposal !== 'prepare');
+const KINDS = [...TRIAGE, STEP_IN, 'drift', ...PREDICTED, PR_KIND];
+const PROPOSALS = ['heal', 'rewrite', 'retire', 're-promote', 'review', 'prepare'];
 const CLOSED = ['accepted', 'rewritten', 'retired', 'kept', 'resolved'];
 const TEST_RE = /^(#(\d{1,7})(?: (?:AC|IN)-\d{1,3})?|S-(\d{1,6})(?: AC-\d{1,3})?|P-([a-z0-9][a-z0-9-]{0,40})(?: AC-\d{1,3})?)$/;
 const BUILD_RE = /^[A-Za-z0-9._+-]{1,80}$/;
@@ -116,6 +122,7 @@ switch (cmd) {
     if (!BUILD_RE.test(build ?? '')) die('--build <build> is required');
     if (!basis) die('--basis-file <path> is required: the evidence of the change');
     if (kind === PR_KIND && (proposal !== 'review' || !PR_BASIS_RE.test(basis))) die('a predicted row is proposal review, basis "PR #<n>: <title>"');
+    if (!stepInOk(kind, proposal)) die('an intervention row is proposal prepare or rewrite, and only it is prepare');
     const list = load();
     if (kind === PR_KIND) {
       const cover = list.find((x) => x.state === 'open' && [...TRIAGE, ...PREDICTED].includes(x.kind) && related(x.test, test));
@@ -237,6 +244,7 @@ switch (cmd) {
       if (!KINDS.includes(p.kind)) problems.push(`${p.id}: kind "${p.kind}"`);
       if (p.kind === PR_KIND && (p.proposal !== 'review' || !PR_BASIS_RE.test(p.basis))) problems.push(`${p.id}: a predicted row is proposal review, basis "PR #<n>: …"`);
       if (!PROPOSALS.includes(p.proposal)) problems.push(`${p.id}: proposal "${p.proposal}"`);
+      if (!stepInOk(p.kind, p.proposal)) problems.push(`${p.id}: an intervention row is proposal prepare or rewrite, and only it is prepare`);
       if (![...CLOSED, 'open'].includes(p.state)) problems.push(`${p.id}: state "${p.state}"`);
       if (!BUILD_RE.test(p.build)) problems.push(`${p.id}: build "${p.build}"`);
       if (!UTC_RE.test(p.opened_utc)) problems.push(`${p.id}: opened_utc "${p.opened_utc}"`);

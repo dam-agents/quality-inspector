@@ -69,6 +69,13 @@ new place is a page or a filter of these five tabs before it is a tab of its own
   Beside it, the newest screenshot of its checks, a failing check's first.
 - **Its checks**: a row a check; a click on the row opens its criterion in place (Given / When / Then,
   **Source**) with **Open the check** for the check's page.
+- **Stepped in** ([stepping-in.md](stepping-in.md)): a result whose entry has `intervened` carries the
+  chip *Stepped in* — in a report's result, a check's runs and the test's checks — and the check's page
+  and the report's result a box: at which step, what Quality Inspector saw and what it did, with a link
+  to its proposal; the walk marks that step. The proposal's page (`intervention`): what it saw, what it
+  did, the step it proposes and where it goes, the tests the same screen stopped, the diff folded;
+  **Add it to the preparation** or **Add the step to the test** (`accept M-n`), **Leave it: it was one
+  time** (`keep M-n`), ⋯ **Rewrite**, **Retire**.
 - **A report's way back**: a run's page names its test above the title (`← <test>`) — an issue's or a
   scenario's run its own test; a nightly run the test or check whose page opened it.
 - **Next run**, in words: a kept test with the nightly regression's next time (UTC), or *Not now: the

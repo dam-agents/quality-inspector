@@ -78,7 +78,7 @@ Your judgment, the renderer's only input besides the runs:
  "verdict": "partial", "started_utc": "2026-10-12T18:41:07Z", "generated_utc": "2026-10-12T19:20:00Z", "display_name": "<display_name>",
  "acs": [{"id": "AC-1", "name": "…", "quote": "…", "given": "…", "when": "…", "then": "…", "surface": "ui",
           "testable": true, "verdict": "verified", "baseline_blocked_reason": null,
-          "cause": null, "error_at_check": null, "mark": null, "expected": null, "wrong": null, "note": "optional, one sentence"}],
+          "cause": null, "error_at_check": null, "mark": null, "expected": null, "wrong": null, "intervened": null, "note": "optional, one sentence"}],
  "open_questions": [{"id": "Q-1", "ac": "AC-2", "question": "…",
                      "variants": [{"source": "the issue", "quote": "…"}, {"source": "a comment of 2026-10-20", "quote": "…"}]}],
  "notes": ["assertion edits after the first run, blocked reasons, anything a reader needs"]}
@@ -149,6 +149,10 @@ caption; it never changes a verdict and is not drawn where the test's red frame 
 that cannot be drawn (a box off the screenshot) is left out with its caption, and the next choice
 applies. A problem that does not show on a screenshot (an absent control, a wrong answer of the
 API) gets no mark; leave `mark` out.
+
+**Where you stepped in — `intervened`.** A test that went on after a step-in carries it, on a pass
+too: `{kind, at, saw, did}` ([stepping-in.md](stepping-in.md) → **Record and propose**). The report and
+the dashboard mark the result *Stepped in*, with what you saw and did.
 
 **What is wrong — `expected` and `wrong`.** Every entry that is not a pass gets both, in your own
 words, as a person who looked at the screen at the failure tells it: `expected` — one sentence of

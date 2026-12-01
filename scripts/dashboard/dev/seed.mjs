@@ -378,7 +378,15 @@ data.maintenance = [
   { id: 'M-8', test: '#101 AC-1', kind: 'rework', build: NEWEST, basis: 'no specification: the New project button moved into a + menu', proposal: 'rewrite', opened_utc: iso(3 * H),
     spec: false, because: [], before: ['Open /projects', 'Click New project'], after: ['Open /projects', 'Click +', 'Choose New project'],
     found: 'The + menu at the top of the project list.' },
+  // A step-in (docs/stepping-in.md): the product waited for its one-time set-up; the proposal adds it to the preparation.
+  { id: 'M-9', test: '#117 AC-1', kind: 'intervention', build: NEWEST, basis: 'setup: the page asks to connect a model provider first', proposal: 'prepare', opened_utc: iso(2 * H),
+    step_in: 'setup', saw: 'The page shows “Connect an LLM provider first”, and the search field is disabled.', did: 'Opened Settings → Providers and connected the lent model. Then ran the stopped tests again.',
+    step: 'If the page asks to connect a model provider: open Settings → Providers and connect the lent model.', stopped: ['#117 AC-1', '#117 AC-2', '#120 AC-1'],
+    diff: '--- a/lib/prepare.ts\n+++ b/lib/prepare.ts\n@@ -38,2 +38,5 @@\n export const STEPS: Step[] = [\n+  { id: \'M-9\', role: \'owner\', when: \'the page asks to connect a model provider\',\n+    then: \'open Settings → Providers and connect the provider with the key {model_key}\', params: [\'model_key\'] },\n ];' },
 ];
+// The step-in on the newest run of #117 AC-1 (the entry's `intervened`).
+const newest117 = runs.filter((x) => (x.entries || []).some((y) => y.key === 'issue-117/AC-1')).sort((a, b) => String(b.utc).localeCompare(String(a.utc)))[0];
+if (newest117) newest117.entries.find((e) => e.key === 'issue-117/AC-1').intervened = { kind: 'setup', at: 2, saw: 'The page shows “Connect an LLM provider first”, and the search field is disabled.', did: 'Connected the lent model in Settings → Providers, then ran the test again.' };
 // What changed since the night before: the UI map's difference and new console errors.
 for (const r of runs.filter((x) => x.type === 'regression' && x.verdict !== 'environment')) {
   const d = Math.round((NOW - new Date(r.utc)) / DAY);

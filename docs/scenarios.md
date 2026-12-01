@@ -136,6 +136,7 @@ line) — their words like any other: what a Check states is the oracle, a Do is
 7. **Author** `work/suite/tests/scenario-<k>.e2e.ts` ([test-authoring.md](test-authoring.md)),
    then `check-asserts.sh --lint` as [issue-qa.md](issue-qa.md) step 5.
 8. **Run** `suite.sh run S-<k>-candidate --evidence full --strict --tag scenario-<k>`.
+   A test that stopped before its block on a screen it did not expect: [stepping-in.md](stepping-in.md).
    Confirm every failure ([triage.md](triage.md) → Order of work, step 1). A stable failure
    and a `baseline` → `env.sh reset`, `up <baseline>`, the same run as `S-<k>-baseline`:
    passing there → `regression`, failing there too → `failed`; no baseline → `failed`.

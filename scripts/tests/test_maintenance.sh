@@ -26,6 +26,9 @@ M open '#60' AC-1 --kind fighting --build c4 --proposal rewrite --basis-file "$(
 
 before="$(cat "$W/MAINTENANCE.md")"
 M open '#42' --kind broken --build c4 --proposal heal --basis-file "$(B x)" 2>/dev/null; assert_eq "an unknown kind: exit 2" 2 "$?"
+# A step-in (docs/stepping-in.md): proposal prepare or rewrite; prepare is its alone.
+M open '#42' --kind drift --build c4 --proposal prepare --basis-file "$(B x)" 2>/dev/null; assert_eq "prepare outside a step-in: exit 2" 2 "$?"
+M open '#42' --kind intervention --build c4 --proposal heal --basis-file "$(B x)" 2>/dev/null; assert_eq "a step-in that heals: exit 2" 2 "$?"
 M open '#42' --kind drift --build c4 --proposal heal 2>/dev/null; assert_eq "no basis: exit 2" 2 "$?"
 M open '#42' --kind drift --build c4 --proposal heal --basis "it's" 2>/dev/null; assert_eq "a basis on the command line: exit 2" 2 "$?"
 printf 'x' > "$SANDBOX/quality-inspector-basis.txt"
@@ -86,6 +89,11 @@ r62="$(M open '#62 AC-1' --kind rework --build c5 --proposal rewrite --basis-fil
 out="$(M sweep --absorbed '#61 AC-1')"
 assert "sweep: an absorbed test resolves its rework row only" ".resolved == [\"$r61\"]" "$out"
 assert "sweep: a passed-unchanged test resolves its rework row" ".resolved == [\"$r62\"]" "$(M sweep --unchanged '#62')"
+
+# A step-in (docs/stepping-in.md) waits for a person's word: a passing night never closes it.
+s61="$(M open '#61' --kind intervention --build c5 --proposal prepare --basis-file "$(B 'setup: the page asks to connect a provider')" | jq -r .id)"
+assert "sweep: a step-in stays open after a passing night" '.resolved == []' "$(M sweep --unchanged '#61' --absorbed '#61')"
+assert "the step-in row is open, proposal prepare" "[.proposals[] | select(.id == \"$s61\") | .state + \" \" + .proposal] == [\"open prepare\"]" "$(M list)"
 
 printf '| M-1 | #42 AC-1 | drift | c4 | x | heal | open | 2026-10-25T00:00:00Z | - |\n' >> "$W/MAINTENANCE.md"
 assert "check: a duplicate id is a problem" '.ok == false' "$(M check)"

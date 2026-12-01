@@ -73,7 +73,7 @@ C
 cat > "$W/issues/42/verdicts-abc-c1.json" <<'J'
 {"issue":42,"title":"Rename <b>projects</b>","ac_hash":"abc","candidate":"c1","baseline":"b1","candidate_run":"cand","baseline_run":"base",
  "verdict":"partial","generated_utc":"2026-10-02T14:00:00Z","trigger":{"via":"github","who":null,"why":"label qa:ready on #42"},
- "acs":[{"id":"AC-1","name":"renamed","verdict":"verified","wrong":"A PASS HAS NO WRONG","expected":"A PASS EXPECTS NOTHING"},{"id":"AC-2","name":"internal","testable":false,"verdict":"not-testable"}],
+ "acs":[{"id":"AC-1","name":"renamed","verdict":"verified","wrong":"A PASS HAS NO WRONG","expected":"A PASS EXPECTS NOTHING","intervened":{"kind":"setup","at":2,"saw":"The page asks to connect a provider.","did":"Connected the lent model in Settings."}},{"id":"IN-9","verdict":"passed","intervened":{"kind":"bogus","saw":"x","did":"y"}},{"id":"AC-2","name":"internal","testable":false,"verdict":"not-testable"}],
  "explorations":[{"id":"EX-1","verdict":"observation","note":"NOTE-SECRET"},{"id":"EX-2","risk":"R-1","mode":"observe","verdict":"observation"}],
  "notes":["NOTE-SECRET in the notes"]}
 J
@@ -188,6 +188,10 @@ assert "a criterion's source, the test in plain words, expected and wrong" '(.it
   and (.suites[] | select(.key == "scenario-7") | .scenario == [])
   and ([.. | objects | select(.wrong == "A PASS HAS NO WRONG" or .expected == "A PASS EXPECTS NOTHING")] | length == 0)
   and ([.runs[] | .entries[]? | select(.key == "scenario-7/AC-1" and .value == "regression")][0] | .expected == "The list shows the uploaded file." and .wrong == "The list is empty after the upload.")' "$data"
+# A step-in (docs/stepping-in.md → Record): on a pass too; another class is dropped.
+assert "a step-in reaches the page, on a pass too; an unknown class does not" '([.runs[] | .entries[]? | select(.key == "issue-42/AC-1" and .value == "verified")][0].intervened
+    == {kind: "setup", at: 2, saw: "The page asks to connect a provider.", did: "Connected the lent model in Settings."})
+  and ([.runs[] | .entries[]? | select(.intervened.kind == "bogus")] | length == 0)' "$data"
 # The viewer's script parses: no test drives the page, so a syntax error would ship silently.
 node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8");require("fs").writeFileSync(process.argv[2],[...s.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((x)=>x[1]).join("\n"))' \
   "$SCRIPTS/catalog/viewer.html" "$SANDBOX/viewer.js" && node --check "$SANDBOX/viewer.js" 2>/dev/null

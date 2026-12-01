@@ -7,6 +7,22 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 3.75.0 — 2026-12-01
+
+**Upgrade:**
+1. `bash "$HOME/scripts/suite.sh" init` — once: it adds `work/suite/lib/prepare.ts`, the preparation with
+   no step (missing files only).
+2. In `work/suite/tests/auth.setup.e2e.ts`, add `import { prepare } from '../lib/prepare.js';` under the
+   imports and `await prepare(role, { agent, app });` right before `await session.save(role);` — as in
+   `scripts/suite-skeleton/tests/auth.setup.e2e.ts`. Then `bash "$HOME/scripts/suite.sh" run smoke-prepare
+   --tag smoke` once: the sign-in setup must still pass.
+3. **Behaviour change:** a test that stops before its check on a screen it did not expect gets a step-in
+   ([docs/stepping-in.md](docs/stepping-in.md)): the agent does the one-time set-up the product waits for, or
+   the missing step in a copy of the test, the test goes on to its check, the result carries `intervened`
+   and the dashboard marks it *Stepped in*, and a proposal of the new kind `intervention` (proposal
+   `prepare` or `rewrite`) asks whether the test does it alone next time. `work/MAINTENANCE.md` keeps its
+   format.
+
 ## 3.74.0 — 2026-12-01
 
 **Upgrade:**
