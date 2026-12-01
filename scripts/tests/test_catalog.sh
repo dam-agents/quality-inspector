@@ -708,7 +708,7 @@ jq '.acs |= map(if .id == "AC-1" then . + {intervened: {kind: "setup", at: 2, sa
 node "$SCRIPTS/catalog.mjs" >/dev/null; data="$(page_data)"
 assert "expected and wrong reach the page for a regression" '([.runs[] | .entries[]? | select(.key == "scenario-7/AC-1" and .value == "regression")][0]
   | .expected == "The list shows the uploaded file." and .wrong == "The list is empty after the upload.")' "$data"
-assert "a step-in reaches the page, on a pass too; an unknown class does not" '([.runs[] | select(.type == "issue" and .ref == "#42") | .entries[] | select(.key == "issue-42/AC-1")][0].intervened
+assert "a step-in reaches the page, on a pass too; an unknown class does not" '([.runs[] | select(.type == "issue" and .ref == "#42") | .entries[] | select(.key == "issue-42/AC-1" and .value == "verified")][0].intervened
     == {kind: "setup", at: 2, saw: "The page asks to connect a provider.", did: "Connected the lent model in Settings."})
   and ([.runs[] | .entries[]? | select(.intervened.kind == "bogus")] | length == 0)' "$data"
 exit $FAILED
