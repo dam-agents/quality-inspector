@@ -29,6 +29,10 @@ while IFS= read -r fx; do
   qa="$(jq -r '.qa // ""' <<<"$fx")"
   [ -n "$qa" ] && printf '| issue | ac_hash | candidate | baseline | verdict | status | updated_utc |\n| --- | --- | --- | --- | --- | --- | --- |\n| 12 | abc | c1 | b1 | verified | %s | %s |\n' \
     "$qa" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$WORK_DIR/QA.md"
+  # `jobs`: the lines of work/dashboard/jobs.jsonl (a job's handoff by a run reads its state there).
+  rm -f "$WORK_DIR/dashboard/jobs.jsonl"
+  jb="$(jq -r '.jobs // ""' <<<"$fx")"
+  [ -n "$jb" ] && { mkdir -p "$WORK_DIR/dashboard"; printf '%s\n' "$jb" > "$WORK_DIR/dashboard/jobs.jsonl"; }
   # A scheduled run's transcript holds the Precheck's frame in a prompt, a channel turn's the
   # platform's Slack frame; a direct one neither. `quoted`: a direct session whose tool results,
   # progress, compaction summary and own messages quote the frame (a Read of

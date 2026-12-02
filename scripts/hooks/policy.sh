@@ -89,7 +89,11 @@
 #                                          and not a channel turn (lib/channel.sh → transcript_operator_words);
 #                                          or, in a channel turn, of the line `<qi-viewer-handoff>` and then
 #                                          the dashboard job's ping (`do dashboard job J-<n>`) a shared person's
-#                                          newest prompt holds (transcript_viewer_command; docs/persistence.md → Handoff)
+#                                          newest prompt holds (transcript_viewer_command; docs/persistence.md → Handoff);
+#                                          or, in a scheduled run and not a channel turn, of the line
+#                                          `<qi-job-handoff>` and then `do dashboard job J-<n>` of a job
+#                                          work/dashboard/jobs.jsonl holds as still queued (its ping was lost:
+#                                          docs/persistence.md → A job that waits)
 #
 # Every denial logs one `policy_denied` event (scripts/log.sh): `tool=<name> rule=<id>`
 # plus `at=<host/path or file>` — never a full command or a query string.
@@ -534,27 +538,48 @@ check_write() {
 # -------------------------------------------------------- platform schedules ----
 # A schedule's prompt opens a session with no frame — a direct one. So a scheduled run or a
 # channel turn starts, changes and removes no schedule; the one exception is the handoff to a
-# fresh session of the operator's own words, as they are, or of the one dashboard job's ping a
-# shared person sent (docs/persistence.md → Handoff).
+# fresh session of the operator's own words, as they are, of the one dashboard job's ping a
+# shared person sent, or of the ping of a job that still waits (docs/persistence.md → Handoff).
 HANDOFF_LEAD='<qi-handoff>'
 VIEWER_HANDOFF_LEAD='<qi-viewer-handoff>'
+JOB_HANDOFF_LEAD='<qi-job-handoff>'
+# handoff_words <lead>: the words after the lead line of a handoff's one shape, or nothing.
+handoff_words() {
+  jq -er --arg lead "$1" '
+    select(type == "object" and (keys - ["name", "task", "inSession"]) == []
+           and .name == "qi-handoff" and ((.inSession // "fresh") == "fresh")
+           and (.task | type) == "string" and (.task | startswith($lead + "\n")))
+    | .task | ltrimstr($lead + "\n")' <<<"$TINPUT" 2>/dev/null
+}
+# job_queued <J-n>: the job's state in work/dashboard/jobs.jsonl is queued — read as lib/jobs.mjs
+# reads it: rows from its first `queued` on; its state the last of started, done, failed.
+job_queued() {
+  local f="$WORK/dashboard/jobs.jsonl"
+  [ -f "$f" ] || return 1
+  [ "$(jq -nRr --arg id "$1" '
+      [inputs | (fromjson? // null) | select(type == "object" and .id == $id)
+        | select(.event == "queued" or .event == "started" or .event == "done" or .event == "failed")]
+      | (map(.event == "queued") | index(true)) as $q
+      | if $q == null then "none" else ([.[$q:][] | select(.event != "queued")] | last | .event // "queued") end' "$f" 2>/dev/null)" = queued ]
+}
 check_schedule() {
   scheduled || return 0
   local words said lead
   case "$TOOL" in (*__schedule_once)
+    # A job whose ping was lost, handed on by a run: the job's ping of the page, as the server wrote it.
+    if ! channel_turn && words="$(handoff_words "$JOB_HANDOFF_LEAD")" \
+       && jq -en --arg w "$words" '$w | test("\\Ado dashboard job J-[0-9]{1,6}\\z")' >/dev/null 2>&1 \
+       && job_queued "${words#do dashboard job }"; then
+      return 0
+    fi
     if channel_turn; then lead="$VIEWER_HANDOFF_LEAD"; said="$(transcript_viewer_command "$TRANSCRIPT")"
     else lead="$HANDOFF_LEAD"; said="$(transcript_operator_words "$TRANSCRIPT")"; fi
-    if [ -n "$said" ] \
-       && words="$(jq -er --arg lead "$lead" '
-            select(type == "object" and (keys - ["name", "task", "inSession"]) == []
-                   and .name == "qi-handoff" and ((.inSession // "fresh") == "fresh")
-                   and (.task | type) == "string" and (.task | startswith($lead + "\n")))
-            | .task | ltrimstr($lead + "\n")' <<<"$TINPUT" 2>/dev/null)" \
+    if [ -n "$said" ] && words="$(handoff_words "$lead")" \
        && [ -n "$words" ] && [ "$words" = "$said" ]; then
       return 0
     fi;;
   esac
-  deny platform-schedule "${TOOL##*__}" "a scheduled run or a channel turn starts, changes or removes no schedule; it only hands the operator's newest words, as they are, or a shared person's dashboard job (do dashboard job J-<n>) to a fresh session (docs/persistence.md → Handoff)"
+  deny platform-schedule "${TOOL##*__}" "a scheduled run or a channel turn starts, changes or removes no schedule; it only hands the operator's newest words, as they are, a shared person's dashboard job (do dashboard job J-<n>), or a job that still waits, to a fresh session (docs/persistence.md → Handoff)"
 }
 
 # ------------------------------------------------------------------ dispatch ----

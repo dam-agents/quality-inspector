@@ -148,8 +148,25 @@ env_busy_out() {
   case "$ENV_LOCK" in (live|held) ;; (*) return 0;; esac
   log "nested environment busy (held by $held since $ts$([ "$ENV_LOCK" = live ] && printf ', its session is running')) — next occurrence"
   runlog "$1" "busy holder=$held"
-  jq -nc --arg mode "$MODE" --argjson logs "$(logs_json)" '{mode:$mode, nothing_to_do:true, logs:$logs}'
+  # A dashboard job that waits needs no environment to be handed on (issues mode only loads them).
+  jq -nc --arg mode "$MODE" --argjson j "$JOBS" --argjson logs "$(logs_json)" \
+    '{mode:$mode, nothing_to_do:(($j.due | length) == 0 and ($j.stuck | length) == 0), logs:$logs}
+     + (if ($j.due | length) + ($j.stuck | length) > 0 then {jobs_due:$j.due, jobs_stuck:$j.stuck} else {} end)'
   exit 0
+}
+
+# Dashboard jobs whose ping was lost (docs/persistence.md → A job that waits; dashboard/jobs.mjs
+# waiting): queued, their ping sent long ago, never started. The issues run hands each due one to a
+# fresh session; a stuck one (handed on too often) it closes as failed, with why. Read only here.
+JOBS='{"due":[],"stuck":[]}'
+jobs_load() {
+  local s n
+  [ -f "$WORK/dashboard/jobs.jsonl" ] || return 0
+  if s="$(WORK_DIR="$WORK" node "$SCRIPT_DIR/dashboard/jobs.mjs" waiting 2>/dev/null)" \
+     && jq -e '(.due | type) == "array" and (.stuck | type) == "array"' <<<"$s" >/dev/null 2>&1; then JOBS="$(jq -c '{due, stuck}' <<<"$s")"
+  else log "WARN: the dashboard's waiting jobs cannot be read (dashboard/jobs.mjs waiting) — none handed on"; return 0; fi
+  n="$(jq '(.due | length) + (.stuck | length)' <<<"$JOBS")"
+  [ "$n" = 0 ] || log "$n dashboard job(s) wait and did not start: $(jq -r '[(.due + .stuck)[] | "\(.id) (\(.waited_min) min)"] | join(", ")' <<<"$JOBS")"
 }
 
 # The blocker register (docs/autonomy.md → The register; scripts/blockers.mjs status): what holds
@@ -180,6 +197,7 @@ env_held_out() {
 mode_issues() {
   [ -n "$TARGET" ] || fail_out "target_repo is not configured (work/CONFIG.md or QI_TARGET_REPO)"
   retention_sweep
+  jobs_load
   env_busy_out ISSUES
 
   local versions candidate baseline
@@ -247,10 +265,10 @@ mode_issues() {
   local count rc; count="$(printf '%s' "$due" | jq length)"; rc="$(printf '%s' "$reports" | jq length)"
   runlog ISSUES "candidate=$candidate baseline=${baseline:-none} due=$count reports=$rc deferred=$deferred waiting=$(printf '%s' "$waiting" | jq length) scenarios=$sc"
   jq -nc --arg mode issues --arg c "$candidate" --arg b "$baseline" --arg built "$built" \
-    --argjson due "$due" --argjson rep "$reports" --argjson wait "$waiting" --argjson scen "$scen" --argjson blk "$(blockers_json)" --argjson logs "$(logs_json)" \
-    '{mode:$mode, nothing_to_do:(($due|length)==0 and ($rep|length)==0 and ($scen|length)==0 and ($blk.notices|length)==0),
+    --argjson due "$due" --argjson rep "$reports" --argjson wait "$waiting" --argjson scen "$scen" --argjson blk "$(blockers_json)" --argjson j "$JOBS" --argjson logs "$(logs_json)" \
+    '{mode:$mode, nothing_to_do:(($due|length)==0 and ($rep|length)==0 and ($scen|length)==0 and ($blk.notices|length)==0 and ($j.due|length)==0 and ($j.stuck|length)==0),
       candidate:$c, candidate_built:(if $built=="" then null else $built end), baseline:(if $b=="" then null else $b end),
-      issues_due:$due, issues_waiting:$wait, reports_due:$rep, scenarios_due:$scen, blockers:$blk, logs:$logs}'
+      issues_due:$due, issues_waiting:$wait, reports_due:$rep, scenarios_due:$scen, jobs_due:$j.due, jobs_stuck:$j.stuck, blockers:$blk, logs:$logs}'
 }
 
 # Scenarios this run takes over (docs/scenarios.md → Waiting scenarios): frozen and
@@ -1008,6 +1026,8 @@ TITLE_JQ='
        + [(.reports_due // [])[] | "Deliver report for " + issue]
        + [(.scenarios_due // [])[] | (.id | safe) as $s | select($s)
          | ({takeover: "Resume ", report: "Deliver report for "}[.kind] // "Test ") + "scenario " + $s]
+       + [(.jobs_due // [])[] | (.id | safe) as $j | select($j) | "Hand on dashboard job " + $j]
+       + [(.jobs_stuck // [])[] | (.id | safe) as $j | select($j) | "Close dashboard job " + $j]
        + notices) | few($run)
     elif .mode == "regression" then
       "Run regression" + on + some(
