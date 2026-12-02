@@ -2342,7 +2342,8 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   const RUN_FILTER = { all: () => true, problems: (r) => ["fail", "look", "blocked"].includes(verdictOf(r.verdict)[1]) };
   const runList = (f = S.runFilter, p = S.runPage) => runs().filter((r) => (p === "all" || r.type === p) && RUN_FILTER[f](r));
   // Problems: each problem the runs found, one time (by its words), plus a run that could not start.
-  // Open: the newest run of its kind still names it. Numbered F-1, F-2 … by when it was seen first.
+  // Numbered F-1, F-2 … by when it was seen first. Still there (open) follows the newest results, of any
+  // run: a run by hand counts the same as an issue's run or a night (probOpen).
   function problems() {
     const by = new Map();
     for (const r of runs().slice().reverse()) {
@@ -2350,15 +2351,35 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
       for (const p of found) {
         const k = `${p.title}|${p.where || ""}`;
         const had = by.get(k) || { ...p, key: k, runs: [], first: r.utc };
-        had.runs.push(r); had.last = r.utc; had.kind = r.type; by.set(k, had);
+        had.runs.push(r); had.last = r.utc; had.kind = r.type; had.cause = p.cause ?? had.cause ?? null;
+        // The newest run's words stand: what it saw last, not what the first run saw.
+        for (const f of ["what", "why", "fix", "severity", "certainty"]) if (p[f]) had[f] = p[f];
+        had.about = [...new Set([...(had.about || []), ...(p.about || [])])]; by.set(k, had);
       }
     }
-    const newest = {};
-    for (const r of runs()) if (!newest[r.type]) newest[r.type] = runKey(r);
     // A problem a person dismissed (work/PROBLEMS.md, by its words) stays out of the open ones.
     const off = new Map((D().problems_dismissed || []).map((x) => [x.key, x]));
-    return [...by.values()].map((p, n) => ({ ...p, id: `F-${n + 1}`, open: p.runs.some((r) => runKey(r) === newest[r.type]), dismissed: off.get(p.key) || null }))
+    return [...by.values()].map((p, n) => ({ ...p, id: `F-${n + 1}`, open: probOpen(p), dismissed: off.get(p.key) || null }))
       .sort((a, b) => String(b.last).localeCompare(String(a.last)));
+  }
+  // The checks a problem names: one check (#42 AC-1), or all the checks of a test (#42, S-7) but its explorations.
+  const probChecks = (p) => [...new Set((p.about || []).flatMap((ref) => /^(#\d+|S-\d+|P-[a-z0-9-]+)$/.test(ref)
+    ? tests().filter((i) => i.file && i.origin?.ref === ref && i.kind !== "exploration") : [byRef(ref)].filter(Boolean)))];
+  // A result with no cause of its own (a run by hand writes none) says one by its verdict: a failure is the
+  // product's, a result to look at the test's. Blocked says nothing: the check did not get to its step.
+  const CAUSE_BY_VERDICT = { failed: "product", regression: "product", partial: "product", "needs-review": "test", flaky: "test" };
+  // A check of the problem still shows it: it fails on its newest result — from any run — and not for
+  // another cause (a check that now fails because the test is wrong does not keep a product defect open;
+  // a check that now fails in the product does not keep a provider that would not connect open).
+  const stillFails = (p) => (i) => { const v = i.verdict?.value; if (!["fail", "look", "blocked"].includes(verdictOf(v)[1])) return false;
+    const c = i.verdict?.cause || CAUSE_BY_VERDICT[v] || null; return !p.cause || !c || c === p.cause; };
+  // Still there: a check it names still shows it. A problem with no check (a night's, a run that could not
+  // start): the newest run of the same kind, for the same issue or scenario, still names it.
+  function probOpen(p) {
+    const its = probChecks(p);
+    if (its.length) return its.some(stillFails(p));
+    const last = p.runs.at(-1), newest = runs().find((r) => r.type === last.type && (r.type === "regression" || r.ref === last.ref));
+    return !!newest && runKey(newest) === runKey(last);
   }
   const PROB_FILTER = { open: (p) => p.open && !p.dismissed, gone: (p) => !p.open && !p.dismissed, dismissed: (p) => !!p.dismissed, all: () => true };
   // The tests a problem is about (#42 AC-1, S-7 AC-1 …) and the issues they came from.
@@ -2491,7 +2512,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     if (PAGE_TABS.includes(S.tab)) { list.innerHTML = ""; list.drawn = ""; return; }
     let head = "", rows = [], empty = "";
     if (S.tab === "problems") {
-      head = seg("probFilter", [["open", "Still there", probList("open").length, "Problems the newest run still found"], ["gone", "Not seen now", probList("gone").length, "Problems the newest run did not find again"], ["dismissed", "Dismissed", probList("dismissed").length, "Problems a person decided are no problem to fix"], ["all", "All", problems().length]]);
+      head = seg("probFilter", [["open", "Still there", probList("open").length, "Problems a test of them still fails for"], ["gone", "Not seen now", probList("gone").length, "Problems their tests no longer fail for — Run the tests again counts too"], ["dismissed", "Dismissed", probList("dismissed").length, "Problems a person decided are no problem to fix"], ["all", "All", problems().length]]);
       // Under the title: when it was seen, the test that found it and its issue; where it is, in words, is on its page.
       // The test is the issue's or the scenario's (#42, S-22), not each of its checks: the checks are on the problem's page.
       rows = probList().map((p) => { const refs = probRefs(p), iss = [...new Set(refs.map(issueOfRef).filter(Boolean))], bug = foundFor(refs)[0], d = !bug && draftFor(refs);
@@ -2565,7 +2586,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
       steps: [
         { tone: "checking", text: "Each run tests the product and writes down what it found wrong, with where and why." },
         { tone: "waiting", text: "You read the problem and decide what to do with it.", acts: ["<b>Create a bug issue</b>", "<b>Run the tests again</b>"] },
-        { tone: "approved", text: "When a newer run no longer finds it, it moves to <b>Not seen now</b>." }],
+        { tone: "approved", text: "When its tests pass again — in any run, <b>Run the tests again</b> too — it moves to <b>Not seen now</b>." }],
       tip: "An amber number in the menu: a problem is still in the product." },
     tests: { about: "every written test, where it came from, who answers for it, and its newest result",
       steps: [
@@ -2594,8 +2615,8 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   // Each tab's work as a flow (docs/dashboard-page.md → Tab intros): [who, what, the words under it]; who is
   // the legend's: checking Quality Inspector, waiting you, approved done. `back` says where the flow returns.
   const FLOWS = {
-    problems: { nodes: [["checking", "A run finds it", "with where and why"], ["checking", "Still there", "each newer run finds it"], ["waiting", "You decide", "a bug issue, or dismiss it"], ["checking", "A newer run checks", "after the fix"], ["approved", "Not seen now", "the run no longer finds it"]],
-      back: "Found again later: it shows as Still there again." },
+    problems: { nodes: [["checking", "A run finds it", "with where and why"], ["checking", "Still there", "its tests still fail"], ["waiting", "You decide", "a bug issue, or dismiss it"], ["checking", "Its tests run again", "after the fix"], ["approved", "Not seen now", "its tests pass"]],
+      back: "Its tests fail again later: it shows as Still there again." },
     tests: { nodes: [["checking", "An issue or a scenario", "QA label, request, proposal"], ["checking", "Criteria", "written before it looks"], ["checking", "The test", "one walk, its checks"], ["checking", "Runs it twice", "new build and last release"], ["waiting", "You read the result", "its state, below"], ["waiting", "Keep it each night", "or repair, or a bug issue"], ["approved", "Nightly", "runs on each new build"]],
       back: "A kept test that fails at night comes back here as Regression or Needs a look." },
     runs: { nodes: [["checking", "It starts", "a night, an issue, a request"], ["checking", "The build goes up", "its own copy of the product"], ["checking", "The tests run", "steps, screenshots, video"], ["checking", "The result", "each test in its state"], ["approved", "The report", "what changed since before"]],
@@ -3265,20 +3286,27 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   }
   function renderProblem(p) {
     const about = probRefs(p), iss = [...new Set(about.map(issueOfRef).filter(Boolean))];
+    // The page shows the problem as it is now: the checks that still show it, with their newest results
+    // from any run (a run by hand too); a check that passes now leaves the page but for one line.
+    const its = probChecks(p), now = p.open ? its.filter(stillFails(p)) : [], fine = its.filter((i) => !now.includes(i));
+    const again = (now.length ? now : its).map(testNum);
     const actions = p.dismissed ? cmdBtn(`reopen ${p.id}`, "Open it again", "It shows among the open problems again", true)
       : [bugBtn(about, "Quality Inspector writes a draft of one bug issue for this problem, for you to read here", p.open),
-        about.length ? cmdBtn(`run ${about.join(", ")}`, "Run the tests again", "Quality Inspector runs the tests that found it on the newest build") : "",
+        again.length ? cmdBtn(`run ${again.join(", ")}`, "Run the tests again", now.length ? "Quality Inspector runs the tests that still fail on the newest build" : "Quality Inspector runs the tests that found it on the newest build") : "",
         more(DISMISS_WHY.map(([r, l]) => cmdBtn(`dismiss ${p.id} as ${r}`, `Dismiss: ${l}`, "Quality Inspector stops showing it among the open problems"))
           .filter(Boolean))].join("");
-    const testsOf = about.map((ref) => { const i = byRef(ref); return `<li>${i ? `<button class="anchor" data-goto="tests" data-item="${esc(i.key)}">${esc(i.name || i.id)} <span class="num">${esc(refLabel(ref))}</span></button> ${dot(testState(i), verdictOf(i.verdict?.value)[0])}` : `<span class="num">${esc(refLabel(ref))}</span>`}</li>`; }).join("");
+    const li = (i) => `<li><button class="anchor" data-goto="tests" data-item="${esc(i.key)}">${esc(i.name || i.id)} <span class="num">${esc(testLabel(i))}</span></button> ${dot(testState(i), verdictOf(i.verdict?.value)[0])}${i.verdict?.utc ? ` · ${esc(day(i.verdict.utc))}` : ""}</li>`;
+    const testsOf = (p.open ? now : its).map(li).join("") || about.filter((ref) => !byRef(ref)).map((ref) => `<li><span class="num">${esc(refLabel(ref))}</span></li>`).join("");
+    const passing = p.open && fine.length ? `<p class="k">Passing now, so not shown here: ${fine.map((i) => `<button class="anchor" data-goto="tests" data-item="${esc(i.key)}">${esc(testLabel(i))}</button>`).join(", ")}.</p>` : "";
     return head(p.title, p.id, [`Seen first ${esc(day(p.first))}, last ${esc(day(p.last))}`, ...iss.map((n) => `Issue ${issueA(n)}`)].join(" · "))
       + (p.dismissed ? statusBox("none", "Dismissed", `A person dismissed it: ${(DISMISS_WHY.find(([r]) => r === p.dismissed.reason) || [, "no reason given"])[1].toLowerCase()}.`, actions, `dismissed ${esc(ago(p.dismissed.utc))}`)
-        : statusBox(p.open ? (p.env ? "blocked" : "fail") : "pass", p.open ? "Still there" : "Not seen now", p.open ? "The newest run still found it." : "The newest run did not find it again.", actions, plural(p.runs.length, "run", "runs") + " found it"))
+        : statusBox(p.open ? (p.env ? "blocked" : "fail") : "pass", p.open ? "Still there" : "Not seen now", p.open ? "Its newest results still show it." : (its.length ? "Its newest results do not show it: the tests that found it pass now." : "The newest run of its kind did not find it again."), actions, plural(p.runs.length, "run", "runs") + " found it"))
       + diagHtml(p)
       + probPeople(p, about)
       + bugSect(about)
-      + probWalk(p, about)
-      + sect(about.length === 1 ? "The test that found it" : "Tests that found it", testsOf ? `<ul class="qi-list">${testsOf}</ul>` : "")
+      + (p.open ? probWalk(p, its.length ? now : about.map(byRef).filter(Boolean), runs())
+        : probWalk(p, its.length ? its : about.map(byRef).filter(Boolean), p.runs.slice().reverse(), true))
+      + sect(p.open ? (now.length === 1 ? "The test that still fails" : "Tests that still fail") : about.length === 1 ? "The test that found it" : "Tests that found it", testsOf ? `<ul class="qi-list">${testsOf}</ul>${passing}` : passing)
       + sect("Runs that found it", `<ul class="qi-list">${p.runs.slice().reverse().map((r) => `<li><button class="anchor" data-goto="runs" data-item="${esc(runKey(r))}">${esc(runTitle(r))}</button> · ${esc(day(r.utc))}</li>`).join("")}</ul>`);
   }
   // Who answers for a problem (docs/dashboard-page.md → Problems): for each test that found it, who
@@ -3307,16 +3335,18 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
       + `<h4><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${esc(title)}</h4>${k === "where" ? wherePath(p[k]) : `<p>${esc(p[k])}</p>`}</div>`).join("");
     return cards ? `<section class="qi-sect qi-diag-s"><h3>The problem in short</h3><div class="qi-diag">${cards}</div></section>` : "";
   }
-  // A problem's evidence first: per test that found it (at most three), what it expected beside what
-  // happened, the screen with the error marked, then every step it did with its screenshots.
-  function probWalk(p, about) {
-    const runsOf = p.runs.slice().reverse();
-    const parts = about.slice(0, 3).map((ref) => { const i = byRef(ref); if (!i) return "";
-      const got = newestRep(i, runsOf), why = got?.e.why || i.verdict?.why || p.what;
-      return `<div class="qi-walk-t">${about.length > 1 ? `<h4><button class="anchor" data-goto="tests" data-item="${esc(i.key)}">${esc(i.name || i.id)} <span class="num">${esc(refLabel(ref))}</span></button></h4>` : ""}`
-        + failView(i, got, !got || i.verdict?.utc === got.r.utc, p.where) + stepsFold(i, got, why, { wrong: wrongOf(i, got?.e, got?.x, !got || i.verdict?.utc === got.r.utc), where: p.where })
+  // A problem's evidence first: per check (at most three), what it expected beside what happened, the
+  // screen with the error marked, then every step it did with its screenshots — from the newest run of the
+  // check that has them (`among`: every run, newest first). A problem not seen now keeps the evidence of
+  // when it was found, folded, so the page does not read as a failure.
+  function probWalk(p, checks, among, past = false) {
+    const parts = checks.slice(0, 3).map((i) => {
+      const got = newestRep(i, among), cur = !got || i.verdict?.utc === got.r.utc, why = (cur ? got?.e.why || i.verdict?.why : got?.e.why) || p.what;
+      return `<div class="qi-walk-t">${checks.length > 1 ? `<h4><button class="anchor" data-goto="tests" data-item="${esc(i.key)}">${esc(i.name || i.id)} <span class="num">${esc(testLabel(i))}</span></button></h4>` : ""}`
+        + failView(i, got, cur, p.where) + stepsFold(i, got, why, { wrong: wrongOf(i, got?.e, got?.x, cur), where: p.where })
         + `</div>`; }).join("");
-    return sect("What happened, step by step", parts);
+    if (!parts) return "";
+    return past ? sect("When it was found", `<details class="qi-fold"><summary>What happened then, step by step</summary>${parts}</details>`) : sect("What happened, step by step", parts);
   }
   // A bug issue, as Design Desk sends a design (docs/dashboard-page.md → A bug issue): Quality Inspector
   // writes a draft; a person reads it here and opens it on GitHub, or sends it straight to developers to
@@ -3698,7 +3728,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const tiles = S.tab === "tests" ? `<div class="qi-tiles">${tile("testFilter:failing", suiteList("failing").length, "Failing", "or the result needs a person", "--closed")}${tile("testFilter:passing", suiteList("passing").length, "Passing", "on their newest run", "--approved")}${tile("testFilter:other", suiteList("other").length, "Not decided", "blocked or not run yet", "--decided")}</div>`
       : S.tab === "product" && S.productPage === "design" ? `<div class="qi-tiles">${tile("designFilter:open", design().filter(DESIGN_FILTER.open).length, "Open", "they look wrong now", "--closed")}${tile("designFilter:fixed", design().filter(DESIGN_FILTER.fixed).length, "Fixed", "a newer build fixed them", "--approved")}${tile("designFilter:dismissed", design().filter(DESIGN_FILTER.dismissed).length, "Dismissed", "a person decided they are fine", "--decided")}</div>`
       : S.tab === "product" && S.productPage === "coverage" ? coverageSummary()
-      : S.tab === "problems" ? `<div class="qi-tiles">${tile("probFilter:open", probList("open").length, "Still there", "the newest run found them", "--closed")}${tile("probFilter:gone", probList("gone").length, "Not seen now", "a newer run did not find them", "--approved")}${tile("probFilter:dismissed", probList("dismissed").length, "Dismissed", "a person decided they are fine", "--decided")}</div>` : "";
+      : S.tab === "problems" ? `<div class="qi-tiles">${tile("probFilter:open", probList("open").length, "Still there", "their tests still fail", "--closed")}${tile("probFilter:gone", probList("gone").length, "Not seen now", "their tests pass now", "--approved")}${tile("probFilter:dismissed", probList("dismissed").length, "Dismissed", "a person decided they are fine", "--decided")}</div>` : "";
     const n = $("#list").querySelectorAll(".row.item").length;
     if (S.tab === "product" && S.productPage === "screenshots") return gallery();
     const extra = S.tab === "tests" ? `<div class="qi-look">${cmdBtn("look into what needs attention", "Look into what needs a look", "Quality Inspector runs a failing test again, repairs a wrong test and drafts a bug issue for a defect; it asks you first")}</div>${testsOverBuilds()}${historyGrid()}`

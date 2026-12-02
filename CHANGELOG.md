@@ -30,6 +30,21 @@ authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
    ([engines/helm-k3s/README.md](engines/helm-k3s/README.md) → Placeholders), so a profile can give the
    product a key at install, and a key the operator changes reaches the product with the next `env.sh up`.
 
+## 3.78.1 — 2026-12-02
+
+**Upgrade:**
+1. Nothing to run: the page is read again on every load. **Behaviour change:** a problem on the
+   dashboard is **Still there** while a check it names still fails on its newest result, from any run —
+   **Run the tests again** (a run by hand) counts the same as an issue's run or a night — and not for
+   another known cause; when its checks pass, it moves to **Not seen now**. A problem that names no
+   check follows the newest run of its kind for the same issue or scenario, no longer the newest run of
+   its kind for any issue. A result with no cause of its own (a run by hand writes none) takes it from its
+   verdict, so a check that now fails in the product does not keep an environment problem open.
+2. **Behaviour change:** a problem's page shows the problem as it is now: the newest run's words, only the
+   checks that still fail with the screenshots of their newest run (a run by hand too), one line for the
+   checks that pass now, and **Run the tests again** for the failing ones. A problem not seen now folds the
+   steps of when it was found ([docs/dashboard-page.md](docs/dashboard-page.md) → Problems).
+
 ## 3.78.0 — 2026-12-02
 
 **Upgrade:**
