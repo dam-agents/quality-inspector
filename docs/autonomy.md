@@ -68,6 +68,9 @@ it after 7 days.
 4. **Repair what is yours** — at most three attempts per failure, each from a different hypothesis the
    evidence supports:
    - `env.sh reset`, then `up`: a stale helm operation, an install stuck half-way, disk held by old images;
+   - `env.sh up <the build that is up>` after the operator changed a credential the install puts in
+     (`{{cred:<NAME>}}`): the values render again and the product upgrades in place — a product that
+     refuses a key ([stepping-in.md](stepping-in.md) → **A `setup` step-in**, step 2);
    - a repair that `work/LESSONS.md` or the profile's README names for this signature (a runtime
      directory, a service restart) — the command it names, never a new one on the product;
    - a test's check, by the heal rules of [triage.md](triage.md) alone; replaced steps only as a `rework` proposal for the operator;

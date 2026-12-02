@@ -77,6 +77,8 @@ session ([persistence.md](persistence.md) → **Handoff**) — never refused wit
 - **"accept M-<k>"**, **"rewrite M-<k>"**, **"retire M-<k>"**, **"keep M-<k>"**, **"show maintenance"** —
   a test maintenance proposal ([maintenance.md](maintenance.md) → The operator decides);
   "accept the review of #N" / "reject …" name that test's open `needs-review` proposal.
+- **"remove M-<k>"** — take a step out of the preparation, one the agent added after a `setup` step-in
+  or one the operator accepted ([stepping-in.md](stepping-in.md) → **The person decides**).
 - **"repair #N[ AC-k]"** (or `IN-<k>`, `S-<k>[ AC-<j>]`, `P-<slug>[ AC-<j>]`) — a test that stops
   before its frozen block: the "run" procedure below with `--no-cache` finds the step; the explaining
   change comes from `radar.mjs issues` over the window since the build it last passed

@@ -94,6 +94,15 @@ assert "sweep: a passed-unchanged test resolves its rework row" ".resolved == [\
 s61="$(M open '#61' --kind intervention --build c5 --proposal prepare --basis-file "$(B 'setup: the page asks to connect a provider')" | jq -r .id)"
 assert "sweep: a step-in stays open after a passing night" '.resolved == []' "$(M sweep --unchanged '#61' --absorbed '#61')"
 assert "the step-in row is open, proposal prepare" "[.proposals[] | select(.id == \"$s61\") | .state + \" \" + .proposal] == [\"open prepare\"]" "$(M list)"
+# A setup step-in that worked: the agent adds its step itself (applied); the operator may take it out
+# again (removed). Only a prepare row is applied or removed, and removed only after applied or accepted.
+assert "close: the agent applies its own preparation step" '.state == "applied"' "$(M close "$s61" applied)"
+assert "close: the operator removes an applied step" '.state == "removed"' "$(M close "$s61" removed)"
+M close "$s61" removed 2>/dev/null; assert_eq "close: removed twice, exit 2" 2 "$?"
+f63="$(M open '#63' --kind intervention --build c5 --proposal rewrite --basis-file "$(B 'flow: a new dialog')" | jq -r .id)"
+M close "$f63" applied 2>/dev/null; assert_eq "close: a flow step-in is never applied by the agent, exit 2" 2 "$?"
+s64="$(M open '#64' --kind intervention --build c5 --proposal prepare --basis-file "$(B 'setup: a tour')" | jq -r .id)"
+M close "$s64" removed 2>/dev/null; assert_eq "close: an open step is not removed, exit 2" 2 "$?"
 
 printf '| M-1 | #42 AC-1 | drift | c4 | x | heal | open | 2026-10-25T00:00:00Z | - |\n' >> "$W/MAINTENANCE.md"
 assert "check: a duplicate id is a problem" '.ok == false' "$(M check)"

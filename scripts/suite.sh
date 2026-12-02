@@ -167,6 +167,9 @@ cmd_run() {
     # params (suite-skeleton/lib/prepare.ts, docs/stepping-in.md). All empty when not lent.
     IFS='|' read -r QI_MODEL_KEY QI_MODEL_KIND QI_MODEL_BASE_URL <<<"$(model_env)"
     export QI_MODEL_KEY QI_MODEL_KIND QI_MODEL_BASE_URL
+    # The operator credentials the profile declares, by name: the preparation's other params
+    # (their values are the E2E_<NAME> lines of credentials.env, read above).
+    QI_OPERATOR_CREDENTIALS="$(operator_credentials | cut -f1 | paste -sd, -)"; export QI_OPERATOR_CREDENTIALS
     PLAYWRIGHT_BROWSERS_PATH="$(cat .browsers-path 2>/dev/null || echo "${PLAYWRIGHT_BROWSERS_PATH:-/opt/ms-playwright}")"
     export PLAYWRIGHT_BROWSERS_PATH
     npx e2e run "$@" --output "$out" --reporter list --trace="$rec" --video="$rec" \
