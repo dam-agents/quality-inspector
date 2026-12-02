@@ -1912,6 +1912,36 @@
   .qi-shotwhy { padding: 12px 14px; border-radius: var(--r-md); background: var(--closed-soft); border-left: 4px solid var(--closed); display: grid; gap: 4px; font-size: var(--fs-meta); position: sticky; top: 0; }
   .qi-shotwhy h4 { margin: 8px 0 0; font-size: var(--fs-micro); text-transform: uppercase; letter-spacing: .04em; color: var(--closed); } .qi-shotwhy h4:first-child { margin-top: 0; }
   .qi-shotwhy p { margin: 0; } .qi-shotwhy .qi-path li { background: var(--panel); }
+  /* Where the time went: the steps as one bar, each as long as it took; the slowest steps under it. */
+  .qi-time { display: grid; gap: 6px; margin: 4px 0 8px; max-width: 980px; }
+  .qi-time-h { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; } .qi-time-h b { font: 600 var(--fs-meta)/1 var(--mono); }
+  .qi-time-bar { display: flex; height: 14px; border-radius: var(--r-xs); background: var(--soft); overflow: hidden; }
+  .qi-time-bar .seg { all: unset; display: block; flex: none; height: 100%; min-width: 1px; box-sizing: border-box; border-right: 1px solid var(--panel); background: var(--muted); opacity: .45; cursor: pointer; }
+  .qi-time-bar .seg[data-who="product"] { background: var(--decided); } .qi-time-bar .seg[data-bad] { background: var(--closed); opacity: 1; }
+  .qi-time-bar .seg:hover, .qi-time-bar .seg:focus-visible { opacity: 1; }
+  .qi-time-top { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; font-size: var(--fs-meta); }
+  .qi-time-top li { display: flex; gap: 8px; align-items: baseline; min-width: 0; } .qi-time-top .say { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qi-time-top li.bad .say { color: var(--closed); } .qi-time-top .k { white-space: nowrap; font-family: var(--mono); }
+  /* The video, step by step: a tick per step on a rail under the video, and the steps beside it. */
+  .qi-vrail { position: relative; height: 18px; margin: 0 2px; } .qi-vrail::before { content: ""; position: absolute; left: 0; right: 0; top: 8px; height: 2px; background: var(--line); }
+  .qi-vrail .tick { all: unset; position: absolute; top: 2px; width: 4px; height: 14px; margin-left: -2px; border-radius: 2px; background: var(--muted); opacity: .6; cursor: pointer; }
+  .qi-vrail .tick[data-who="product"] { background: var(--decided); } .qi-vrail .tick[data-bad] { background: var(--closed); opacity: 1; }
+  .qi-vrail .tick.on, .qi-vrail .tick:hover { opacity: 1; outline: 2px solid var(--accent); outline-offset: 1px; }
+  .qi-vrail .now { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--accent); pointer-events: none; }
+  .qi-vsteps { display: grid; gap: 6px; font-size: var(--fs-meta); align-content: start; } .qi-vsteps h4 { margin: 0; font-size: var(--fs-head); } .qi-vsteps p { margin: 0; }
+  .qi-vsteps ol { position: relative; list-style: none; margin: 0; padding: 0; max-height: min(60vh, 560px); overflow: auto; display: grid; gap: 2px; }
+  .qi-vsteps li button { all: unset; box-sizing: border-box; width: 100%; display: grid; grid-template-columns: 26px 1fr auto; gap: 8px; align-items: baseline; padding: 4px 6px; border-radius: var(--r-sm); cursor: pointer; }
+  .qi-vsteps li button:hover, .qi-vsteps li button:focus-visible { background: var(--soft); } .qi-vsteps li.on button { background: var(--info-soft); }
+  .qi-vsteps .wn { font: 600 var(--fs-micro)/1.6 var(--mono); color: var(--muted); } .qi-vsteps li.bad .say, .qi-vsteps li.bad .wn { color: var(--closed); font-weight: 600; }
+  .qi-vsteps .t { font-family: var(--mono); }
+  /* The check in pictures: Given, When and Then, each with the screen of its moment. */
+  .qi-story { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin: 4px 0 4px; max-width: 980px; }
+  .qi-story-p { margin: 0; display: grid; gap: 6px; align-content: start; position: relative; }
+  .qi-story-p + .qi-story-p::before { content: "→"; position: absolute; left: -20px; top: 18%; color: var(--muted); font-size: var(--fs-head); }
+  .qi-story-p figcaption { font-size: var(--fs-meta); display: grid; gap: 2px; } .qi-story-p figcaption > span:first-child { color: var(--muted); }
+  .qi-story-p.ok .qi-thumb { border: 2px solid var(--approved); } .qi-story-p.bad .qi-thumb { border: 2px solid var(--closed); }
+  .qi-story-p.bad .instead { color: var(--closed); } .qi-story-p .qi-thumb.none { aspect-ratio: 16 / 10; padding: 12px; text-align: center; }
+  @media (max-width: 720px) { .qi-story { grid-template-columns: 1fr; gap: 24px; } .qi-story-p + .qi-story-p::before { content: "↓"; left: 50%; top: -24px; } .qi-story-p .qi-thumb.none { aspect-ratio: auto; min-height: 48px; } }
   .qi-shotkey { display: flex; gap: 6px; align-items: baseline; } .qi-shotkey .mk { flex: none; display: inline-block; width: 14px; height: 10px; border: 2px solid var(--closed); border-radius: 2px; } .qi-shotkey .mk[data-by="agent"] { border-color: var(--warn); }
   /* Product: the map's controls, coverage bars, the legend; Settings rows. */
   .qi-map { position: relative; border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--soft); margin-top: 16px; }
@@ -2088,7 +2118,7 @@
 </dialog>
 
 <dialog id="video-dialog" class="qi-shotdlg">
-  <form method="dialog"><figure><video id="video-player" controls playsinline preload="auto"></video><p class="k" id="video-load" hidden></p><figcaption id="video-cap"></figcaption></figure><div class="actions"><button type="button" class="btn" data-close="cancel">Close</button></div></form>
+  <form method="dialog"><div class="qi-shotgrid"><figure><video id="video-player" controls playsinline preload="auto"></video><div id="video-rail" class="qi-vrail" aria-hidden="true" hidden></div><p class="k" id="video-load" hidden></p><figcaption id="video-cap"></figcaption></figure><aside id="video-steps" class="qi-vsteps" hidden></aside></div><div class="actions"><button type="button" class="btn" data-close="cancel">Close</button></div></form>
 </dialog>
 
 <dialog id="confirm-dialog">
@@ -2795,7 +2825,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const now = i.verdict ? `${esc(RUN_KIND[i.verdict.run] || "Run")} on build ${buildA(i.verdict.build || "?")} · ${esc(ago(i.verdict.utc))}` : "";
     const gwt = [i.given && ["Given", i.given], i.when && ["When", i.when], i.then && ["Then", i.then]].filter(Boolean);
     const inF = features().filter((f) => membersOf(f.members).includes(i)), inC = collections().filter((c) => membersOf(c.members).includes(i));
-    const mine = suiteOf(i);
+    const mine = suiteOf(i), story = storyHtml(i);
     return head(i.name || i.id, refLabel(ref), `${refLabel(ref) !== ref ? `<span class="num" title="Its name in the profile">${esc(whole)}</span> · ` : ""}${mine ? `A check of the test <button class="anchor" data-goto="tests" data-item="test:${esc(mine.key)}">${esc(text(mine.title || mine.ref))}</button>` : `${esc(text(i.origin?.title || ""))} · <button class="anchor" data-goto="product" data-item="source:${esc(whole || "")}">No test: a criterion only</button>`} · <span title="${esc(TIER_TIP[i.tier] || "")}">Kept: ${esc(TIER[i.tier] || i.tier)}</span>`, renameBtn(ref))
       + statusBox(s, w, STATE_TIP[s], actions, now)
       + stepInBox(stepInOf(i), stepInProposal(i))
@@ -2803,8 +2833,9 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
       + bugSect(/^(#\d+ (AC|IN|EX)-\d+|S-\d+ AC-\d+|P-[a-z0-9-]+ AC-\d+)$/.test(ref) ? [ref] : [])
       + (i.summary ? `<p class="lead">${esc(i.summary)}</p>` : "")
       + sect("What it checks", gwt.length ? acRows(i) : "")
+      + sect("The check in pictures", story)
       + (mine ? sect("People", `<dl class="qi-gwt qi-facts">${peopleRows(mine, i.origin)}</dl>`) : "")
-      + (i.still ? stillHtml(i, `${i.id} · its newest screenshot · ${dayWord(i.verdict?.utc)} · build ${i.verdict?.build || "?"}`) : "")
+      + (i.still && !story ? stillHtml(i, `${i.id} · its newest screenshot · ${dayWord(i.verdict?.utc)} · build ${i.verdict?.build || "?"}`) : "")
       + tpSect(i)
       + caseSect(i)
       + testRuns(i)
@@ -3077,14 +3108,19 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   // the report artifact, linked. The list at the left walks the reports; the report has no Previous or Next of its own.
   const ST_WORD = { passed: ["Passed", "pass"], failed: ["Failed", "fail"], flaky: ["Flaky", "look"], "timed-out": ["Timed out", "blocked"], interrupted: ["Stopped", "blocked"], skipped: ["Skipped", "none"], "not-reached": ["Not reached", "none"], missing: ["No run", "none"], "no-test": ["No test", "none"] };
   const secs = (ms) => (ms == null ? "" : ms < 1000 ? `${ms} ms` : ms < 60000 ? `${(ms / 1000).toFixed(1)} s` : `${Math.round(ms / 60000)} min`);
-  function sideHtml(x, title, build, name, stepAt = null) {
+  // A side's steps by its video, so the video's dialog shows them on the video (videoStepsDraw).
+  const videoSteps = new Map();
+  // `span`: the longer of a report's two sides, so both draw their time on one scale (timeHtml).
+  function sideHtml(x, title, build, name, stepAt = null, span = 0) {
     if (!x) return "";
+    if (x.video && x.steps?.length) videoSteps.set(x.video, x.steps);
     const [w, s] = ST_WORD[x.st] || [x.st, "none"], failed = (x.steps || []).some((st) => st[2] === "failed" || st[2] === "timed-out");
     return `<div class="qi-side"><div class="qi-side-h"><b>${esc(title)}</b>${build ? `<span class="k">build ${buildA(build)}</span>` : ""}<span class="grow"></span>${dot(s, w)}${stw(s, w)}${x.ms != null ? `<span class="k">${esc(secs(x.ms))}</span>` : ""}</div>`
       + (x.err ? `<p class="qi-err">${esc(x.err)}</p>` : "")
       + (x.video ? `<div><button type="button" class="btn small" data-video="${esc(x.video)}" data-cap="${esc(`${name || ""} · ${title}${build ? `, build ${build}` : ""}`)}" title="[Opens a dialog] Plays the video of this test on the page">▶ Play the video</button></div>` : "")
-      + (walkable(x) ? walkList(x, stepAt ? { stepAt } : null) : x.shots?.length ? `<div class="qi-shots">${x.shots.map((sh) => `<figure>${shotBtn(sh)}<figcaption>${esc(sh.cap)}</figcaption></figure>`).join("")}</div>` : "")
-      + (walkable(x) ? "" : x.steps?.length ? `<details class="qi-steplist"${failed ? " open" : ""}><summary>Steps · ${x.steps.length + (x.more || 0)}</summary><ol>${x.steps.map(([api, label, st, ms]) => `<li class="${st === "failed" || st === "timed-out" ? "bad" : ""}"><span class="wl">${stepLine(api, label)}</span><span class="k">${esc(ST_WORD[st]?.[0] || "")}${ms != null ? ` · ${esc(secs(ms))}` : ""}</span></li>`).join("")}${x.more ? `<li class="k">… ${x.more} more steps in the full report</li>` : ""}</ol></details>` : "")
+      + (walkable(x) ? walkList(x, { stepAt, span }) : x.shots?.length ? `<div class="qi-shots">${x.shots.map((sh) => `<figure>${shotBtn(sh)}<figcaption>${esc(sh.cap)}</figcaption></figure>`).join("")}</div>` : "")
+      + (walkable(x) ? "" : timeHtml(x, span))
+      + (walkable(x) ? "" : x.steps?.length ? `<details class="qi-steplist"${failed ? " open" : ""}><summary>Steps · ${x.steps.length + (x.more || 0)}</summary><ol>${x.steps.map(([api, label, st, ms], n) => `<li data-n="${n}" class="${st === "failed" || st === "timed-out" ? "bad" : ""}"><span class="wl">${stepLine(api, label)}</span><span class="k">${esc(ST_WORD[st]?.[0] || "")}${ms != null ? ` · ${esc(secs(ms))}` : ""}</span></li>`).join("")}${x.more ? `<li class="k">… ${x.more} more steps in the full report</li>` : ""}</ol></details>` : "")
       + `</div>`;
   }
   // What happened, step by step (docs/dashboard-page.md → The walk): each step the test did, in order,
@@ -3149,11 +3185,61 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const byAt = new Map(); for (const sh of x.shots || []) (byAt.get(sh.at) || byAt.set(sh.at, []).get(sh.at)).push(sh);
     const bad = (st) => st === "failed" || st === "timed-out";
     const legend = `<p class="qi-who-key k">${whoChip("tester")} what the test did · ${whoChip("product")} what ${esc(productName() === "The product" ? "the product" : productName())} showed · hold the pointer on a step for its technical form</p>`;
-    return legend + `<ol class="qi-walk">${(x.steps || []).map(([api, label, st, ms], n) => { const pics = byAt.get(n) || [], say = stepSay(api, label);
+    return timeHtml(x, ctx?.span || 0) + legend + `<ol class="qi-walk">${(x.steps || []).map(([api, label, st, ms], n) => { const pics = byAt.get(n) || [], say = stepSay(api, label);
       const shotCtx = (sh) => sh.fail || sh.frame ? { wrong: ctx?.wrong || (sh.frame?.saw ?? ""), expected: ctx?.expected, where: ctx?.where, step: `Step ${n + 1} · ${say.text}`, nobox: sh.fail && !sh.frame && /getBy/.test(String(label)) ? "1" : "" } : null;
-      return `<li class="${bad(st) ? "bad" : ""}${pics.length ? " pic" : ""}${ctx?.stepAt === n + 1 ? " stepin" : ""}" data-who="${say.who}"><span class="wn">${n + 1}</span><div class="wb"><div class="wl">${stepLine(api, label)}${ctx?.stepAt === n + 1 ? `<span class="chip tag stepin" title="The test stopped at this step; Quality Inspector stepped in, and the test went on">Stepped in here</span>` : ""}${bad(st) ? stw("fail", ST_WORD[st][0]) : ""}${ms != null ? `<span class="k">${esc(secs(ms))}</span>` : ""}</div>`
+      return `<li data-n="${n}" class="${bad(st) ? "bad" : ""}${pics.length ? " pic" : ""}${ctx?.stepAt === n + 1 ? " stepin" : ""}" data-who="${say.who}"><span class="wn">${n + 1}</span><div class="wb"><div class="wl">${stepLine(api, label)}${ctx?.stepAt === n + 1 ? `<span class="chip tag stepin" title="The test stopped at this step; Quality Inspector stepped in, and the test went on">Stepped in here</span>` : ""}${bad(st) ? stw("fail", ST_WORD[st][0]) : ""}${ms != null ? `<span class="k">${esc(secs(ms))}</span>` : ""}</div>`
         + (pics.length ? `<div class="wp">${pics.map((sh) => `<figure>${shotBtn(sh, sh.fail ? " fail" : "", shotCtx(sh))}<figcaption>${esc(sh.cap)}</figcaption></figure>`).join("")}</div>` : "") + `</div></li>`; }).join("")}`
       + (x.more ? `<li class="k"><span class="wn">…</span><div>${x.more} more steps in the full report</div></li>` : "") + `</ol>`;
+  }
+  // Where the time went (docs/dashboard-page.md → Where the time went): the steps as one bar, each as long
+  // as it took, in the ink of who acted and the failed one red; under it the steps that took a tenth of the
+  // time or more, slowest first. A click on either goes to the step. `span` draws two sides on one scale.
+  const stepMs = (s) => (Number.isFinite(s?.[3]) && s[3] > 0 ? s[3] : 0);
+  const stepsMs = (x) => (x?.steps || []).reduce((a, s) => a + stepMs(s), 0);
+  const dur = (ms) => (ms < 60000 ? secs(ms) : `${Math.floor(ms / 60000)} min${Math.round((ms % 60000) / 1000) ? ` ${Math.round((ms % 60000) / 1000)} s` : ""}`);
+  function timeHtml(x, span = 0) {
+    const st = x?.steps || [], all = stepsMs(x);
+    if (st.length < 3 || all < 1000) return "";
+    const full = Math.max(all, span || 0), pc = (v) => `${Math.round((v / full) * 10000) / 100}%`;
+    const seg = st.map(([api, label, s], n) => { const v = stepMs(st[n]); if (!v) return ""; const say = stepSay(api, label);
+      return `<button type="button" class="seg" tabindex="-1" data-time-step="${n}" data-who="${say.who}"${badSt(s) ? " data-bad" : ""} style="width:${pc(v)}" title="${esc(`Step ${n + 1} · ${say.text} · ${dur(v)}`)}"></button>`; }).join("");
+    const top = st.map((s, n) => [stepMs(s), n]).filter(([v]) => v >= all / 10).sort((a, b) => b[0] - a[0]).slice(0, 3);
+    const rows = top.map(([v, n]) => { const [api, label, s] = st[n], say = stepSay(api, label);
+      return `<li${badSt(s) ? ` class="bad"` : ""}><button type="button" class="anchor" data-time-step="${n}" title="Goes to this step">Step ${n + 1}</button><span class="say" title="${esc(say.text)}">${esc(say.text)}</span><span class="k">${esc(dur(v))} · ${Math.round((v / all) * 100)} %</span></li>`; }).join("");
+    return `<div class="qi-time"><div class="qi-time-h"><span class="k" title="How long each step took: the grey ones what the test did, the blue ones what ${esc(productName())} showed, a red one the step that failed">Where the time went</span><b>${esc(dur(all))}</b>${x.more ? `<span class="k">in the first ${st.length} steps</span>` : ""}${span > all ? `<span class="k">· on one scale with the other side</span>` : ""}</div>`
+      + `<div class="qi-time-bar">${seg}</div>${rows ? `<ol class="qi-time-top">${rows}</ol>` : ""}</div>`;
+  }
+  // A click on a step's time: the step in the list beside it opens, comes into view and flashes.
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest?.("[data-time-step]"); if (!b) return;
+    const box = b.closest(".qi-time")?.parentElement, n = b.dataset.timeStep;
+    const li = box?.querySelector(`:scope > .qi-walk > li[data-n="${n}"], :scope > .qi-steplist li[data-n="${n}"]`); if (!li) return;
+    li.closest("details:not([open])")?.setAttribute("open", "");
+    li.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+    li.classList.remove("spot"); void li.offsetWidth; li.classList.add("spot");
+    clearTimeout(li.spotT); li.spotT = setTimeout(() => li.classList.remove("spot"), 3000);
+  });
+  // The check in pictures (docs/dashboard-page.md → The check in pictures): Given, When and Then side by
+  // side, each with the screen of its moment in the newest run with its pictures on the page — the first
+  // screenshot, the last one before the check, and the check's own still (else the screen at the failure),
+  // framed green when the check passed and red when it failed. No picture of the When: its step in words.
+  function storyHtml(i) {
+    if (!i.given && !i.when && !i.then) return "";
+    const got = newestRep(i), x = got?.x; if (!x || !walkable(x)) return "";
+    const sh = x.shots.filter((y) => y.img), bad = badSt(x.st), ok = x.st === "passed";
+    const then = sh.find((y) => String(y.cap || "").startsWith(`${i.id}:`)) || (bad ? sh.find((y) => y.fail) : null); if (!then) return "";
+    const before = sh.filter((y) => y !== then && y.at < then.at); if (!before.length) return "";
+    const given = before[0], when = before.length > 1 ? before.at(-1) : null;
+    const stepTxt = (n) => { const s = x.steps?.[n]; return s ? `Step ${n + 1} · ${stepSay(s[0], s[1]).text}` : ""; };
+    // The When without a picture: the last thing the tester did before the check.
+    let act = -1; for (let n = then.at - 1; n > given.at && act < 0; n--) { const s = x.steps?.[n]; if (s && s[0] !== "app.screenshot" && stepSay(s[0], s[1]).who === "tester") act = n; }
+    const wrong = bad ? wrongOf(i, got.e, x, i.verdict?.utc === got.r.utc, got.r) : "";
+    const ctxOf = (y) => (bad && y === then ? { wrong, expected: i.then || "", step: stepTxt(y.at) } : null);
+    const panel = (k, words, y, cls = "", extra = "") => `<figure class="qi-story-p${cls}">${y ? shotBtn({ ...y, cap: `${k} · ${y.cap}` }, cls === " bad" ? " fail" : "", ctxOf(y)) : `<div class="qi-thumb none">No picture of this moment</div>`}`
+      + `<figcaption><span>${k}</span>${words ? `<span>${esc(words)}</span>` : ""}${extra}${y ? `<span class="k">${esc(stepTxt(y.at))}</span>` : ""}</figcaption></figure>`;
+    return `<div class="qi-story">${panel("Given", i.given, given)}${panel("When", i.when, when, "", !when && act >= 0 ? `<span class="k">${esc(stepTxt(act))}</span>` : "")}`
+      + `${panel("Then", i.then, then, bad ? " bad" : ok ? " ok" : "", bad && wrong ? `<span class="instead">Instead: ${esc(wrong)}</span>` : "")}</div>`
+      + `<p class="k">From <button class="anchor" data-goto="runs" data-item="${esc(`${got.r.id}@${i.key}`)}">report ${esc(got.r.id)}</button>, build ${buildA(got.r.build)} · ${esc(dayWord(got.r.utc))}</p>`;
   }
   // The failure first (docs/dashboard-page.md → The walk): the screen at the failure, large — the marked
   // still when the test or Quality Inspector framed the error — with what is wrong and nothing else beside
@@ -3270,8 +3356,8 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
       const i = tests().find((x) => x.key === e.key), x = rep[e.key], [ew, es] = verdictOf(e.value), ta = actsOf(i, es);
       return `<details class="qi-res" data-key="${esc(e.key)}"${es === "fail" || es === "look" || es === "blocked" ? " open" : ""}><summary><span class="t">${esc(i?.name || e.key)}</span><span class="num">${esc(i ? testLabel(i) : "")}</span>${dot(es, ew)}${stw(es, ew)}${stepInChip(e.intervened)}</summary>`
         + `<div class="qi-res-b">${stepInBox(e.intervened, i ? stepInProposal(i) : null)}${upkeepBox(i)}${["fail", "look", "blocked"].includes(es) ? failView(i, x?.c ? { r, x: x.c, e, res: x } : null, i && i.verdict?.utc === r.utc) + (e.why ? `<details class="qi-fold"><summary>The agent's note</summary><p class="qi-note">${esc(e.why)}</p></details>` : "") : e.why ? `<p>${esc(e.why)}</p>` : ""}${ta && badOnes.length > 1 ? `<div class="actions">${ta.first}${ta.also}${more(ta.rest)}</div>` : ""}${i ? `<p class="k"><button class="anchor" data-goto="tests" data-item="${esc(i.key)}">Open the test</button></p>` : ""}`
-        + (x ? (["fail", "look", "blocked"].includes(es) ? `<details class="qi-fold"><summary>The steps on the new build and on the last release</summary><div class="qi-sides">${sideHtml(x.c, "New build", r.build, i?.name, e.intervened?.at)}${sideHtml(x.b, "Last release", r.baseline, i?.name)}</div></details>`
-          : `<div class="qi-sides">${sideHtml(x.c, "New build", r.build, i?.name, e.intervened?.at)}${sideHtml(x.b, "Last release", r.baseline, i?.name)}</div>`) : `<p class="k">The steps and screenshots of this test are not on the page. ${video ? "The full report has them." : ""}</p>`)
+        + (x ? (["fail", "look", "blocked"].includes(es) ? `<details class="qi-fold"><summary>The steps on the new build and on the last release</summary><div class="qi-sides">${sideHtml(x.c, "New build", r.build, i?.name, e.intervened?.at, Math.max(stepsMs(x.c), stepsMs(x.b)))}${sideHtml(x.b, "Last release", r.baseline, i?.name, null, Math.max(stepsMs(x.c), stepsMs(x.b)))}</div></details>`
+          : `<div class="qi-sides">${sideHtml(x.c, "New build", r.build, i?.name, e.intervened?.at, Math.max(stepsMs(x.c), stepsMs(x.b)))}${sideHtml(x.b, "Last release", r.baseline, i?.name, null, Math.max(stepsMs(x.c), stepsMs(x.b)))}</div>`) : `<p class="k">The steps and screenshots of this test are not on the page. ${video ? "The full report has them." : ""}</p>`)
         + `</div></details>`;
     }).join("");
     return head(runTitle(r), r.id, `${esc(when(r.utc))} · build ${buildA(r.build || "?")}${r.baseline ? ` against the last release ${esc(r.baseline)}` : ""}`, "", runUp(r))
@@ -4431,7 +4517,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   document.addEventListener("click", guard(async (e) => {
     const b = e.target.closest?.("[data-video]"); if (!b) return;
     const dlg = $("#video-dialog"), player = $("#video-player"), load = $("#video-load"), id = b.dataset.video;
-    videoWant = id; player.removeAttribute("src"); player.load();
+    videoWant = id; player.removeAttribute("src"); player.load(); videoStepsDraw(videoSteps.get(id) || []);
     $("#video-cap").textContent = b.dataset.cap || ""; load.hidden = false; load.textContent = "Loading the video…";
     dlg.showModal();
     try {
@@ -4440,7 +4526,52 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
       load.hidden = true; player.src = url; player.play().catch(() => {});
     } catch (err) { if (videoWant === id) { load.textContent = err instanceof Said ? err.message : "The video could not be loaded. Try again."; } }
   }));
-  $("#video-dialog").addEventListener("close", () => { videoWant = null; $("#video-player").pause(); });
+  $("#video-dialog").addEventListener("close", () => { videoWant = null; $("#video-player").pause(); videoStepsDraw([]); });
+  // The video, step by step (docs/dashboard-page.md → The video, step by step): each step at about the time
+  // it started — the steps' lengths added up, squeezed to the video's length when they add up to more —
+  // as a tick on a rail under the video and a row beside it. The row of the step on screen is marked; a
+  // click on a row or a tick goes there in the video.
+  const VS = { steps: [], start: [], total: 0, n: -1, fix: false };
+  const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+  const vScale = () => { const d = $("#video-player").duration, all = VS.total / 1000;
+    return Number.isFinite(d) && d > 0 ? { span: d, f: all > d ? d / all : 1 } : { span: all, f: 1 }; };
+  const vTime = (n) => ((VS.start[n] || 0) / 1000) * vScale().f;
+  function videoStepsDraw(steps) {
+    let t = 0; VS.steps = steps; VS.start = steps.map((s) => { const at = t; t += stepMs(s); return at; }); VS.total = t; VS.n = -1;
+    const rail = $("#video-rail"), side = $("#video-steps"), on = steps.length > 1 && t > 0;
+    rail.hidden = side.hidden = !on; $("#video-dialog").classList.toggle("has-why", on);
+    if (!on) { rail.innerHTML = side.innerHTML = ""; return; }
+    rail.innerHTML = steps.map(([api, label, s], n) => { const say = stepSay(api, label);
+      return `<button type="button" class="tick" tabindex="-1" data-vstep="${n}" data-who="${say.who}"${badSt(s) ? " data-bad" : ""} title="${esc(`Step ${n + 1} · ${say.text}`)}"></button>`; }).join("") + `<span class="now"></span>`;
+    side.innerHTML = `<h4>The steps</h4><p class="k">At about their time in the video. A click goes there.</p><ol>${steps.map(([api, label, s], n) => { const say = stepSay(api, label);
+      return `<li${badSt(s) ? ` class="bad"` : ""}><button type="button" data-vstep="${n}" title="${esc(say.tech)}"><span class="wn">${n + 1}</span><span class="say">${esc(say.text)}</span><span class="k t"></span></button></li>`; }).join("")}</ol>`;
+    videoStepsPlace();
+  }
+  function videoStepsPlace() {
+    if (!VS.steps.length) return; const { span } = vScale(); if (!span) return;
+    $("#video-rail").querySelectorAll(".tick").forEach((b) => { b.style.left = `${Math.min(100, (vTime(+b.dataset.vstep) / span) * 100)}%`; });
+    $("#video-steps").querySelectorAll(".t").forEach((x, n) => { x.textContent = clock(vTime(n)); });
+    VS.n = -1; videoStepsNow();
+  }
+  function videoStepsNow() {
+    if (!VS.steps.length) return; const p = $("#video-player"), { span } = vScale(); if (!span) return;
+    const t = p.currentTime || 0, now = $("#video-rail .now"); if (now) now.style.left = `${Math.min(100, (t / span) * 100)}%`;
+    let n = 0; for (let k = 0; k < VS.steps.length; k++) if (vTime(k) <= t + 0.05) n = k;
+    if (n === VS.n) return; VS.n = n;
+    const rows = $("#video-steps").querySelectorAll("li"); rows.forEach((li, k) => li.classList.toggle("on", k === n));
+    $("#video-rail").querySelectorAll(".tick").forEach((b, k) => b.classList.toggle("on", k === n));
+    const li = rows[n], box = li?.parentElement;
+    if (li && box && (li.offsetTop < box.scrollTop || li.offsetTop + li.offsetHeight > box.scrollTop + box.clientHeight)) box.scrollTop = li.offsetTop - box.clientHeight / 3;
+  }
+  {
+    const p = $("#video-player");
+    // A recorded WebM may not say its length until the end is read: seek to the end once, then back.
+    p.addEventListener("loadedmetadata", () => { if (VS.steps.length && !Number.isFinite(p.duration)) { VS.fix = true; p.currentTime = 1e7; } videoStepsPlace(); });
+    p.addEventListener("durationchange", () => { if (VS.fix && Number.isFinite(p.duration)) { VS.fix = false; p.currentTime = 0; } videoStepsPlace(); });
+    for (const ev of ["timeupdate", "seeked"]) p.addEventListener(ev, videoStepsNow);
+    $("#video-dialog").addEventListener("click", (e) => { const b = e.target.closest?.("[data-vstep]"); if (!b) return;
+      p.currentTime = vTime(+b.dataset.vstep) + 0.01; p.play().catch(() => {}); });
+  }
   // A report's screenshot at its full size.
   document.addEventListener("click", guard(async (e) => {
     const b = e.target.closest?.("[data-shot]"); if (!b) return;
