@@ -34,6 +34,11 @@ The operator may share the page beyond themselves, so it carries only what conce
   `asked` — the first run's `trigger` (`via`, `who`, `why`). An item with no test file is a criterion,
   never a test: it stays among the items for Product → Criteria.
 - **People:** each issue's `author`, `assignees` and closing pull requests `prs` (**People**, below).
+- **Builds** (`builds`, oldest first): each tested build's `id` and first test time, its `version`,
+  `commit` and `published_utc` from `work/builds/<build>.json` (`env.sh up`, the profile's
+  `bin/build-info`), and `kept` — an Environment kept with it (`work/ENVIRONMENTS.json`): its label and
+  `expires_utc` only, never its address or account. `commit_url` (`https://<host>/<owner>/<repo>/commit/{sha}`)
+  makes a commit a link for people; the agent never opens it.
 - **Around them:** the newest UI map's pages with their coverage and shot, the operator's
   collections, and **every run** (the newest 400):
   - each night of `work/REGRESSION.log` — its counts, the criteria that were not `unchanged`, the
@@ -92,7 +97,9 @@ The operator may share the page beyond themselves, so it carries only what conce
 ## People
 
 Who answers for a test and for what it checks, by name. An issue's `author` (its GitHub
-login) and `assignees`; `prs` — each pull request that closes it (`Closes #N` in its title or body,
+login) and `assignees` — from the issues listing, which has only the issues with the QA label; an issue
+without it (the label is on the pull request that closes it) or with no listing takes its title, state,
+labels and `author` from the issue the run kept, `issues/<n>/issue-<ac_hash>.json`; `prs` — each pull request that closes it (`Closes #N` in its title or body,
 read whole for the number alone, as the deploy gate reads it — [issue-qa.md](issue-qa.md) → The
 deploy gate): its number, state, `author` and `assignees`. The labelled pull
 requests come with the issues listing; for a closed tested issue with none, one page of the listing
@@ -265,6 +272,10 @@ and the screen at the failure `fail: true`, so the new page shows the steps with
 failed). Previous and next walk the reports of the same issue, scenario or night; "The test run"
 returns to the run's panel. The video does not fit in the page: the report artifact keeps it, and
 the panel's "The video and all screenshots" opens it (a link in a new tab, or the "private" mark).
+Every run has it, its report published as an artifact or not: a run by hand and a feature run too,
+from the suite run its record names (`label`, one per check of a "run <ref>, <ref>…"; no baseline side).
+That suite run is its only evidence, so the daily media sweep (`media_retention_days`) keeps it while the
+record stays in `work/reruns/`.
 `catalog.mjs` reads it from the run's `candidate_run`, `baseline_run` and `explorations_run`
 (a night's `regression-<candidate>` when its file names none) — the e2e `report.json` of each, by
 the result's tags, as `render-report.mjs` does: steps capped at 60, labels at 200 characters, the

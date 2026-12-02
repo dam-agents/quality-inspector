@@ -61,3 +61,19 @@ app_version() { # <host> <repo> <tag>
   body="$(curl -fsSL --max-time 20 ${tok:+-H "Authorization: Bearer $tok"} "https://$h/v2/$repo/blobs/$digest")" || return 1
   jq -re '.appVersion // empty | tostring' <<<"$body"
 }
+
+# What one tag is, from its manifest and the chart's config blob (the same two /v2 requests as
+# app_version): {"app_version", "revision", "created"} — revision the manifest's
+# org.opencontainers.image.revision, created its org.opencontainers.image.created; each null when absent.
+chart_meta() { # <host> <repo> <tag>
+  local h="$1" repo="$2" tag="$3" tok man digest cfg=""
+  tok="$(oci_token "$h" "$repo")"
+  man="$(curl -fsS --max-time 20 ${tok:+-H "Authorization: Bearer $tok"} \
+    -H 'Accept: application/vnd.oci.image.manifest.v1+json' "https://$h/v2/$repo/manifests/$tag")" || return 1
+  digest="$(jq -r '.config.digest // empty' <<<"$man")" || return 1
+  case "$digest" in (sha256:[0-9a-f]*) cfg="$(curl -fsSL --max-time 20 ${tok:+-H "Authorization: Bearer $tok"} "https://$h/v2/$repo/blobs/$digest")" || cfg="";; esac
+  jq -nc --argjson m "$man" --arg c "$cfg" '($c | fromjson? // {}) as $cfg
+    | {app_version: ($cfg.appVersion // null | if . == null then null else tostring end),
+       revision: ($m.annotations["org.opencontainers.image.revision"] // null),
+       created: ($m.annotations["org.opencontainers.image.created"] // null)}'
+}

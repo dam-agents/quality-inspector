@@ -346,22 +346,49 @@ function readVerdicts(dir, okey, run, ref) {
 for (const n of ls(join(work, 'issues')).filter((x) => /^\d+$/.test(x))) readVerdicts(join(work, 'issues', n), `issue-${n}`, 'issue', `#${n}`);
 for (const s of ls(join(work, 'scenarios')).filter((x) => /^(S-\d+|P-[a-z0-9][a-z0-9-]*)$/.test(x))) readVerdicts(join(work, 'scenarios', s), scenKey(s), 'scenario', s);
 // Runs by hand (scripts/rerun.mjs, docs/on-demand.md → "run #N"): each criterion's raw result —
-// passed, failed or blocked — never a verdict, and no report of their own.
+// passed, failed or blocked — never a verdict. No published report: their report on the page is their
+// suite runs' steps, screenshots and video (`rep`, below), as for every run.
 const RERUN_REF = /^(?:#\d{1,7}(?: (?:AC|IN|EX)-\d{1,3})?|S-\d{1,6}(?: (?:AC|EX)-\d{1,3})?|P-[a-z0-9][a-z0-9-]{0,40}(?: (?:AC|EX)-\d{1,3})?)$/;
 const stemRef = (stem) => (stem.startsWith('issue-') ? `#${stem.slice(6)}` : stem.startsWith('profile-') ? `P-${stem.slice(8)}` : `S-${stem.slice(9)}`);
+// One "run <ref>, <ref>…" is one run: its records of one test (labels `…-<HHMM>-<position>`,
+// docs/on-demand.md) join under the label without the position, at the time of the last of them.
+const LABEL_OK = /^[A-Za-z0-9._-]{1,120}$/;
+const batchOf = (label) => (/^(rerun-.+-\d{4})-\d{1,2}$/.exec(label) ?? [])[1] ?? null;
 for (const stem of ls(join(work, 'reruns')).filter((x) => /^(issue-\d+|scenario-\d+|profile-[a-z0-9][a-z0-9-]*)$/.test(x))) {
+  const groups = new Map(); // batch label (or the file) -> [{v, utc}]
   for (const f of ls(join(work, 'reruns', stem)).filter((x) => x.endsWith('.json'))) {
     const v = readJson(join(work, 'reruns', stem, f));
     if (!v || typeof v.results !== 'object') continue;
     const utc = v.utc ?? new Date(mtime(join(work, 'reruns', stem, f))).toISOString().replace(/\.\d+Z$/, 'Z');
-    const entries = Object.entries(v.results).filter(([id, r]) => /^(AC|IN|EX)-\d+$/.test(id) && ['passed', 'failed', 'blocked'].includes(r?.status))
-      .map(([id, r]) => ({ key: `${stem}/${id}`, value: r.status, cause: causeOf(r, false) }));
-    for (const e of entries) addHist(e.key, { build: v.build ?? null, run: 'rerun', value: e.value, utc, cause: e.cause });
+    const label = LABEL_OK.test(String(v.label)) ? v.label : null, batch = label && batchOf(label);
+    const k = batch ? `batch:${batch}:${v.build ?? ''}` : `file:${f}`;
+    (groups.get(k) ?? groups.set(k, []).get(k)).push({ v, utc, label, batch });
+  }
+  for (const g of groups.values()) {
+    g.sort((a, b) => String(a.utc).localeCompare(String(b.utc)) || String(a.label).localeCompare(String(b.label), 'en', { numeric: true }));
+    const last = g.at(-1), utc = last.utc, build = g[0].v.build ?? null;
+    const byKey = new Map(), evBy = {};
+    for (const { v, label } of g) for (const [id, r] of Object.entries(v.results)) {
+      if (!/^(AC|IN|EX)-\d+$/.test(id) || !['passed', 'failed', 'blocked'].includes(r?.status)) continue;
+      byKey.set(`${stem}/${id}`, { key: `${stem}/${id}`, value: r.status, cause: causeOf(r, false) });
+      // The suite run each result came from (rerun.mjs's <label>): its steps, screenshots and video.
+      if (label) evBy[`${stem}/${id}`] = label;
+    }
+    const entries = [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key, 'en', { numeric: true }));
+    for (const e of entries) addHist(e.key, { build, run: 'rerun', value: e.value, utc, cause: e.cause });
     const worst = entries.map((e) => e.value).sort((a, b) => rank(a) - rank(b))[0] ?? null;
-    runs.push({ type: 'rerun', ref: stemRef(stem), build: v.build ?? null, utc, verdict: worst, report: null, secs: secsOf(v, utc), cost_usd: costOf(v), trigger: triggerOf(v),
-      label: /^[A-Za-z0-9._-]{1,120}$/.test(String(v.label)) ? v.label : null, entries,
-      // What it ran (rerun.mjs's <ref>), for the page's "Run the same tests again".
-      scope: typeof v.ref === 'string' && RERUN_REF.test(v.ref) ? v.ref : null });
+    // What it ran (rerun.mjs's <ref>, a list for a batch), for the page's "Run the same tests again".
+    const scopes = [...new Set(g.map(({ v }) => (typeof v.ref === 'string' && RERUN_REF.test(v.ref) ? v.ref : null)))];
+    const scope = scopes.every(Boolean) && scopes.length <= 20 ? scopes.join(', ') : null;
+    const secs = g.length > 1 ? g.reduce((n, { v, utc: u }) => n + (secsOf(v, u) ?? 0), 0) || null : secsOf(last.v, utc);
+    const costs = g.map(({ v }) => costOf(v)).filter((c) => c !== null);
+    const trigger = triggerOf(g[0].v);
+    if (trigger && g.length > 1 && scope) trigger.why = `run ${scope}`;
+    runs.push({ type: 'rerun', ref: stemRef(stem), build, utc, verdict: worst, report: null, secs, cost_usd: costs.length ? Math.round(costs.reduce((a, b) => a + b, 0) * 100) / 100 : null, trigger,
+      label: g.length > 1 ? last.batch : last.label, entries, scope,
+      // A run by hand is a run like any other (`suite.sh run … --evidence full`): its report on the page
+      // is its suite runs' steps, screenshots and video, per check (below, `rep`).
+      _ev: { c: null, b: null, x: null, by: evBy } });
   }
 }
 
@@ -376,8 +403,9 @@ for (const dir of ls(join(work, 'reruns')).filter((x) => /^feature-[a-z0-9][a-z0
       .map(([k, r]) => ({ key: k, value: r.status, cause: causeOf(r, false) }));
     for (const e of entries) addHist(e.key, { build: v.build ?? null, run: 'feature', value: e.value, utc, cause: e.cause });
     const worst = entries.map((e) => e.value).sort((a, b) => rank(a) - rank(b))[0] ?? null;
+    const label = /^[A-Za-z0-9._-]{1,120}$/.test(String(v.label)) ? v.label : null;
     runs.push({ type: 'feature', ref: dir.slice(8), build: v.build ?? null, utc, verdict: worst, report: null, secs: secsOf(v, utc), cost_usd: costOf(v), trigger: triggerOf(v),
-      label: /^[A-Za-z0-9._-]{1,120}$/.test(String(v.label)) ? v.label : null, entries });
+      label, entries, _ev: { c: null, b: null, x: null, by: label ? Object.fromEntries(entries.map((e) => [e.key, label])) : {} } });
   }
 }
 
@@ -551,6 +579,25 @@ if (target && process.env.QI_CATALOG_OFFLINE !== '1') {
     if (asked) { mkdirSync(outDir, { recursive: true }); writeFileSync(`${CLOSERS}.tmp`, JSON.stringify(known)); renameSync(`${CLOSERS}.tmp`, CLOSERS); }
   } catch { notes.push('issue labels and state unavailable (the issues listing failed)'); }
 }
+// An issue the listing does not have — the QA label is on the pull request that closes it, not on the
+// issue (docs/issue-qa.md), or the listing failed: its title, state, labels and author from the copy the
+// issues run kept (`issues/<n>/issue-<ac_hash>.json`, scripts/github.sh's issue), the frozen one first.
+// Kept apart from the listing, so it never makes an issue wait for a run.
+const snapMeta = new Map();
+function metaOf(n) {
+  if (issueMeta.has(n)) return issueMeta.get(n);
+  if (snapMeta.has(n)) return snapMeta.get(n);
+  const dir = join(work, 'issues', n), h = qa.get(n)?.acHash;
+  const files = ls(dir).filter((f) => /^issue-[A-Za-z0-9]+\.json$/.test(f)).sort((a, b) => (mtime(join(dir, b)) ?? 0) - (mtime(join(dir, a)) ?? 0));
+  const f = files.find((x) => x === `issue-${h}.json`) ?? files[0];
+  const i = f ? readJson(join(dir, f)) : null;
+  const m = i && typeof i === 'object' && String(i.number) === n ? { title: typeof i.title === 'string' ? i.title : null,
+    labels: Array.isArray(i.labels) ? i.labels.map((l) => (typeof l === 'string' ? l : l?.name)).filter((l) => typeof l === 'string') : null,
+    state: ['open', 'closed'].includes(i.state) ? i.state : null, author: login(typeof i.user === 'string' ? i.user : i.user?.login ?? i.author?.login),
+    assignees: logins(i.assignees), closed_at: typeof i.closed_at === 'string' ? i.closed_at : null } : null;
+  snapMeta.set(n, m);
+  return m;
+}
 
 // A scenario's state beside its criteria (docs/catalog.md → People): its row's status; when the judge
 // turned its text down, the judge's reason (the agent's words, said); a profile scenario's `owner:`
@@ -590,7 +637,7 @@ for (const okey of [...origins].sort((a, b) => a.localeCompare(b, 'en', { numeri
   const src = read(join(work, 'suite', file));
   const parsed = src ? parseTestFile(src) : { summary: null, area: null, scenario: [], tests: [] };
   if (parsed.scenario.length) plainSteps.set(okey, parsed.scenario.slice(0, SCENARIO_MAX).map((x) => said(x, 240)).filter(Boolean));
-  const meta = isIssue ? issueMeta.get(num) : null;
+  const meta = isIssue ? metaOf(num) : null;
   const origin = isIssue
     ? { kind: 'issue', ref, number: +num, title: meta?.title ?? titles.get(okey) ?? crit?.title ?? null, summary: crit?.summary ?? null, labels: meta?.labels ?? null, state: meta?.state ?? null,
       author: meta?.author ?? null, assignees: meta?.assignees ?? [], prs: prsOf.get(num) ?? [] }
@@ -653,7 +700,7 @@ const suites = testFiles.map((f) => {
   const its = items.filter((i) => i.key.startsWith(`${okey}/`));
   const kind = okey.slice(0, okey.indexOf('-')), num = okey.slice(okey.indexOf('-') + 1);
   const ref = kind === 'issue' ? `#${num}` : kind === 'profile' ? `P-${num}` : `S-${num}`;
-  const origin = its[0]?.origin ?? (kind === 'issue' ? { kind: 'issue', ref, number: +num, title: issueMeta.get(num)?.title ?? null }
+  const origin = its[0]?.origin ?? (kind === 'issue' ? { kind: 'issue', ref, number: +num, title: metaOf(num)?.title ?? null }
     : { kind: 'scenario', ref, title: null, source: scen.get(ref)?.source ?? null });
   const keys = new Set(its.map((i) => i.key));
   const mine = runs.filter((r) => ((r.type === 'issue' || r.type === 'scenario') && r.ref === ref) || (r.entries ?? []).some((e) => keys.has(e.key)))
@@ -847,7 +894,7 @@ const findings = {
 const lockLine = (read(join(work, 'env', 'LOCK')) ?? '').trim().split(/\s+/);
 const qaRows = rows(join(work, 'QA.md')).filter(([n]) => /^\d+$/.test(n));
 // An issue's title: GitHub's, else its frozen criteria's (the listing may have failed).
-const issueTitle = (n) => issueMeta.get(n)?.title ?? parseCriteria(read(join(work, 'issues', n, `criteria-${qa.get(n)?.acHash}.md`)))?.title ?? null;
+const issueTitle = (n) => metaOf(n)?.title ?? parseCriteria(read(join(work, 'issues', n, `criteria-${qa.get(n)?.acHash}.md`)))?.title ?? null;
 const qaRow = ([n, , candidate, baseline, verdict, status, utc]) => ({ issue: +n, title: issueTitle(n), build: candidate && candidate !== '-' ? candidate : null,
   baseline: baseline && baseline !== '-' ? baseline : null, verdict: verdict && verdict !== '-' ? verdict : null, status, utc: utc || null });
 const retestLabel = cfg('retest_label') || 'qa:retest';
@@ -1041,12 +1088,14 @@ function sideOf(label, key, mark = null) {
 let repUsed = 0; let repCut = 0;
 for (const r of runs) {
   const ev = r._ev; delete r._ev;
-  if (!ev || !r.report || (!ev.c && !ev.x)) continue;
+  // Every run's evidence is on the page, published as a report or not (docs/catalog.md → Content): its
+  // suite runs' steps, screenshots and video. A run by hand names its suite run per check (`ev.by`).
+  if (!ev || (!ev.c && !ev.x && !Object.keys(ev.by ?? {}).length)) continue;
   const mark = repShots.length;
   const results = {};
   for (const e of r.entries) {
     const ex = /\/EX-\d+$/.test(e.key);
-    const c = sideOf(ex ? ev.x : ev.c, e.key, e._mark); const b = ex ? null : sideOf(ev.b, e.key);
+    const c = sideOf(ev.by?.[e.key] ?? (ex ? ev.x : ev.c), e.key, e._mark); const b = ex || ev.by ? null : sideOf(ev.b, e.key);
     if (c || b) results[e.key] = { c, b };
   }
   const size = Buffer.byteLength(JSON.stringify(results));
@@ -1135,8 +1184,22 @@ const strip = (k, v) => (k.startsWith('_') ? undefined : v);
 for (const x of [...items, ...pages, ...design]) { delete x._thumb; delete x._sharp; delete x._shot; delete x._body; delete x._crop; }
 
 // ------------------------------------------------------------------------ output
+// Each build tested, oldest first: when it was first tested, and what it is (work/builds/<build>.json, env.sh
+// up from the profile's bin/build-info — its version, the commit it names, when it was published); an
+// Environment kept with it for a person (work/ENVIRONMENTS.json): its label and until when, never its
+// address or account.
+const UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+const keptEnvs = (() => { const k = readJson(join(work, 'ENVIRONMENTS.json')); return Array.isArray(k) ? k : []; })();
 const builds = [...new Map([...items.flatMap((i) => i.history), ...nights].filter((h) => h.build)
-  .sort((a, b) => String(a.utc).localeCompare(String(b.utc))).map((h) => [h.build, { id: h.build, utc: h.utc }])).values()];
+  .sort((a, b) => String(a.utc).localeCompare(String(b.utc))).map((h) => [h.build, { id: h.build, utc: h.utc }])).values()]
+  .map((b) => {
+    const info = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/.test(b.id) ? readJson(join(work, 'builds', `${b.id}.json`)) : null;
+    const ok = info && typeof info === 'object' && info.build === b.id;
+    const kept = keptEnvs.filter((e) => e && e.build === b.id && /^[a-z0-9][a-z0-9-]{0,60}$/.test(String(e.label)) && UTC_RE.test(String(e.expires_utc)))
+      .map((e) => ({ label: e.label, expires_utc: e.expires_utc }));
+    return { ...b, version: ok ? txt(info.version, 80) : null, commit: ok && /^[0-9a-f]{7,40}$/.test(String(info.commit)) ? info.commit : null,
+      published_utc: ok && UTC_RE.test(String(info.published_utc)) ? info.published_utc : null, ...(kept.length ? { kept } : {}) };
+  });
 const product = (() => { try {
   const dir = execFileSync('bash', ['-c', '. "$1"; CONFIG="$2"; . "$3"; profile_dir', '_',
     join(HERE, 'lib', 'config.sh'), join(work, 'CONFIG.md'), join(HERE, 'lib', 'profile.sh')],
@@ -1149,6 +1212,8 @@ const data = {
   agent: { display_name: cfg('display_name') || 'Quality Inspector', version: (read(join(HERE, '..', 'VERSION')) ?? '').trim() || null },
   product, target: target || null,
   issue_url: target ? `https://${host}/${target.split('/').slice(-2).join('/')}/issues/{n}` : null,
+  // A build's commit as a link for people (the agent never opens it: docs/black-box.md).
+  commit_url: target ? `https://${host}/${target.split('/').slice(-2).join('/')}/commit/{sha}` : null,
   builds, collections, features, maintenance, blockers, items, suites, pages, uncovered_nav: uncoveredNav, nights, runs,
   modules, design, findings, activity, areas, found, drafts,
   // The labels a new issue gets: found_label always, fix_label (the software architect's) on request.

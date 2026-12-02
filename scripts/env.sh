@@ -7,7 +7,9 @@
 #   env.sh lock <owner> | unlock <owner>     one run at a time (exit 1 when a live holder has it;
 #                                            lib/lock.sh); unlock refuses while an `up` or a
 #                                            background `suite.sh run` still runs
-#   env.sh init | up <build> | reset | status | down    → the profile, where the product runs
+#   env.sh init | up <build> | reset | status | down    → the profile, where the product runs; a
+#                                              successful up keeps the build's bin/build-info once
+#                                              in work/builds/<build>.json
 #                                            (`up` first chooses where — nested_target —, in this
 #                                            VM checks min_free_disk_gi, and keeps its result in
 #                                            work/env/UP for `wait`; `status` adds `target`; in an
@@ -136,6 +138,24 @@ seed_operator_credentials() {
   return 0
 }
 
+# What the build is (docs/profile-contract.md → bin/build-info): its version, the commit it names and when
+# it was published, kept once in work/builds/<build>.json (a build never changes) for the dashboard's page
+# of the build. Best effort: a profile without it writes nothing; one that fails or answers no JSON
+# writes nothing and logs `env_build_info` (the next `up` of the build asks again); `up` never fails for it.
+record_build() { # <build>
+  local b="$1" f out rc
+  printf '%s' "$b" | grep -qE '^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$' || return 0
+  f="$WORK/builds/$b.json"; [ -s "$f" ] && return 0
+  out="$(profile_run build-info "$b" 2>/dev/null)"; rc=$?
+  [ "$rc" = 3 ] && return 0   # the profile and its engine have no bin/build-info
+  [ "$rc" = 0 ] || { logev warn env_build_info "build $b: bin/build-info exited $rc; its version and commit stay unknown"; return 0; }
+  out="$(jq -c --arg b "$b" --arg u "$(now)" 'select(type == "object" and .build == $b)
+    | {build, version: (.version // null), commit: (.commit // null), published_utc: (.published_utc // null), recorded_utc: $u}' <<<"$out" 2>/dev/null)"
+  [ -n "$out" ] || { logev warn env_build_info "build $b: bin/build-info answered no object for this build"; return 0; }
+  mkdir -p "$WORK/builds" && printf '%s\n' "$out" > "$f.tmp" && mv "$f.tmp" "$f"
+  return 0
+}
+
 delegate() { # <cmd> [args]
   mkdir -p "$ENVD" && chmod 700 "$ENVD"
   local t0 rc; t0="$(date -u +%s)"
@@ -145,7 +165,7 @@ delegate() { # <cmd> [args]
     (*) run_bin "$@"; rc=$? ;;
   esac
   case "$rc" in
-    (0) [ "$1" = up ] && logev info env_up "product at build ${2:-?} took_s=$(( $(date -u +%s) - t0 ))"
+    (0) [ "$1" = up ] && { logev info env_up "product at build ${2:-?} took_s=$(( $(date -u +%s) - t0 ))"; record_build "${2:-}"; }
         [ "$1" = reset ] && logev info env_reset "product data wiped"
         [ "$1" = init ] && { seed_operator_credentials || rc=1; } ;;
     (*) logev error env_failed "profile bin/env $1 exited $rc (output: work/env/last-$1.log)" ;;

@@ -1,6 +1,6 @@
 // people.mjs (lib) — who may do what on the dashboard (docs/dashboard-page.md → Roles). The roster is
 // work/dashboard/PEOPLE.md `| email | role | changed_utc |`, written only by the dashboard server for an
-// admin's press in Settings → People; read by the server and by scripts/dashboard/jobs.mjs.
+// admin's press on the People page; read by the server and by scripts/dashboard/jobs.mjs.
 //
 // Four roles. The platform's owner of the dashboard is always an admin, and is never a row.
 //   admin      everything, the settings and the people included

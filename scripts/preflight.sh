@@ -104,14 +104,21 @@ preflight_passed() {
 
 # Media retention, at most once a UTC day: raw e2e runs past the window go; a report keeps
 # its text but loses media/ once past the window AND delivered (artifact.id present, or
-# artifact reports disabled). Undelivered evidence is never deleted.
+# artifact reports disabled). Undelivered evidence is never deleted. A run by hand or a feature
+# run has no report of its own: the raw run its record names (work/reruns/*/<label>.json) is its
+# evidence on the dashboard, so it stays while that record does.
 MEDIA_DAYS="$(cfg media_retention_days)"; case "$MEDIA_DAYS" in (''|*[!0-9]*) MEDIA_DAYS=14;; esac
 retention_sweep() {
   local stamp="$WORK/.cache/retention-$(date -u +%Y-%m-%d)" n=0 d art
   [ -f "$stamp" ] && return 0
   mkdir -p "$WORK/.cache" && rm -f "$WORK"/.cache/retention-* && : > "$stamp"
   art="$(cfg artifact_reports)"
-  while IFS= read -r d; do rm -rf "$d" && n=$((n+1)); done < <(find "$WORK/suite/.e2e/runs" -mindepth 1 -maxdepth 1 -type d -mtime +"$MEDIA_DAYS" 2>/dev/null)
+  local keep; keep="$(find "$WORK/reruns" -mindepth 2 -maxdepth 2 -type f -name '*.json' -exec jq -r '.label // empty' {} + 2>/dev/null \
+    | grep -E '^[A-Za-z0-9._-]{1,120}$' | sort -u)"
+  while IFS= read -r d; do
+    [ -n "$keep" ] && printf '%s\n' "$keep" | grep -qxF "${d##*/}" && continue
+    rm -rf "$d" && n=$((n+1))
+  done < <(find "$WORK/suite/.e2e/runs" -mindepth 1 -maxdepth 1 -type d -mtime +"$MEDIA_DAYS" 2>/dev/null)
   while IFS= read -r d; do
     local owner; owner="$(dirname "$(dirname "$d")")"
     if [ -f "$owner/artifact.id" ] || [ "$art" = disabled ]; then rm -rf "$d" && n=$((n+1)); fi

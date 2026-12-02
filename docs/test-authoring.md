@@ -41,7 +41,11 @@ test('#42 AC-1: a renamed project keeps its tasks', { session: 'owner', tags: ['
   ([reporting.md](reporting.md) → **Artifact text is ASD-STE100**): the screens, controls and messages by
   their names on the screen, never a selector, a URL pattern, a variable or a check's code
   (`- The owner opens Projects and sees the project "Alpha".`, `- The list shows the new name, with the
-  earlier task.`). The dashboard shows it under **About this test** ([dashboard-page.md](dashboard-page.md)).
+  earlier task.`). A line of a person's action starts with the person's role and its verb, then `; ` and
+  what the product does in answer (`- The owner sends a prompt; the message appears in the chat.`); a line
+  of the product alone starts with what changes. The dashboard shows it under **About this test**
+  ([dashboard-page.md](dashboard-page.md)): the role once over its steps, each action as an order, the
+  answer after an arrow.
   A file without it gets it the next time a run writes or repairs the file; a changed walk changes it too.
 - **Right before each AC block, `app.screenshot('AC-<k>: <what the Then line looks at>')`.**
   It is the still a reader checks the verdict against; the report captions it with that

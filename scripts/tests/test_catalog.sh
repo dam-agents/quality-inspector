@@ -322,6 +322,16 @@ assert "profile scenario item" '.items[] | select(.key == "profile-sign-in/AC-1"
 assert "people: the issue's author, assignees and the pull request that closes it" "$i"' | .origin.author == "ann-writes" and .origin.assignees == ["kim"]
   and .origin.prs == [{"number":65,"state":"open","author":"dev-ann","assignees":["bo"]}]' "$data"
 grep -q 'sort=updated' "$STUB_DIR/gh.calls" && { echo "  a closer was asked for although the labelled pull request names it"; FAILED=1; }
+# An issue the listing does not have (the QA label on its pull request only): its author, title and state
+# from the issue the run kept (issues/<n>/issue-<ac_hash>.json); it never joins the waiting issues.
+cp "$STUB_DIR/issues.json" "$W/issues.keep"
+jq -c '[.[] | select(.number != 42)]' "$W/issues.keep" > "$STUB_DIR/issues.json"
+echo '{"number":42,"title":"Rename projects (kept)","state":"closed","user":"kept-author","labels":[],"closed_at":"2026-10-02T12:00:00Z"}' > "$W/issues/42/issue-abc.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null; data2="$(page_data)"
+assert "an issue not listed: its author, title and state from the kept issue" "$i"' | .origin.author == "kept-author" and .origin.title == "Rename projects (kept)" and .origin.state == "closed" and .origin.labels == []' "$data2"
+assert "an issue not listed never waits" '[.activity.waiting[]?.issue] | index(42) == null' "$data2"
+mv "$W/issues.keep" "$STUB_DIR/issues.json"; rm -f "$W/issues/42/issue-abc.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null
 # The tests (docs/dashboard-page.md → A test's page): one per test file, its group, checks and criteria, who asked.
 assert "the tests: one per test file, grouped by where they came from" '[.suites[] | .key + ":" + .group] == ["issue-42:issues","profile-sign-in:product","scenario-7:requested"]' "$data"
 assert "a test's checks are what its file covers; a criterion with none stays out" '.suites[] | select(.key == "issue-42") | .ref == "#42" and .tier == "regression"
@@ -330,6 +340,17 @@ assert "a requested test: who asked, from its first run" '.suites[] | select(.ke
 assert "a rejected scenario: its criteria and the judge's reason, never a test" '(.items[] | select(.key == "scenario-10/AC-1") | .file == null and .origin.status == "rejected" and .origin.judge == "The outcome is not observable on a screen.")
   and ([.suites[] | select(.ref == "S-10")] | length == 0)' "$data"
 assert "nights and builds" '(.nights | length) == 2 and .nights[0].counts.healed == 1 and ([.builds[].id] | index("c3")) != null' "$data"
+# What a build is (docs/catalog.md → Builds): work/builds/<build>.json from env.sh up; a kept Environment's
+# label and expiry only; a commit that is not a hex id dropped; the commit link for people.
+mkdir -p "$W/builds"
+echo '{"build":"c3","version":"0.3.2-dev-0123456789ab","commit":"0123456789ab","published_utc":"2026-10-14T05:00:00Z"}' > "$W/builds/c3.json"
+echo '{"build":"c2","version":"x","commit":"not-a-sha","published_utc":"soon"}' > "$W/builds/c2.json"
+echo '[{"name":"qi-1","label":"issue-42","build":"c3","url":"https://SECRET-ENV-URL","account":"qa-owner","kept_utc":"2026-10-14T06:00:00Z","expires_utc":"2026-10-17T06:00:00Z"}]' > "$W/ENVIRONMENTS.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null; data3="$(page_data)"
+assert "a build: its version, commit, publish time and a kept Environment without its address" '(.builds[] | select(.id == "c3") | .version == "0.3.2-dev-0123456789ab" and .commit == "0123456789ab" and .published_utc == "2026-10-14T05:00:00Z" and .kept == [{"label":"issue-42","expires_utc":"2026-10-17T06:00:00Z"}])
+  and (.builds[] | select(.id == "c2") | .commit == null and .published_utc == null) and (.commit_url | endswith("/acme/widgets/commit/{sha}"))' "$data3"
+case "$data3" in (*SECRET-ENV-URL*|*qa-owner*) echo "  a kept Environment's address or account reached the page"; FAILED=1;; esac
+rm -rf "$W/builds" "$W/ENVIRONMENTS.json"; node "$SCRIPTS/catalog.mjs" >/dev/null
 assert "runs: newest first; nights, an environment failure, issue and scenario runs" '[.runs[] | .type + ":" + (.ref // "-") + ":" + .build + ":" + .verdict]
   == ["regression:-:c3:unchanged","regression:-:c2:healed","regression:-:c2:environment","scenario:S-7:c1:passed","issue:#42:c1:partial"]' "$data"
 assert "runs: each its report's number, R-1 the oldest, kept in work/catalog/runs.json" '[.runs[] | .id] == ["R-5","R-4","R-3","R-2","R-1"]' "$data"
@@ -507,6 +528,17 @@ const t=["dismiss F-3", "dismiss F-3 as wont-fix", "reopen F-3", "delete #42", "
   "dismiss F-3 as boring", "reopen F-3 as wont-fix", "delete P-sign-in", "delete #42 EX-1", "delete #42; rm -rf ~", "delete D-3", "dismiss F-"];
 process.stdout.write(t.map((x)=>re.test(x)?1:0).join(""))' "$SCRIPTS/catalog/viewer.html" 2>/dev/null)"
 assert_eq "dismiss or reopen F-<k>, delete a test: their shapes only" 111111110000000 "$gone"
+# A scenario corrected from the page (docs/on-demand.md → "correct S-<k>"): a scenario's number only — its words go in the job's note.
+fixed="$(node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8");const re=eval(s.match(/^const CMD_RE = (\/.*\/);$/m)[1]);
+const t=["correct S-22", "correct S-1", "correct #42", "correct S-22 AC-1", "correct P-sign-in", "correct S-22: it should say yes", "correct S-22; rm -rf ~", "correct S-1234567"];
+process.stdout.write(t.map((x)=>re.test(x)?1:0).join(""))' "$SCRIPTS/catalog/viewer.html" 2>/dev/null)"
+assert_eq "correct S-<k>: a scenario's number, nothing around it" 11000000 "$fixed"
+# About this test (docs/dashboard-page.md): the agent's lines as who acts, the action as an order, and the product's answer.
+say="$(node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8"),g=(re)=>s.match(re)[0];
+const f=new Function("cap1",[g(/const ACTOR_RE = .*;/),g(/const orderOf = .*;/),g(/const THEN_VERB = .*;/),g(/function sayParts\(list\) \{[\s\S]*?\n  \}\n/)].join("\n")+";return sayParts;")((t)=>String(t).replace(/^./,(c)=>c.toUpperCase()));
+const p=f(["The owner opens the chat.","The owner types text, sends a prompt and presses Escape; the typed text stays.","The message leaves the chat and its text returns.","The editor renames the agent; the new name shows.","Activity does not change the order."]);
+process.stdout.write(p.map((x)=>[x.who,x.act||"-",x.res||"-"].join("/")).join("|"))' "$SCRIPTS/dashboard/page.html" 2>/dev/null)"
+assert_eq "about this test: who acts, the action as an order, the product's answer" "owner/Open the chat/-|owner/Type text, send a prompt and press Escape/the typed text stays|owner/-/The message leaves the chat and its text returns|editor/Rename the agent/the new name shows|editor/-/Activity does not change the order" "$say"
 same="$(node -e 'const f=require("fs"),r=(p)=>f.readFileSync(p,"utf8").match(/^\s*const CMD_RE = (\/.*\/);$/m)[1];process.stdout.write(String(r(process.argv[1])===r(process.argv[2])))' "$SCRIPTS/catalog/viewer.html" "$SCRIPTS/dashboard/page.html" 2>/dev/null)"
 assert_eq "the new page and the server read the same commands" true "$same"
 # Run it again (docs/catalog.md → Managing from the page): a list of test cases, a repair, a
@@ -575,6 +607,21 @@ node "$SCRIPTS/catalog.mjs" >/dev/null; assert_eq "a build with intent test runs
 data="$(page_data)"
 assert "an intent test run by hand and in a feature run: in its history; a scenario's IN key dropped" '(.items[] | select(.key == "issue-42/IN-1") | [.history[] | select(.run == "rerun" or .run == "feature") | .run + ":" + .value] == ["rerun:failed","feature:passed"])
   and ([.runs[] | select(.type == "feature" and .utc == "2026-10-14T15:00:00Z")][0].entries == [{"key":"issue-42/IN-1","value":"passed","cause":null}])' "$data"
+
+# One "run <ref>, <ref>…" is one run (docs/on-demand.md): its records `…-<HHMM>-<position>` of one test join,
+# at the time of the last; a record of another time stays its own run.
+echo '{"label":"rerun-issue-42-c3-1600-1","ref":"#42 AC-1","build":"c3","utc":"2026-10-14T16:00:01Z","trigger":{"via":"chat","why":"run #42 AC-1"},"results":{"AC-1":{"status":"failed","error":null}}}' > "$W/reruns/issue-42/rerun-issue-42-c3-1600-1.json"
+echo '{"label":"rerun-issue-42-c3-1600-2","ref":"#42 AC-2","build":"c3","utc":"2026-10-14T16:00:02Z","trigger":{"via":"chat","why":"run #42 AC-2"},"results":{"AC-2":{"status":"passed","error":null}}}' > "$W/reruns/issue-42/rerun-issue-42-c3-1600-2.json"
+# A run by hand is a run like any other: its suite run's steps are its report on the page (docs/catalog.md).
+mkdir -p "$W/suite/.e2e/runs/rerun-issue-42-c3-1600-1"
+echo '{"run":{"results":[{"tags":["issue-42","ac-1"],"status":"failed","attempts":[{"error":{"message":"the name stays old"},"steps":[{"api":"app.open","label":"/projects","status":"passed"},{"api":"agent.assert","label":"the new name shows","status":"failed"}]}]}]}}' > "$W/suite/.e2e/runs/rerun-issue-42-c3-1600-1/report.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null; data="$(page_data)"
+assert "a run by hand shows its suite run's steps; a check whose suite run is gone says so" '[.runs[] | select(.type == "rerun" and .label == "rerun-issue-42-c3-1600")][0].rep.results
+  | (.["issue-42/AC-1"].c | .st == "failed" and (.steps | length) == 2 and (.err | test("the name stays old"))) and .["issue-42/AC-2"].c.st == "missing" and .["issue-42/AC-1"].b == null' "$data"
+rm -rf "$W/suite/.e2e/runs/rerun-issue-42-c3-1600-1"
+assert "the runs of one command by hand: one run, both checks, the last time, the refs as its scope" '([.runs[] | select(.type == "rerun" and (.label // "" | startswith("rerun-issue-42-c3-1600")))] | length == 1 and (.[0] | .utc == "2026-10-14T16:00:02Z" and .verdict == "failed" and .scope == "#42 AC-1, #42 AC-2" and .trigger.why == "run #42 AC-1, #42 AC-2" and ([.entries[].key] == ["issue-42/AC-1","issue-42/AC-2"])))
+  and ([.runs[] | select(.type == "rerun" and .label == "rerun-issue-42-c3-1400")] | length == 1)
+  and (.items[] | select(.key == "issue-42/AC-1") | [.history[] | select(.run == "rerun") | .utc] | index("2026-10-14T16:00:02Z") != null)' "$data"
 
 # An issue's summary (the criteria file's `summary:` line) on its origin; a scenario has none.
 assert "an issue's summary from its frozen criteria" '(.items[] | select(.key == "issue-42/AC-1") | .origin.summary == "The owner can rename a project. The tasks of the project stay with it.")

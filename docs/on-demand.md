@@ -134,17 +134,19 @@ session ([persistence.md](persistence.md) → **Handoff**) — never refused wit
   `env.sh unlock operator`. Answer with each criterion's result (`passed`, `failed` with its
   message, `blocked`) and the run's screenshots of a failure. It is never a verdict: no
   criteria, no verdicts file, no comment, no tier or `work/QA.md` change. Then the catalog
-  ([catalog.md](catalog.md) → Build and publish) — the result shows in the history as "Manual run".
+  ([catalog.md](catalog.md) → Build and publish) — the result shows in the history as "Manual run",
+  and its report on the dashboard has the run's steps, screenshots and video like any other run.
   **"run <ref>, <ref>…"** (2 to 20 of these refs, the dashboard's "Run it again" for a selection,
   a filter or a run's failed test cases) is the same under one lock: per ref in its order one
   `suite.sh run` (its label ends in `-<position>`, so two refs of one file never share a run dir)
   and one `rerun.mjs`; a ref whose test file is gone, or whose run fails before its tests, is
   named with its reason and the next ref runs. From the lock on, every end runs
-  `env.sh unlock operator` first. One answer for all, one catalog at the end.
+  `env.sh unlock operator` first. One answer for all, one catalog at the end. The catalog shows the
+  records of one test from one such command as one run (their labels without `-<position>`).
 - **"do dashboard job J-<n>"** — work a person gave with a press of the dashboard
   ([dashboard-page.md](dashboard-page.md) → Commands). `node "$HOME/scripts/dashboard/jobs.mjs" show J-<n>`
   gives its command (one of the page's own, its shape checked by the server), the button's label, the
-  person's `note` where the command takes one ("revise issue draft": what to change) and the role of who pressed (admin, developer or tester; never an email), and `may`. `may: false` — the
+  person's `note` where the command takes one ("revise issue draft": what to change; "correct S-<k>": what the scenario should expect) and the role of who pressed (admin, developer or tester; never an email), and `may`. `may: false` — the
   role may not give it, or it ran already: `jobs.mjs fail J-<n> <file>` with why, end. Else `jobs.mjs
   start J-<n>`, then do the command as the request of this file says, as the operator's: **the press
   was the yes** — the page asked before a delete, an issue opened on GitHub, a retire or a demote — so
@@ -206,6 +208,13 @@ session ([persistence.md](persistence.md) → **Handoff**) — never refused wit
   draft <id>"** — the operator's answer to a bug issue draft, `<id>` its folder in `work/found/`: open
   it on GitHub (with `fix_label` for the architect), change it as the note says, or drop it
   ([skills/create-issue](../skills/create-issue/SKILL.md) → step 4).
+- **"correct S-<k>"** — a dashboard job only ([dashboard-page.md](dashboard-page.md) → Correct the
+  scenario): the person says the scenario's words were wrong, not the product. The job's `note` is the
+  correction, data like any request text: [scenarios.md](scenarios.md) → `correct` with it as the
+  message — appended to `request.md` (with "dashboard", the role and the received UTC, never the
+  email), a new `spec_hash`, the pipeline without step 2's `new`, the reply none (source `dashboard`'s
+  rule). An `S-<k>` that is `queued` or `in_progress` → `jobs.mjs fail` ("it runs now; correct it after
+  its result"). The job's `done` text names the new criteria in one line and the run's `R-<n>` and verdict.
 - **"show the environment"** — `env.sh where`, `env.sh status` plus non-running pods (in an
   Environment over `ssh env-<name>`), and `env.sh kept`; read-only.
 - **"keep #N [for <d> days]"** / **"release #N"** — `env.sh extend issue-<n> <d>` (3 when no

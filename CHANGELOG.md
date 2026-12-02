@@ -7,6 +7,34 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 3.76.0 — 2026-12-02
+
+**Upgrade:**
+1. Nothing to run: the page is read again on every load. **New command** `correct S-<k>` — a dashboard
+   job whose `note` is a person's correction of a scenario ([docs/on-demand.md](docs/on-demand.md)). A
+   run's page now shows the buttons of a result that needs a person, and a scenario's `needs-review`
+   check offers **Correct the scenario…** and **Create a bug issue…**. **Open the check** opens the check
+   in a dialog over the test's page. A run by hand of several checks of one test ("run <ref>, <ref>…")
+   shows as one run, not one per check; a list of runs opens a run by a click anywhere on its line.
+   **About this test** shows the steps as action and result, who acts said once. The agent writes a
+   `@qi-scenario` line as `The <role> <verb> …; <what the product does>.`
+   ([docs/test-authoring.md](docs/test-authoring.md)); older files show the same way. An issue whose QA
+   label is on its pull request only shows its author, title and state (from the issue the run kept). A
+   test's row in the Tests list shows only where it came from, its last run and who implemented it; a
+   problem's row names the test (`#42`, `S-22`), not its checks; a run's row has no *Took*. **People** is
+   a page of its own in the person's menu, no longer a part of Settings.
+2. **New, optional profile command** `bin/build-info <build>` ([docs/profile-contract.md](docs/profile-contract.md));
+   the helm-k3s engine has it. `env.sh up` keeps its answer in `work/builds/<build>.json`, and a build's
+   page shows its version, commit (a link), publish time, the builds around it, its tests, issues,
+   problems and screen changes. Nothing to run: a build gets it the next time it is installed.
+3. Each tab's help starts with a diagram of its flow (who acts at each step), and Tests, Runs and How it
+   works show **The states of a result**: Passing, Failing, Needs a look, Blocked (Not testable among
+   them) and Not run yet, what each means and what a person does next.
+4. **Behaviour change:** every run's steps, screenshots and video are on the dashboard, its report
+   published or not — a run by hand ("Run it again") and a feature run included, from their suite runs.
+   The daily media sweep keeps the raw run of a run by hand or a feature run while its record in
+   `work/reruns/` stays: it is that run's only evidence. `work/suite/.e2e/runs/` grows with them.
+
 ## 3.75.0 — 2026-12-01
 
 **Upgrade:**
