@@ -25,6 +25,7 @@ development). The core never edits a profile; changes go to its own repository.
   bin/env         optional — the product environment (else its engine's)
   bin/versions    optional — which builds exist (else its engine's)
   bin/build-time  optional — when a build was published (else its engine's)
+  bin/build-info  optional — what a build is: its version, commit, publish time (else its engine's)
   suite/          optional: files merged into work/suite on init (fixtures, helpers, lib/security-api.ts)
   scenarios/      optional: the product team's scenarios, <slug>.md or <slug>.feature each (below)
   sandbox/        optional: one guide per sandbox account, <name>.md (below)
@@ -183,6 +184,13 @@ Every executable runs with cwd `$HOME/work`, and with:
   exit 3 when it could not look (the registry did not answer).
   Not implemented → exit 2 (output without `build` counts the same): the reported id is used as
   it is. `scripts/env.sh resolve <build>` calls it.
+- `bin/build-info <build>` — **optional** → stdout `{"build", "version", "commit", "published_utc"}`:
+  the id the product reports of itself, the source revision the build names (7 to 40 hex characters),
+  its publish time; each null when the build does not say it, exit 1 when it says none. From the build's
+  published metadata alone (helm-k3s: the chart's `appVersion` and its manifest) — never a code host:
+  a commit is a name the build carries, never something the agent opens ([black-box.md](black-box.md)).
+  `env.sh up` keeps it once per build in `work/builds/<build>.json` for the dashboard's page of the
+  build; without it the page says the version is not known.
 - `bin/build-time <build>` → stdout one ISO-8601 UTC timestamp, the moment the build was
   published; non-zero when unknown. The change window of [change-awareness.md](change-awareness.md).
 - `bin/versions --prs <n>…` — **optional** → stdout `{"<n>": "<build>"|null}`, each pull request's

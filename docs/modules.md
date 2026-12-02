@@ -84,7 +84,7 @@ then every end runs `env.sh unlock operator` first, and a failed `env.sh up` is 
 
 **From the dashboard.** A press is work of a role ([dashboard-page.md](dashboard-page.md) → Roles): the
 dashboard server reads the caller from the platform's relay (`owner`, or `viewer` with the verified email)
-and their role from `work/dashboard/PEOPLE.md`, which an admin keeps on Settings → People: **admin**
+and their role from `work/dashboard/PEOPLE.md`, which an admin keeps on the dashboard's People page: **admin**
 (the owner always) everything; **developer** and **tester** the work of the page but the settings, the
 schedules, the focus area, a blocker's retry and a live walk; **viewer** (anyone not in the roster) reads
 and asks questions. Work for the model is a job: `POST /api/jobs` checks the command against the page's

@@ -69,7 +69,7 @@ several intents → handle each, then send **one** reply:
 | --- | --- | --- |
 | `test` | "test that …", steps with an expected outcome | **The pipeline**, from step 1 |
 | `profile` | "test scenario <slug>", "run P-<slug>" | **Profile scenarios** → On demand |
-| `correct` | "no, it should …" about a scenario | Append it to that `request.md`; the pipeline without step 2's `new` |
+| `correct` | "no, it should …" about a scenario; the dashboard's **Correct the scenario…** (`correct S-<k>`, its note the words — [on-demand.md](on-demand.md)) | Append it to that `request.md`; the pipeline without step 2's `new` |
 | `accept` | "try S-14 and S-16" under a digest | Each named `proposed` row takes this message's sender and thread, and its `accept.md` this message (verbatim, with sender, thread and received UTC; never part of `spec_hash`); step 1, then the pipeline from step 5 |
 | `save` | "save S-7", "keep testing this" | **Saving** |
 | `status` | "how did S-7 end?", "what is queued?" | Answer from `SCENARIOS.md`, each with the link of [slack.md](slack.md) → **The answer in the thread** |
@@ -156,7 +156,9 @@ line) — their words like any other: what a Check states is the oracle, a Do is
    `scripts/render-report.mjs` into `report-<spec_hash>-<build>/`.
 10. **Judge the verdicts** ([judge.md](judge.md) → Verdict). An AC it disagrees with gets
     one re-check: a test defect is repaired outside the AC block and the run repeated;
-    still disagreeing → `needs-review`, both readings in the AC's `note`. Add each AC's
+    still disagreeing → `needs-review`, both readings in the AC's `note`, what the screen showed
+    instead in its `wrong`, and a problem in the `analysis` `about` that AC — the person decides
+    between **Correct the scenario…** and **Create a bug issue…** on the dashboard. Add each AC's
     `judge` object to the verdicts file and render again.
 11. **Register** `tests/scenario-<k>.e2e.ts` in `work/SUITE.md` as `exploratory`, with
     `S-<k>` in the `issue` column; only **Saving** moves it on.

@@ -55,6 +55,11 @@ the registry's `/v2`, the requests `helm pull` makes for an install, so it needs
 own; at most `resolve_max_tags` tags per channel, each read once (`$QI_ENV_DIR/app-versions.json`).
 No match → exit 1, never a near build; a listing or a chart's metadata it could not read → exit 3.
 
+`bin/build-info <tag>` reads the same manifest and config blob for one tag: `version` the chart's
+`appVersion`, `commit` the manifest's `org.opencontainers.image.revision`, else the hex id of 7 to 40
+characters at the end of the `appVersion` (`0.2.25-dev-1a2b3c4d5e6f` → `1a2b3c4d5e6f`), and
+`published_utc` as `bin/build-time`. Nothing else is looked up: the commit is a name the build carries.
+
 ## Prerequisites
 
 | `kind` | Fields | Does |

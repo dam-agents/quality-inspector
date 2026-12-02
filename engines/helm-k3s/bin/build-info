@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# bin/build-info <tag> — what a chart build is, from the registry's metadata alone (docs/profile-contract.md
+# → bin/build-info). Read-only. -> {"build", "version", "commit", "published_utc"}:
+#   version        the chart's appVersion — the id the product reports of itself
+#   commit         the source revision the build names: the manifest's org.opencontainers.image.revision,
+#                  else a hex id of 7 to 40 characters at the end of the appVersion (a main build's
+#                  `<x.y.z>-dev-<sha12>`); never looked up anywhere else
+#   published_utc  as bin/build-time
+# A part it cannot read is null. Exit 1 when it reads none of them.
+set -u
+. "$(dirname "$0")/../lib/common.sh"
+. "$ENGINE_DIR/lib/registry.sh"
+CFG="$(engine_config)" || exit 1
+TAG="${1:?tag}"
+printf '%s' "$TAG" | grep -qE '^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$' || { echo "usage: build-info <tag>" >&2; exit 1; }
+read -r HOST REPO < <(ref_parts "$(jq -r .chart <<<"$CFG")")
+META="$(chart_meta "$HOST" "$REPO" "$TAG" 2>/dev/null)" || META='{}'
+PUB="$(created_at "$(jq -r '.registry_api // "oci"' <<<"$CFG")" "$HOST" "$REPO" "$TAG" 2>/dev/null)" || PUB=""
+jq -nc --arg b "$TAG" --argjson m "$META" --arg p "$PUB" '
+  ($m.app_version // null) as $v
+  | ([($m.revision // empty), (($v // "") | (capture("(?:^|[-.+_])g?(?<h>[0-9a-f]{7,40})$") | .h))]
+     | map(select(test("^[0-9a-f]{7,40}$") and test("[a-f]"))) | .[0]) as $c
+  | {build: $b, version: $v, commit: $c,
+     published_utc: (if ($p | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T")) then $p elif (($m.created // "") | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T")) then $m.created else null end)}
+  | if .version == null and .commit == null and .published_utc == null then error("nothing") else . end' 2>/dev/null \
+  || { echo "no build information for $TAG" >&2; exit 1; }

@@ -83,6 +83,8 @@ const SCENARIOS = [
   [6, 'Two people move the same task at once', 'board', '/projects/:id/board', ['The last move wins and both see it', 'two members on one board', 'both move the same task at once', 'both boards show the task in the same column', null]],
   [8, 'Files with accents in the name', 'files', '/files', ['A file named “Účtenka září.pdf” uploads', 'the files page', 'a member uploads “Účtenka září.pdf”', 'the list shows “Účtenka září.pdf”', null]],
   [9, 'Inbox on a slow network', 'inbox', '/inbox', ['The inbox shows a loading state', 'a slow network', 'a member opens the inbox', 'a loading state shows, then the messages', null]],
+  // The scenario's words were wrong, not the product: the way it names does not exist for a member.
+  [10, 'A member who opens the reports sees the no-access page', 'reports', '/reports', ['The member sees a no-access page instead of the report', 'a member with no access to reports', 'the member opens Settings → Reports and chooses “Open the report”', 'the member sees a no-access page in place of the report', null]],
 ];
 
 // The story of each test over the nights: most pass; some broke, some are unstable or changed.
@@ -115,12 +117,13 @@ const STORIES = {
   'S-6 AC-1': ['passed', 'flaky'],
   'S-8 AC-1': ['passed'],
   'S-9 AC-1': ['blocked'],
+  'S-10 AC-1': ['needs-review'],
   'P-sign-in AC-1': ['passed', 'unchanged', 'unchanged', 'unchanged', 'unchanged', 'unchanged', 'unchanged', 'unchanged'],
 };
 const WHY = {
   regression: { '#101 AC-2': 'The new build saves an empty name and shows the project as “Untitled”.', '#104 AC-2': 'After a reload the task is back in To do: the move is not saved.', '#127 AC-2': 'An expired link signed the person in.' },
   healed: 'The button moved; the test was repaired to the new place.', relearned: 'The page changed its words; the test learned the new ones.',
-  flaky: 'Passed 2 of 3 times: the board loads slowly now and then.', 'needs-review': 'The list now shows “Pending” where the test expects “Invited”. A person decides which is right.',
+  flaky: 'Passed 2 of 3 times: the board loads slowly now and then.', 'needs-review': { '#112 AC-1': 'The list now shows “Pending” where the test expects “Invited”. A person decides which is right.', 'S-10 AC-1': 'The judge did not accept a pass: the test opened /reports directly, not by Settings → Reports.' },
   drift: 'The date format changed from “Due Fri” to “Fri 28 Nov” since the test was kept.', blocked: 'The inbox did not load in 60 s; the run could not decide.',
   failed: { '#108 AC-2': 'A 60 MB file uploads without a message; the issue says it must be refused.', 'S-5 AC-1': 'The name runs over the column headers and hides the first column.' },
   inconclusive: 'The progress bar showed on the old build too, so this run cannot tell if the issue changed it.', partial: 'Restoring works, but the project comes back without its members.',
@@ -218,11 +221,12 @@ for (const i of items) for (const h of i.history.filter((x) => x.run !== 'regres
   const type = h.run, ref = i.origin.ref;
   if (runs.some((r) => r.type === type && r.ref === ref)) continue;
   const its = items.filter((x) => x.origin.ref === ref), first = its.map((x) => x.history[0]?.value);
-  const verdict = first.includes('failed') ? 'failed' : first.includes('partial') ? 'partial' : first.includes('blocked') ? 'blocked' : first.includes('inconclusive') ? 'inconclusive' : type === 'issue' ? 'verified' : 'passed';
+  const verdict = first.includes('failed') ? 'failed' : first.includes('partial') ? 'partial' : first.includes('blocked') ? 'blocked' : first.includes('inconclusive') ? 'inconclusive' : first.includes('needs-review') ? 'needs-review' : type === 'issue' ? 'verified' : 'passed';
   const probs = [];
   if (ref === '#108') probs.push({ title: 'A file over 50 MB uploads without a message', severity: 'medium', certainty: 'high', about: ['#108 AC-2'], what: 'A 60 MB video uploaded. The issue says it must be refused with “Files can be up to 50 MB”.', where: '/tasks/:id', why: 'The size limit is not checked.', fix: 'Refuse files over 50 MB and say why.' });
   if (ref === '#122') probs.push({ title: 'A restored project loses its members', severity: 'high', certainty: 'high', about: ['#122 AC-2'], what: 'After restore the project has no members but the owner.', where: '/projects/:id', why: 'Not known.', fix: 'Not known yet.' });
   if (ref === 'S-5') probs.push({ title: 'A long project name covers the board', severity: 'medium', certainty: 'high', about: ['S-5 AC-1'], what: 'A 120-character name runs over the column headers.', where: '/projects/:id/board', why: 'The header does not cut long names.', fix: 'Cut the name with “…” and show it whole on hover.' });
+  if (ref === 'S-10') probs.push({ title: 'The member has no Settings → Reports path', severity: 'low', certainty: 'medium', about: ['S-10 AC-1'], what: 'Opening /settings/reports as the member goes to /settings, and the Settings tabs show no Reports. The test opened /reports instead and saw the no-access page.', where: '/settings', why: 'The tab is hidden for a member. That can be on purpose.', fix: 'Say which way is right: correct the scenario, or report a defect.' });
   const n = its.length;
   runs.push({ type, ref, build: h.build, utc: h.utc, counts: {}, secs: 1200 + Math.floor(rnd() * 2400), cost_usd: null, verdict, previous: null, window: null, issues: [], ui_diff: null, signals: {},
     report: `https://share.example/a/${type}-${ref.replace(/\W/g, '')}`,

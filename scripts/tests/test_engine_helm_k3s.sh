@@ -75,6 +75,11 @@ assert "resolve: appVersions kept per tag" '.["0.0.0-main.10"] == "0.2.26-dev-ff
 assert "resolve: kept appVersions need no registry read" '. == {"build":"0.0.0-main.9"}' "$(STUB_MANIFEST_FAIL=1 rv 0.2.25-dev-1a2b3c4d5e6f)"
 ( export STUB_MANIFEST_FAIL=1; rv 0.2.99-dev-000000000000 >/dev/null ); assert_eq "resolve: metadata it cannot read -> exit 3, not 'none published'" 3 "$?"
 rv 0.2.99-dev-000000000000 >/dev/null; assert_eq "resolve: no published chart has it -> exit 1, never a near build" 1 "$?"
+# build-info (docs/profile-contract.md → bin/build-info): the chart's appVersion, the commit at its end, the publish time.
+bi() { PATH="$SANDBOX/bin:$PATH" QI_ENGINE_CONFIG="$(cfg oci)" QI_PROFILE_CONFIG='{"img":"x","mock":""}' bash "$ENG/bin/build-info" "$1" 2>/dev/null; }
+assert "build-info: a main build names its version, commit and publish time" '. == {"build":"0.0.0-main.9","version":"0.2.25-dev-1a2b3c4d5e6f","commit":"1a2b3c4d5e6f","published_utc":"2026-10-01T00:00:00Z"}' "$(bi 0.0.0-main.9)"
+assert "build-info: a release with no commit in its version" '.version == "0.1.0" and .commit == null' "$(bi 1.0.0)"
+( export STUB_MANIFEST_FAIL=1; bi 1.0.0 >/dev/null ); assert_eq "build-info: nothing read -> exit 1" 1 "$?"
 vb() { PATH="$SANDBOX/bin:$PATH" QI_ENGINE_CONFIG="$(cfg "$1")" QI_PROFILE_CONFIG='{"img":"x","mock":""}' \
        QI_CANDIDATE_CHANNEL="" QI_BASELINE_CHANNEL="" bash "$ENG/bin/versions" --between "$2" "$3" 2>/dev/null; }
 assert "oci between, numeric order" '. == ["0.0.0-main.8","0.0.0-main.9"]' "$(vb oci 0.0.0-main.7 0.0.0-main.10)"

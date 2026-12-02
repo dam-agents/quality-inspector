@@ -34,6 +34,11 @@ The operator may share the page beyond themselves, so it carries only what conce
   `asked` — the first run's `trigger` (`via`, `who`, `why`). An item with no test file is a criterion,
   never a test: it stays among the items for Product → Criteria.
 - **People:** each issue's `author`, `assignees` and closing pull requests `prs` (**People**, below).
+- **Builds** (`builds`, oldest first): each tested build's `id` and first test time, its `version`,
+  `commit` and `published_utc` from `work/builds/<build>.json` (`env.sh up`, the profile's
+  `bin/build-info`), and `kept` — an Environment kept with it (`work/ENVIRONMENTS.json`): its label and
+  `expires_utc` only, never its address or account. `commit_url` (`https://<host>/<owner>/<repo>/commit/{sha}`)
+  makes a commit a link for people; the agent never opens it.
 - **Around them:** the newest UI map's pages with their coverage and shot, the operator's
   collections, and **every run** (the newest 400):
   - each night of `work/REGRESSION.log` — its counts, the criteria that were not `unchanged`, the
@@ -92,7 +97,9 @@ The operator may share the page beyond themselves, so it carries only what conce
 ## People
 
 Who answers for a test and for what it checks, by name. An issue's `author` (its GitHub
-login) and `assignees`; `prs` — each pull request that closes it (`Closes #N` in its title or body,
+login) and `assignees` — from the issues listing, which has only the issues with the QA label; an issue
+without it (the label is on the pull request that closes it) or with no listing takes its title, state,
+labels and `author` from the issue the run kept, `issues/<n>/issue-<ac_hash>.json`; `prs` — each pull request that closes it (`Closes #N` in its title or body,
 read whole for the number alone, as the deploy gate reads it — [issue-qa.md](issue-qa.md) → The
 deploy gate): its number, state, `author` and `assignees`. The labelled pull
 requests come with the issues listing; for a closed tested issue with none, one page of the listing
