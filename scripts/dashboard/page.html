@@ -3961,16 +3961,67 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   const N = { list: [], unread_mine: 0, tab: store.get("qi-notes-tab") || "mine", drawn: "" };
   async function loadNotes() { try { const r = await api("GET", "/api/notifications"); N.list = r.notifications || []; N.unread_mine = r.unread_mine || 0; } catch { /* the next poll */ } }
   const NOTE_IC = { done: "✓", failed: "!", answer: "?", run: "▶", "run-problems": "▶" };
-  const goOf = (id) => (!id ? null : /^R-\d+(@.+)?$/.test(id) || id.startsWith("build:") ? "runs" : /^F-\d+$/.test(id) ? "problems" : /^D-\d+$/.test(id) || id.startsWith("screen:") ? "product" : "tests");
+  // The tab an item lives on, as its links on the page say.
+  const tabOf = (id) => (/^R-\d+(@.+)?$/.test(id) || id.startsWith("build:") ? "runs" : /^F-\d+$/.test(id) ? "problems"
+    : /^D-\d+$/.test(id) || /^(screen|source|feature|collection):/.test(id) ? "product" : "tests");
+  // Where a notification leads flashes, as on Design Desk (.spot: a ring and a tint, 3 seconds; still with reduced motion).
+  // draw() writes the page at once, so the element is there; no animation frame (it waits while the page is hidden).
+  const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function spot(el) {
+    if (!el) return;
+    el.classList.remove("spot"); void el.offsetWidth; el.classList.add("spot");
+    el.scrollIntoView({ block: "nearest", behavior: calm() ? "auto" : "smooth" });
+    clearTimeout(el.spotT); el.spotT = setTimeout(() => el.classList.remove("spot"), 3000);
+  }
+  // Before a notification leads away: an open check dialog or menu closes, and the place it left is kept for ← Back.
+  const leave = (chat = false) => { if ($("#check-dialog").open) $("#check-dialog").close(); moreClose(); C.open = chat; C.drawn = ""; S.came = S.item ? { tab: S.tab, item: S.item } : null; };
+  // A notification's item: its tab, its part of the tab and its page open; a check opens in its dialog over its test.
+  function goItem(id) {
+    leave();
+    const i = tests().find((x) => x.key === id), suite = i && suiteOf(i);
+    S.tab = tabOf(id); S.item = suite ? `test:${suite.key}` : id;
+    if (/^A-\d+$/.test(id)) S.testPage = "requested";
+    placeProduct(); draw();
+    if (!S.item) { toast("It is not on the dashboard now."); return; }
+    $("#list")?.querySelector(`[data-item="${CSS.escape(S.item)}"]`)?.scrollIntoView({ block: "nearest" });
+    if (suite) { openCheck(id); spot($("#check-body h2")); return; }
+    const m = /^R-\d+@(.+)$/.exec(id), d = $("#detail");
+    spot((m && d.querySelector(`.qi-res[data-key="${CSS.escape(m[1])}"]`)) || d.querySelector("h2"));
+  }
+  // An answer: the place the person asked from, with the chat open at that answer.
+  async function goAnswer(x) {
+    if (!C.loaded) await loadAsks();
+    const c = C.asks.find((a) => a.id === x.ref)?.context || { item: x.item };
+    leave(true);
+    const [tab, page] = String(c.page || c.tab || "").split("/");
+    S.tab = TABS[tab] ? tab : c.item ? tabOf(c.item) : S.tab; S.item = c.item || null;
+    // Only a part the page knows: a scenario request's context says tests/scenarios, and it lives in Requested.
+    if (S.tab === "tests" && testKinds[page]) S.testPage = page; else if (S.tab === "runs" && runKinds[page]) S.runPage = page;
+    else if (S.tab === "product" && ["map", "coverage", "criteria", "features", "screenshots", "design", "builds"].includes(page)) S.productPage = page;
+    if (/^A-\d+$/.test(S.item || "")) S.testPage = "requested";
+    if (S.tab === "product") placeProduct();
+    draw(); if (S.tab === "people") loadPeople().then(draw);
+    if (c.item && !S.item) toast("Its page is not on the dashboard now.");
+    renderChat();
+    spot($(`#ask [data-ask="${CSS.escape(x.ref)}"]`));
+  }
+  // A job without an item: the place of its kind of work. Settings for a setting, else Runs, where its run shows.
+  async function goJob(x) {
+    if (!J.list.some((j) => j.id === x.ref)) await loadJobs();
+    const cmd = J.list.find((j) => j.id === x.ref)?.command || "";
+    leave();
+    S.tab = /^(module|focus) /.test(cmd) ? "settings" : "runs"; S.item = null; draw();
+    spot(S.tab === "settings" ? $("#detail h2, #detail h3") : $("#list .row.item"));
+  }
+  const noteGo = (x) => (x.kind === "answer" ? goAnswer(x) : x.item ? goItem(x.item) : x.id.startsWith("job:") ? goJob(x) : null);
   function renderBell() {
     const c = $("#bell-count"); c.hidden = !N.unread_mine; c.textContent = N.unread_mine > 99 ? "99+" : String(N.unread_mine);
     $("#bell-btn").dataset.tip = N.unread_mine ? `Notifications: ${plural(N.unread_mine, "new one", "new ones")} for you` : "Notifications: what happened lately";
     const rows = N.list.filter((x) => N.tab === "all" || x.mine), unread = N.list.some((x) => x.unread && (N.tab === "all" || x.mine));
     const html = `<div class="nh"><b>Notifications</b>${unread ? `<button class="nmark" data-notes-seen title="Marks every notification as read">Mark as read</button>` : ""}<div class="tabs2"><button data-notes-tab="mine" aria-pressed="${N.tab === "mine"}" title="Your jobs and the answers to your questions">For you</button><button data-notes-tab="all" aria-pressed="${N.tab === "all"}" title="Also the runs and everyone's jobs">All</button></div></div>
-      <div class="nl">${rows.length ? rows.map((x) => { const go = goOf(x.item);
-        return `<button class="note${x.unread ? " unread" : ""}" data-g="${esc(x.kind)}" data-note="${esc(x.id)}"${go ? ` data-goto="${go}" data-item="${esc(x.item)}"` : ""}><span class="ic" aria-hidden="true">${NOTE_IC[x.kind] || "•"}</span>
+      <div class="nl">${rows.length ? rows.map((x) => `<button class="note${x.unread ? " unread" : ""}" data-g="${esc(x.kind)}" data-note="${esc(x.id)}" title="Opens what it is about"><span class="ic" aria-hidden="true">${NOTE_IC[x.kind] || "•"}</span>
           <span class="ev">${esc(x.title)}${x.who ? ` <span>· ${esc(x.who)}</span>` : ""}</span><time title="${esc(when(x.utc))}">${esc(ago(x.utc))}</time>
-          ${x.quote ? `<span class="q">“${esc(x.quote)}”</span>` : x.text ? `<span class="q">${esc(x.text)}</span>` : ""}</button>`; }).join("")
+          ${x.quote ? `<span class="q">“${esc(x.quote)}”</span>` : x.text ? `<span class="q">${esc(x.text)}</span>` : ""}</button>`).join("")
         : `<p class="empty">${N.tab === "mine" ? "Nothing for you in the last 30 days. Your jobs and the answers to your questions come here." : "Nothing in the last 30 days."}</p>`}</div>`;
     if (N.drawn !== html) { const n = $("#notes"), top = n.querySelector(".nl")?.scrollTop || 0; n.innerHTML = html; N.drawn = html; const l = n.querySelector(".nl"); if (l) l.scrollTop = top; }
   }
@@ -3981,6 +4032,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     $("#bell").open = false;
     const x = N.list.find((y) => y.id === t.dataset.note);
     if (x?.unread) { x.unread = false; if (x.mine) N.unread_mine = Math.max(0, N.unread_mine - 1); renderBell(); api("POST", "/api/notifications/read", { id: x.id }).catch(() => {}); }
+    if (x) await noteGo(x);
   }));
   document.addEventListener("toggle", (e) => { if (e.target.id === "bell" && e.target.open) loadNotes().then(renderBell); }, true);
   // Dialogs: Cancel and Escape close; a form with something typed asks before Escape closes it.
@@ -4411,7 +4463,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
       <header><div><b>Ask Quality Inspector</b> <span class="chip" title="Only you and Quality Inspector see these questions and answers. It explains; it changes nothing from here.">only you</span></div><button class="btn small" data-chat-close title="Closes the chat; the questions stay">✕</button></header>
       <div class="ask-ctx" title="Quality Inspector answers about what you had open when you asked">About: <b>${esc(ctx.label)}</b></div>
       <div class="ask-body">${here.length ? here.map((a) => `<div class="ask-msg me">${a.command && a.text === a.command ? "" : mdLite(a.text)}${a.command ? `<code class="ask-cmd" title="The message Quality Inspector got">${esc(a.command)}</code>` : ""}<span class="ask-when">${esc(ago(a.utc))}</span></div>`
-        + (a.answer ? `<div class="ask-row"><span class="ask-avatar" aria-hidden="true">QI</span><div class="ask-msg agent"><span class="ask-name">Quality Inspector</span><div class="md">${mdLite(a.answer.text)}</div></div></div>`
+        + (a.answer ? `<div class="ask-row" data-ask="${esc(a.id)}"><span class="ask-avatar" aria-hidden="true">QI</span><div class="ask-msg agent"><span class="ask-name">Quality Inspector</span><div class="md">${mdLite(a.answer.text)}</div></div></div>`
           : `<div class="ask-msg typing" title="Quality Inspector is answering"><i></i><i></i><i></i></div>`)).join("")
         : `<p class="hint k">Ask anything about what you have open: why a test fails, what a run found, what to do next. Only you see it.</p>`}</div>
       <footer>${C.draft ? `<div class="ask-draft"><div><b>${esc(C.draft.label)}</b><code>${esc(C.draft.command)}</code><span class="k">Quality Inspector gets this message${isOp() ? "" : " for the operator"}; its answer comes here.</span></div><button class="btn small" data-chat-undraft title="Does not send it">✕</button></div>`
