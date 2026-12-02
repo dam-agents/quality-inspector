@@ -7,6 +7,21 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 3.77.0 — 2026-12-02
+
+**Upgrade:**
+1. `bash "$HOME/scripts/dashboard-service.sh" restart` — once: the server gets **Send again**
+   (`POST /api/jobs/J-<n>/ping`) and gives each job the time its ping last went (`sent`). A job that
+   still waits two minutes after its ping shows *Quality Inspector did not start it.* and **Send again**
+   to its presser and to an admin. `work/dashboard/jobs.jsonl` gets a new row, `pinged`, which changes
+   no state; older rows read as before.
+2. Nothing else to run. The issues run now hands on a dashboard job whose ping was lost — still queued
+   15 minutes after its ping — to a fresh session (`<qi-job-handoff>`; the policy hook lets a scheduled
+   run send that one shape for a job `jobs.jsonl` holds as queued), and closes one it handed on three
+   times as failed, with why ([docs/persistence.md](docs/persistence.md) → **A job that waits**). Jobs
+   that wait now get handed on by the next issues run. A job whose ping comes twice runs
+   once: the second ping finds it started and ends with no write.
+
 ## 3.76.0 — 2026-12-02
 
 **Upgrade:**

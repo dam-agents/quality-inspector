@@ -244,7 +244,10 @@ new place is a page or a filter of these five tabs before it is a tab of its own
     page sends its ping `do dashboard job J-<n>` ([on-demand.md](on-demand.md)). A toast says it went; the
     item shows it above its title — *Waiting for Quality Inspector*, *Quality Inspector works on it*, then
     *Done* or *Did not work* with Quality Inspector's two or three sentences, an hour after it ended — and
-    the bell tells the person when it ends. Quality Inspector never asks again: what cannot be taken back
+    the bell tells the person when it ends. The ping goes once and can be lost: a job that still waits two
+    minutes after its last ping shows *Quality Inspector did not start it.* **Send again** to its presser and
+    to an admin (`POST /api/jobs/J-<n>/ping`, at most once a minute), and the issues run hands on one that
+    waits 15 minutes ([persistence.md](persistence.md) → A job that waits). Quality Inspector never asks again: what cannot be taken back
     or writes outside asks first, on the page, in one dialog that says what happens — **Delete the
     test…**, **Open the issue** (on GitHub), **Discard the draft**, **Retire**, **Stop running it each
     night**, **Keep all … ready**, a schedule off. A scenario in words or steps opens its own page instead
