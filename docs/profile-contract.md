@@ -305,7 +305,11 @@ missing line empty (mode 600) and never touches one that is there; the operator 
 agent's files — never in chat. Its name's segment makes `scripts/lib/secrets.mjs` mask the
 value in every run artefact (as it masks every `E2E_SANDBOX_` value); `work/env/` is never in
 the `work_repo` backup, so a restore asks again. A test reads it as `process.env.E2E_<NAME>`,
-never a hard-coded key.
+never a hard-coded key. The agent's step-in uses it for a one-time set-up the product waits for (a
+provider to connect), and the preparation names it as a param, `{<NAME>}`
+([stepping-in.md](stepping-in.md)); an engine puts it in at install with `{{cred:<NAME>}}` or an
+overlay `when: "@cred:<NAME>"` ([helm-k3s](../engines/helm-k3s/README.md) → Placeholders), so a key the
+operator changes reaches the product with the next `env.sh up`.
 
 ## `ux_signals` — how real users use the UI
 

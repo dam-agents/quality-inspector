@@ -3,8 +3,9 @@
 A test that stops before its criterion is no answer: the check never ran. Often the product only
 waits for something a person does once — a model provider to connect, a first-run wizard, a tour
 to close — or the test's way to the check is out of date. Then you **step in**: you do what the
-screen needs through the product's own UI, the test goes on to its check, the result says that you
-stepped in, and a proposal asks a person whether the test does it without help next time.
+screen needs through the product's own UI, the test goes on to its check, and the result says that you
+stepped in. A one-time set-up that worked goes into the preparation at once, so the next run does it
+without you; a new step in a test waits for a person's word.
 
 ## When
 
@@ -33,17 +34,44 @@ In doubt, `product`: a hidden defect costs users, a blocked test costs one look.
 
 1. In `npx e2e mcp` ([test-authoring.md](test-authoring.md) → **Finding the steps**) as the role the
    test uses, do the set-up through the product's UI, with what the profile gives and nothing else:
-   its sandbox accounts, the lent model's placeholder (`QI_MODEL_KEY`, `QI_MODEL_BASE_URL`,
-   `lend_model` — [profile-contract.md](profile-contract.md)), values its `SKILL.md` names. Never a
-   credential you make up, never a real key, never a value that decides what a criterion checks.
-   No such value → no step-in: the test stays `blocked`, and the blocker names what the profile must give.
-2. Run each stopped test **again, unchanged**. Its result is a normal result: it can be `verified`.
-3. Write the set-up as a step of the preparation (**The preparation**, below) in a copy of
-   `work/suite/lib/prepare.ts` (`mktemp /tmp/quality-inspector-stepin.XXXXXX`), `diff -u` it to
-   another `mktemp` file, and put the file back. The diff waits in the proposal (**Record and propose**).
+   - the values its `SKILL.md` names for this set-up, first;
+   - the operator credentials the profile declares (`operator_credentials`, each `E2E_<NAME>` of
+     `work/env/credentials.env` — [profile-contract.md](profile-contract.md)): the operator put them
+     there for the product to use;
+   - the lent model's placeholder (`QI_MODEL_KEY`, `QI_MODEL_BASE_URL`, `lend_model`);
+   - its sandbox accounts.
 
-The installation keeps the set-up until a reset. A red-green run resets before the baseline: do the
-same set-up on the baseline before its run, and note it there too.
+   Type a credential only as an `e2e` param, never into the prompt, a note or a file. Never a credential
+   you make up, never one from another place, never a value that decides what a criterion checks.
+   No such value → no step-in: the test stays `blocked`, and the blocker names what the profile must give.
+2. **The product refuses the value** (401 or 403, "invalid key", "connection failed"): do not stop at
+   the first one. Work it as a failure of your own ([autonomy.md](autonomy.md) → **Diagnosis**), at
+   most three repairs, each from another hypothesis:
+   - **Another value the profile gives** fits the same screen (the operator's key where the lent
+     model was refused, or the other way): use it.
+   - **The installation holds an old value**: the profile puts the credential in at install
+     (`{{cred:<NAME>}}`, a `@cred:<NAME>` overlay — [engines/helm-k3s](../engines/helm-k3s/README.md)
+     → Placeholders) and the operator changed `credentials.env` after the install. `env.sh up
+     <the build that is up>` renders the values again and upgrades in place when they changed; then
+     step in again. `env.sh reset`, then `up`, only when the upgrade did not take the new value and
+     the run resets anyway, or nothing waits on the data ([nested-env.md](nested-env.md) → **One
+     running product**).
+   - **The way out is closed**: the egress log denies the provider's host, or the gateway did not swap
+     the lent placeholder — not yours: `blocked`, owner `platform` or `profile`.
+
+   Every value refused → `blocked`, and the blocker names the value by its name (`E2E_<NAME>`, the
+   lent model), the answer the product gave (`HTTP 401`, never the value) and the one action: a valid
+   key in that line. When the operator fills it, the next run does the step-in again by itself.
+3. Run each stopped test **again, unchanged**. Its result is a normal result: it can be `verified`.
+4. **Add the set-up to the preparation yourself** (**The preparation**, below), so that a reset does
+   not bring the screen back: write the step in a copy of `work/suite/lib/prepare.ts`
+   (`mktemp /tmp/quality-inspector-stepin.XXXXXX`) — the value only as a param by its name —, `diff -u`
+   it to `work/maintenance/M-<k>.diff`, and copy it over the file once the re-run of step 3 passed the
+   point where the test stopped. A re-run that stops there again: put the file back, no step. Then
+   `maintenance.mjs close M-<k> applied` (**Record and tell**).
+
+The installation keeps the set-up until a reset; the preparation does it again after one. A red-green
+run resets before the baseline: the preparation does the set-up there too.
 
 ## A `flow` step-in — a copy of the test
 
@@ -58,7 +86,7 @@ when the run failed. In an issue run, the baseline runs the same copy.
 A screen you stepped over that stops the same test again is not stepped over a second time in that
 run: the entry stays `blocked`, with what you tried. There is no other limit.
 
-## Record and propose
+## Record and tell
 
 - **The entry** of each test that went on after the step-in gets `intervened`
   ([reporting.md](reporting.md) → Verdicts file): `{"kind": "setup" | "flow", "at": <the step number
@@ -68,19 +96,23 @@ run: the entry stays `blocked`, with what you tried. There is no other limit.
   test the operator has not accepted: its pass is never `verified` (an issue run: `inconclusive`, the
   note says the test passes with the step; a night: `needs-review`, `cause` `test`). Its fail inside the
   block is a real result: the check ran (`failed`, `regression`).
-- **The proposal**: one per obstacle. `maintenance.mjs open <first stopped test> --kind intervention
+- **The row**: one per obstacle. `maintenance.mjs open <first stopped test> --kind intervention
   --proposal prepare` (a `setup`) or `--proposal rewrite` (a `flow`), basis `<class>: <what the screen
-  asks>`; the diff becomes `work/maintenance/M-<k>.diff`. Write `M-<k>.json` with the file tool:
+  asks>`; the diff becomes `work/maintenance/M-<k>.diff`. A `setup` whose step you added closes at once,
+  `applied`: the run's summary says it in one line (`M-<k>: every run now <the step>`), and the
+  dashboard shows it under Settings → **The preparation** with **Remove it**. A `flow` stays open: a
+  proposal for a person. Write `M-<k>.json` with the file tool:
 
   ```json
   {"step_in": "setup", "saw": "The page shows “Connect an LLM provider first”.",
-   "did": "Connected the lent model in Settings → Providers.",
-   "step": "If the page asks to connect a model provider: connect the lent model in Settings → Providers.",
+   "did": "Connected CurveBender with the operator's key in Settings → Providers.",
+   "step": "If the page asks to connect a model provider: connect CurveBender with {LITELLM_CURVE_BENDER_TOKEN} in Settings → Providers.",
    "stopped": ["#117 AC-1", "#117 AC-2", "#120 AC-1"]}
   ```
 
   A screen that `work/LESSONS.md` already names as one-time (**The person decides**, "keep") opens no new proposal: step
-  in the same way and record it.
+  in the same way and record it. A screen whose step the operator removed (`LESSONS.md`, "remove") gets
+  the step-in and an open `prepare` proposal: you do not add that step again yourself.
 
 ## The person decides
 
@@ -90,6 +122,7 @@ run: the entry stays `blocked`, with what you tried. There is no other limit.
 | --- | --- | --- |
 | "accept M-<k>" (*Add it to the preparation*) | apply the diff to `work/suite/lib/prepare.ts`; run the stopped tests once (`--strict`) | `accepted` |
 | "accept M-<k>" (*Add the step to the test*) | apply the diff to the test file; `--strict` pass; the blocks did not change, so the `assert_hash` stays; a `HEALS.md` row with basis `operator M-<k>` | `accepted` |
+| "remove M-<k>" (*Remove it*, Settings → The preparation) | take the step out of `work/suite/lib/prepare.ts`; one dated line in `work/LESSONS.md`: `step-in setup removed: <the screen> (M-<k>)` | `removed` (from `applied` or `accepted`) |
 | "keep M-<k>" (*Leave it: it was one time*) | nothing changes; one dated line in `work/LESSONS.md`: `step-in <class>: <the screen> → <what you did> (M-<k>)`. The next time the screen shows, step in the same way and ask nothing | `kept` |
 | "rewrite M-<k>", "retire M-<k>" | as for any proposal | `rewritten`, `retired` |
 
@@ -107,6 +140,9 @@ it saves the session, so every run does them once, on the baseline and the candi
   then: 'connect the provider with the key {model_key}', params: ['model_key'] }
 ```
 
-`params` come only from the closed list in the file (the lent model: `model_key`, `model_base_url`,
-`model_kind`, which `scripts/suite.sh` exports); a step never holds a value of its own. Only an
-accepted proposal changes the file.
+`params` come only from the closed list in the file: the lent model (`model_key`, `model_base_url`,
+`model_kind`) and the operator credentials the profile declares, by name (`LITELLM_CURVE_BENDER_TOKEN`
+is the value of `E2E_LITELLM_CURVE_BENDER_TOKEN`), which `scripts/suite.sh` exports
+(`QI_OPERATOR_CREDENTIALS`); another name throws. A step never holds a value of its own. The file
+changes only by a `setup` step-in that worked (`applied`), an accepted proposal, or the operator's
+"remove M-<k>".

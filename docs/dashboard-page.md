@@ -81,7 +81,10 @@ new place is a page or a filter of these five tabs before it is a tab of its own
   to its proposal; the walk marks that step. The proposal's page (`intervention`): what it saw, what it
   did, the step it proposes and where it goes, the tests the same screen stopped, the diff folded;
   **Add it to the preparation** or **Add the step to the test** (`accept M-n`), **Leave it: it was one
-  time** (`keep M-n`), ⋯ **Rewrite**, **Retire**.
+  time** (`keep M-n`), ⋯ **Rewrite**, **Retire**. A `setup` step-in that worked opens no decision: its
+  step is in the preparation at once. Settings → **The preparation** lists each step every run does
+  after the sign-in (the catalog's `preparation`: an `applied` or `accepted` `prepare` row) — what
+  Quality Inspector saw and did, who added it — with **Remove it** (`remove M-n`).
 - **A report's way back**: a run's page names its test above the title (`← <test>`) — an issue's or a
   scenario's run its own test; a nightly run the test or check whose page opened it.
 - **Next run**, in words: a kept test with the nightly regression's next time (UTC), or *Not now: the

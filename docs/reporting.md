@@ -151,7 +151,7 @@ applies. A problem that does not show on a screenshot (an absent control, a wron
 API) gets no mark; leave `mark` out.
 
 **Where you stepped in — `intervened`.** A test that went on after a step-in carries it, on a pass
-too: `{kind, at, saw, did}` ([stepping-in.md](stepping-in.md) → **Record and propose**). The report and
+too: `{kind, at, saw, did}` ([stepping-in.md](stepping-in.md) → **Record and tell**). The report and
 the dashboard mark the result *Stepped in*, with what you saw and did.
 
 **What is wrong — `expected` and `wrong`.** Every entry that is not a pass gets both, in your own

@@ -9,10 +9,13 @@
 //                                      {{app_port}} filled from the credentials file, and
 //                                      {{model:key|kind|base_url}}, {{proxy:https|http|no}},
 //                                      {{gateway_ca}}, {{gateway_ip}}, {{env_url:<endpoint>}},
-//                                      {{env_scheme}} from the environment.
+//                                      {{env_scheme}} from the environment, and {{cred:NAME}} — an
+//                                      operator credential's E2E_<NAME> — from the credentials file.
 // An overlay whose `when` is "@model" applies while the agent lends its model (QI_MODEL_KEY);
 // "@sandbox:<id>" while that sandbox account's lines in $QI_ENV_DIR/credentials.env are all
 // filled (docs/profile-contract.md → `sandbox`), and its {{sandbox:<id>.<NAME>}} fill values;
+// "@cred:<NAME>" while the operator credential E2E_<NAME> is filled (docs/profile-contract.md →
+// `operator_credentials`): a key the operator changes reaches the product with the next `up`;
 // "@environment" while the product runs in a platform Environment (QI_NESTED_TARGET), whose
 // endpoints' addresses (QI_ENV_ENDPOINTS, {name: url}) fill {{env_url:<name>}} and {{env_scheme}}.
 // An overlay with `tags` (a regex) applies only to a build whose tag matches it (QI_BUILD, set
@@ -55,7 +58,8 @@ if (mode === 'config') {
   };
   const on = (w) => (w === '@model' ? !!process.env.QI_MODEL_KEY
     : w === '@environment' ? process.env.QI_NESTED_TARGET === 'environment'
-    : w.startsWith('@sandbox:') ? sandboxOn(w.slice(9)) : String(cfg[w] ?? '') !== '');
+    : w.startsWith('@sandbox:') ? sandboxOn(w.slice(9))
+    : w.startsWith('@cred:') ? String(cred[`E2E_${w.slice(6)}`] ?? '') !== '' : String(cfg[w] ?? '') !== '');
   for (const o of overlays) {
     if (!o.when) fail('an overlay needs `when`');
     const build = process.env.QI_BUILD ?? '';
@@ -81,6 +85,7 @@ if (mode === 'config') {
     .replace(/\{\{user:([A-Za-z0-9_]+)\.(username|password)\}\}/g, (_, u, f) => get(`E2E_USER_${u.toUpperCase()}_${f.toUpperCase()}`))
     .replace(/\{\{secret:([a-z0-9_]+)\}\}/g, (_, k) => get(`QI_SECRET_${k.toUpperCase()}`))
     .replace(/\{\{sandbox:([a-z][a-z0-9]*)\.([A-Z][A-Z0-9_]*)\}\}/g, (_, id, n) => get(sandboxVar(id, n)))
+    .replace(/\{\{cred:([A-Z][A-Z0-9_]{0,31})\}\}/g, (_, n) => get(`E2E_${n}`))
     .replace(/\{\{app_port\}\}/g, String(input.app_port ?? ''))
     .replace(/\{\{model:(key|kind|base_url)\}\}/g, (_, k) => e[`QI_MODEL_${k.toUpperCase()}`] ?? '')
     .replace(/\{\{proxy:(https|http|no)\}\}/g, (_, k) => proxy[k])

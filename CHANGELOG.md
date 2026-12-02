@@ -7,6 +7,29 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 3.79.0 — 2026-12-02
+
+**Upgrade:**
+1. Replace `work/suite/lib/prepare.ts` with `scripts/suite-skeleton/lib/prepare.ts`, and copy the entries of
+   the old file's `STEPS` list into the new one unchanged. Then `bash "$HOME/scripts/suite.sh" run
+   smoke-prepare --tag smoke` once: the sign-in setup must still pass. The preparation can now name an
+   operator credential the profile declares as a param (`{LITELLM_CURVE_BENDER_TOKEN}`); `suite.sh`
+   exports their names as `QI_OPERATOR_CREDENTIALS`.
+2. Nothing else to run: the dashboard page is read again on every load, and the next catalog build
+   adds `preparation`.
+3. **Behaviour change:** a `setup` step-in ([docs/stepping-in.md](docs/stepping-in.md)) uses the operator
+   credentials of `work/env/credentials.env` that the profile declares, beside the lent model. When the
+   product refuses a value, the agent diagnoses it: it tries the other values, renders the install again
+   with `env.sh up <build>` when a credential changed after the install, and blocks with the value's
+   name and the product's answer only when every value is refused. A step-in that worked goes into the
+   preparation at once, by the agent (`work/MAINTENANCE.md` state `applied`); the run's summary says it,
+   and Settings → **The preparation** lists it with **Remove it** (`remove M-<k>`, state `removed`). A
+   `flow` step-in still waits for a person's word. An open `prepare` proposal stays open for the operator.
+4. **New, optional for a profile:** the helm-k3s engine fills `{{cred:<NAME>}}` with an operator
+   credential and applies an overlay `when: "@cred:<NAME>"` while it is filled
+   ([engines/helm-k3s/README.md](engines/helm-k3s/README.md) → Placeholders), so a profile can give the
+   product a key at install, and a key the operator changes reaches the product with the next `env.sh up`.
+
 ## 3.78.0 — 2026-12-02
 
 **Upgrade:**
