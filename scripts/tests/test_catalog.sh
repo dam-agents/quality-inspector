@@ -612,7 +612,13 @@ assert "an intent test run by hand and in a feature run: in its history; a scena
 # at the time of the last; a record of another time stays its own run.
 echo '{"label":"rerun-issue-42-c3-1600-1","ref":"#42 AC-1","build":"c3","utc":"2026-10-14T16:00:01Z","trigger":{"via":"chat","why":"run #42 AC-1"},"results":{"AC-1":{"status":"failed","error":null}}}' > "$W/reruns/issue-42/rerun-issue-42-c3-1600-1.json"
 echo '{"label":"rerun-issue-42-c3-1600-2","ref":"#42 AC-2","build":"c3","utc":"2026-10-14T16:00:02Z","trigger":{"via":"chat","why":"run #42 AC-2"},"results":{"AC-2":{"status":"passed","error":null}}}' > "$W/reruns/issue-42/rerun-issue-42-c3-1600-2.json"
+# A run by hand is a run like any other: its suite run's steps are its report on the page (docs/catalog.md).
+mkdir -p "$W/suite/.e2e/runs/rerun-issue-42-c3-1600-1"
+echo '{"run":{"results":[{"tags":["issue-42","ac-1"],"status":"failed","attempts":[{"error":{"message":"the name stays old"},"steps":[{"api":"app.open","label":"/projects","status":"passed"},{"api":"agent.assert","label":"the new name shows","status":"failed"}]}]}]}}' > "$W/suite/.e2e/runs/rerun-issue-42-c3-1600-1/report.json"
 node "$SCRIPTS/catalog.mjs" >/dev/null; data="$(page_data)"
+assert "a run by hand shows its suite run's steps; a check whose suite run is gone says so" '[.runs[] | select(.type == "rerun" and .label == "rerun-issue-42-c3-1600")][0].rep.results
+  | (.["issue-42/AC-1"].c | .st == "failed" and (.steps | length) == 2 and (.err | test("the name stays old"))) and .["issue-42/AC-2"].c.st == "missing" and .["issue-42/AC-1"].b == null' "$data"
+rm -rf "$W/suite/.e2e/runs/rerun-issue-42-c3-1600-1"
 assert "the runs of one command by hand: one run, both checks, the last time, the refs as its scope" '([.runs[] | select(.type == "rerun" and (.label // "" | startswith("rerun-issue-42-c3-1600")))] | length == 1 and (.[0] | .utc == "2026-10-14T16:00:02Z" and .verdict == "failed" and .scope == "#42 AC-1, #42 AC-2" and .trigger.why == "run #42 AC-1, #42 AC-2" and ([.entries[].key] == ["issue-42/AC-1","issue-42/AC-2"])))
   and ([.runs[] | select(.type == "rerun" and .label == "rerun-issue-42-c3-1400")] | length == 1)
   and (.items[] | select(.key == "issue-42/AC-1") | [.history[] | select(.run == "rerun") | .utc] | index("2026-10-14T16:00:02Z") != null)' "$data"

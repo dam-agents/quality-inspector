@@ -30,6 +30,8 @@ authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 3. Each tab's help starts with a diagram of its flow (who acts at each step), and Tests, Runs and How it
    works show **The states of a result**: Passing, Failing, Needs a look, Blocked (Not testable among
    them) and Not run yet, what each means and what a person does next.
+4. **Behaviour change:** every run's steps, screenshots and video are on the dashboard, its report
+   published or not — a run by hand ("Run it again") and a feature run included, from their suite runs.
 
 ## 3.75.0 — 2026-12-01
 

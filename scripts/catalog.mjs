@@ -346,7 +346,8 @@ function readVerdicts(dir, okey, run, ref) {
 for (const n of ls(join(work, 'issues')).filter((x) => /^\d+$/.test(x))) readVerdicts(join(work, 'issues', n), `issue-${n}`, 'issue', `#${n}`);
 for (const s of ls(join(work, 'scenarios')).filter((x) => /^(S-\d+|P-[a-z0-9][a-z0-9-]*)$/.test(x))) readVerdicts(join(work, 'scenarios', s), scenKey(s), 'scenario', s);
 // Runs by hand (scripts/rerun.mjs, docs/on-demand.md → "run #N"): each criterion's raw result —
-// passed, failed or blocked — never a verdict, and no report of their own.
+// passed, failed or blocked — never a verdict. No published report: their report on the page is their
+// suite runs' steps, screenshots and video (`rep`, below), as for every run.
 const RERUN_REF = /^(?:#\d{1,7}(?: (?:AC|IN|EX)-\d{1,3})?|S-\d{1,6}(?: (?:AC|EX)-\d{1,3})?|P-[a-z0-9][a-z0-9-]{0,40}(?: (?:AC|EX)-\d{1,3})?)$/;
 const stemRef = (stem) => (stem.startsWith('issue-') ? `#${stem.slice(6)}` : stem.startsWith('profile-') ? `P-${stem.slice(8)}` : `S-${stem.slice(9)}`);
 // One "run <ref>, <ref>…" is one run: its records of one test (labels `…-<HHMM>-<position>`,
@@ -366,9 +367,12 @@ for (const stem of ls(join(work, 'reruns')).filter((x) => /^(issue-\d+|scenario-
   for (const g of groups.values()) {
     g.sort((a, b) => String(a.utc).localeCompare(String(b.utc)) || String(a.label).localeCompare(String(b.label), 'en', { numeric: true }));
     const last = g.at(-1), utc = last.utc, build = g[0].v.build ?? null;
-    const byKey = new Map();
-    for (const { v } of g) for (const [id, r] of Object.entries(v.results)) {
-      if (/^(AC|IN|EX)-\d+$/.test(id) && ['passed', 'failed', 'blocked'].includes(r?.status)) byKey.set(`${stem}/${id}`, { key: `${stem}/${id}`, value: r.status, cause: causeOf(r, false) });
+    const byKey = new Map(), evBy = {};
+    for (const { v, label } of g) for (const [id, r] of Object.entries(v.results)) {
+      if (!/^(AC|IN|EX)-\d+$/.test(id) || !['passed', 'failed', 'blocked'].includes(r?.status)) continue;
+      byKey.set(`${stem}/${id}`, { key: `${stem}/${id}`, value: r.status, cause: causeOf(r, false) });
+      // The suite run each result came from (rerun.mjs's <label>): its steps, screenshots and video.
+      if (label) evBy[`${stem}/${id}`] = label;
     }
     const entries = [...byKey.values()].sort((a, b) => a.key.localeCompare(b.key, 'en', { numeric: true }));
     for (const e of entries) addHist(e.key, { build, run: 'rerun', value: e.value, utc, cause: e.cause });
@@ -381,7 +385,10 @@ for (const stem of ls(join(work, 'reruns')).filter((x) => /^(issue-\d+|scenario-
     const trigger = triggerOf(g[0].v);
     if (trigger && g.length > 1 && scope) trigger.why = `run ${scope}`;
     runs.push({ type: 'rerun', ref: stemRef(stem), build, utc, verdict: worst, report: null, secs, cost_usd: costs.length ? Math.round(costs.reduce((a, b) => a + b, 0) * 100) / 100 : null, trigger,
-      label: g.length > 1 ? last.batch : last.label, entries, scope });
+      label: g.length > 1 ? last.batch : last.label, entries, scope,
+      // A run by hand is a run like any other (`suite.sh run … --evidence full`): its report on the page
+      // is its suite runs' steps, screenshots and video, per check (below, `rep`).
+      _ev: { c: null, b: null, x: null, by: evBy } });
   }
 }
 
@@ -396,8 +403,9 @@ for (const dir of ls(join(work, 'reruns')).filter((x) => /^feature-[a-z0-9][a-z0
       .map(([k, r]) => ({ key: k, value: r.status, cause: causeOf(r, false) }));
     for (const e of entries) addHist(e.key, { build: v.build ?? null, run: 'feature', value: e.value, utc, cause: e.cause });
     const worst = entries.map((e) => e.value).sort((a, b) => rank(a) - rank(b))[0] ?? null;
+    const label = /^[A-Za-z0-9._-]{1,120}$/.test(String(v.label)) ? v.label : null;
     runs.push({ type: 'feature', ref: dir.slice(8), build: v.build ?? null, utc, verdict: worst, report: null, secs: secsOf(v, utc), cost_usd: costOf(v), trigger: triggerOf(v),
-      label: /^[A-Za-z0-9._-]{1,120}$/.test(String(v.label)) ? v.label : null, entries });
+      label, entries, _ev: { c: null, b: null, x: null, by: label ? Object.fromEntries(entries.map((e) => [e.key, label])) : {} } });
   }
 }
 
@@ -1080,12 +1088,14 @@ function sideOf(label, key, mark = null) {
 let repUsed = 0; let repCut = 0;
 for (const r of runs) {
   const ev = r._ev; delete r._ev;
-  if (!ev || !r.report || (!ev.c && !ev.x)) continue;
+  // Every run's evidence is on the page, published as a report or not (docs/catalog.md → Content): its
+  // suite runs' steps, screenshots and video. A run by hand names its suite run per check (`ev.by`).
+  if (!ev || (!ev.c && !ev.x && !Object.keys(ev.by ?? {}).length)) continue;
   const mark = repShots.length;
   const results = {};
   for (const e of r.entries) {
     const ex = /\/EX-\d+$/.test(e.key);
-    const c = sideOf(ex ? ev.x : ev.c, e.key, e._mark); const b = ex ? null : sideOf(ev.b, e.key);
+    const c = sideOf(ev.by?.[e.key] ?? (ex ? ev.x : ev.c), e.key, e._mark); const b = ex || ev.by ? null : sideOf(ev.b, e.key);
     if (c || b) results[e.key] = { c, b };
   }
   const size = Buffer.byteLength(JSON.stringify(results));

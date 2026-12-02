@@ -272,6 +272,8 @@ and the screen at the failure `fail: true`, so the new page shows the steps with
 failed). Previous and next walk the reports of the same issue, scenario or night; "The test run"
 returns to the run's panel. The video does not fit in the page: the report artifact keeps it, and
 the panel's "The video and all screenshots" opens it (a link in a new tab, or the "private" mark).
+Every run has it, its report published as an artifact or not: a run by hand and a feature run too,
+from the suite run its record names (`label`, one per check of a "run <ref>, <ref>…"; no baseline side).
 `catalog.mjs` reads it from the run's `candidate_run`, `baseline_run` and `explorations_run`
 (a night's `regression-<candidate>` when its file names none) — the e2e `report.json` of each, by
 the result's tags, as `render-report.mjs` does: steps capped at 60, labels at 200 characters, the

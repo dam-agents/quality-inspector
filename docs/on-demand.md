@@ -134,7 +134,8 @@ session ([persistence.md](persistence.md) → **Handoff**) — never refused wit
   `env.sh unlock operator`. Answer with each criterion's result (`passed`, `failed` with its
   message, `blocked`) and the run's screenshots of a failure. It is never a verdict: no
   criteria, no verdicts file, no comment, no tier or `work/QA.md` change. Then the catalog
-  ([catalog.md](catalog.md) → Build and publish) — the result shows in the history as "Manual run".
+  ([catalog.md](catalog.md) → Build and publish) — the result shows in the history as "Manual run",
+  and its report on the dashboard has the run's steps, screenshots and video like any other run.
   **"run <ref>, <ref>…"** (2 to 20 of these refs, the dashboard's "Run it again" for a selection,
   a filter or a run's failed test cases) is the same under one lock: per ref in its order one
   `suite.sh run` (its label ends in `-<position>`, so two refs of one file never share a run dir)
