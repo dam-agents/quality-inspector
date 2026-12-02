@@ -3941,8 +3941,22 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     if (!list.length) return "";
     const WORD = { queued: "Waiting for Quality Inspector", started: "Quality Inspector works on it", done: "Done", failed: "Did not work" };
     return `<div class="qi-jobs">${list.map((j) => `<div class="qi-job" data-s="${esc(j.state)}">${j.state === "queued" || j.state === "started" ? '<span class="spin"></span>' : ""}<div><b>${esc(j.label || j.command)}</b> <span class="num">${esc(j.id)}</span>
-      <span class="k"> · ${esc(WORD[j.state] || j.state)} · ${esc(j.by)} · ${esc(ago(j.finished || j.started || j.utc))}</span>${j.text ? `<p>${esc(j.text)}</p>` : ""}</div></div>`).join("")}</div>`;
+      <span class="k"> · ${esc(WORD[j.state] || j.state)} · ${esc(j.by)} · ${esc(ago(j.finished || j.started || j.utc))}</span>${j.text ? `<p>${esc(j.text)}</p>` : ""}${resendable(j) ? `<p class="k">Quality Inspector did not start it. <button class="anchor" data-job-ping="${esc(j.id)}" data-tip="Sends the job to Quality Inspector again. The first message did not start it.">Send again</button></p>` : ""}</div></div>`).join("")}</div>`;
   }
+  // The page sends a job's ping once, and it can be lost (docs/dashboard-page.md → Commands): a job that
+  // waits RESEND_MIN after its last ping gets Send again — for who pressed it, or an admin. The hourly
+  // run hands on a job that waits longer (docs/persistence.md → A job that waits).
+  const RESEND_MIN = 2;
+  const resendable = (j) => j.state === "queued" && (j.mine || S.me?.role === "admin") && Date.now() - new Date(j.sent || j.utc) >= RESEND_MIN * 60e3;
+  document.addEventListener("click", guard(async (e) => {
+    const b = e.target.closest?.("[data-job-ping]"); if (!b) return;
+    b.disabled = true;
+    try {
+      const r = await api("POST", `/api/jobs/${encodeURIComponent(b.dataset.jobPing)}/ping`, {});
+      const j = J.list.find((x) => x.id === r.id); if (j) j.sent = r.sent;
+      toast(`Sent again: ${j?.label || r.id}. The bell tells you when it is done.`);
+    } finally { S.quiet = true; renderDetail(); S.quiet = false; }
+  }));
   // ---------- notifications ----------
   const N = { list: [], unread_mine: 0, tab: store.get("qi-notes-tab") || "mine", drawn: "" };
   async function loadNotes() { try { const r = await api("GET", "/api/notifications"); N.list = r.notifications || []; N.unread_mine = r.unread_mine || 0; } catch { /* the next poll */ } }

@@ -146,8 +146,9 @@ session ([persistence.md](persistence.md) → **Handoff**) — never refused wit
 - **"do dashboard job J-<n>"** — work a person gave with a press of the dashboard
   ([dashboard-page.md](dashboard-page.md) → Commands). `node "$HOME/scripts/dashboard/jobs.mjs" show J-<n>`
   gives its command (one of the page's own, its shape checked by the server), the button's label, the
-  person's `note` where the command takes one ("revise issue draft": what to change; "correct S-<k>": what the scenario should expect) and the role of who pressed (admin, developer or tester; never an email), and `may`. `may: false` — the
-  role may not give it, or it ran already: `jobs.mjs fail J-<n> <file>` with why, end. Else `jobs.mjs
+  person's `note` where the command takes one ("revise issue draft": what to change; "correct S-<k>": what the scenario should expect) and the role of who pressed (admin, developer or tester; never an email), its `state` and `may`. `state` not `queued` —
+  it runs or ran already (its ping came twice: **Send again**, a run's handoff): end, write nothing. `may: false` — the
+  role may not give it: `jobs.mjs fail J-<n> <file>` with why, end. Else `jobs.mjs
   start J-<n>`, then do the command as the request of this file says, as the operator's: **the press
   was the yes** — the page asked before a delete, an issue opened on GitHub, a retire or a demote — so
   no step asks again; a step that would ask for a choice takes the page's own (a bug issue's draft

@@ -212,6 +212,21 @@ assert_eq "not a notification's id: refused" 400 "$(code "${DV[@]}" -X POST -d '
 call "${DV[@]}" -X POST "$U/api/notifications/seen" >/dev/null
 assert "read every one" '.unread_mine == 0 and .unread == 0' "$(call "${DV[@]}" "$U/api/notifications")"
 assert "another person's stay unread" '.notifications | map(select(.id == "job:J-1"))[0].unread == true' "$(call "${OP[@]}" "$U/api/notifications")"
+# Send again (docs/dashboard-page.md → Commands): the presser's or an admin's, for a job that still waits,
+# at most once a minute; recorded as `pinged`, which changes no state.
+printf '{"id":"J-5","utc":"%s","event":"queued","command":"run #42 AC-1","label":"Run it again","item":"issue-42/AC-1","role":"developer","platform":"viewer","email":"dev@example.com"}\n' \
+  "$(date -u -d "@$(( $(date -u +%s) - 600 ))" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$(( $(date -u +%s) - 600 ))" +%Y-%m-%dT%H:%M:%SZ)" >> "$W/dashboard/jobs.jsonl"
+assert_eq "another person's job: no Send again" 403 "$(code "${VW[@]}" -X POST "$U/api/jobs/J-5/ping")"
+assert "the presser's Send again: the ping again" '.id == "J-5" and .ping == "do dashboard job J-5" and (.sent | test("^20"))' "$(call "${DV[@]}" -X POST "$U/api/jobs/J-5/ping")"
+assert_eq "again at once: refused" 409 "$(code "${AD[@]}" -X POST "$U/api/jobs/J-5/ping")"
+assert "the job still waits, its ping new" '(.jobs | map(select(.id == "J-5"))[0] | .state == "queued" and .sent > .utc)' "$(call "${DV[@]}" "$U/api/jobs")"
+assert_eq "a job that ended: no Send again" 409 "$(code "${OP[@]}" -X POST "$U/api/jobs/J-1/ping")"
+assert_eq "no such job" 404 "$(code "${OP[@]}" -X POST "$U/api/jobs/J-99/ping")"
+assert_eq "not a job's number" 404 "$(code "${OP[@]}" -X POST "$U/api/jobs/x/ping")"
+assert "the agent: just sent, so it does not wait" '.due == [] and .stuck == []' "$(J waiting)"
+assert "the agent: still queued, may" '.state == "queued" and .may == true' "$(J show J-5)"
+J start J-5 >/dev/null; J start J-5 >/dev/null 2>&1; assert_eq "its second ping finds it started" 2 "$?"
+assert "a job queued after it keeps its number" '.id == "J-6"' "$(CMD='promote #42' job "${DV[@]}")"
 
 post() { call "$@" -H 'content-type: application/json' -X POST "$U/api/commands" -d "$(jq -nc --arg c "$CMD" '{command:$c}')"; }
 CMD='promote #42'

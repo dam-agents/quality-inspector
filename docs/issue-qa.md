@@ -153,6 +153,8 @@ work the same way ([nested-env.md](nested-env.md) → **Budgets**).
 - Every `issues_due` entry ended `reported`, `report_pending` (delivery failed, logged),
   or restored with an `issue_abort` event. Every `scenarios_due` entry ended `reported`,
   `report_pending` or `queued`, never `in_progress` ([scenarios.md](scenarios.md)).
+- Every `jobs_due` entry was handed on and recorded (`jobs.mjs handoff`), or its refusal said; every
+  `jobs_stuck` entry failed with why ([persistence.md](persistence.md) → **A job that waits**).
 - Every send of this run has its `intent` and `done`/`failed` ledger lines
   ([logging.md](logging.md) → **Ledger of external writes**).
 - `criteria-<ac_hash>.md`, `intent-<ac_hash>.md` (with its judge's answer) and `explorations-<ac_hash>.md` predate the first test file edit of this run.

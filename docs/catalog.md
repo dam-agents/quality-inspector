@@ -414,8 +414,10 @@ published once, and asks the server for everything it shows.
   command (not one `/api/act` does) the caller's role may give, recorded as `J-<n>` with the role, the
   button's label and the open item in `work/dashboard/jobs.jsonl` (`scripts/lib/jobs.mjs`; the same 20 in
   10 minutes); its ping `do dashboard job J-<n>`, whose state `scripts/dashboard/jobs.mjs` writes
-  ([on-demand.md](on-demand.md)); `GET /api/jobs` — the newest 80, each with its state and its end's text,
-  whose as "you" or a role, never another's email. `GET /api/people` — the roles, how many people hold
+  ([on-demand.md](on-demand.md)); `GET /api/jobs` — the newest 80, each with its state, its end's text and
+  when its ping last went (`sent`), whose as "you" or a role, never another's email; `POST /api/jobs/J-<n>/ping`
+  — Send again: the ping of a job that still waits, for its presser or an admin, at most once a minute
+  (recorded as `pinged`). `GET /api/people` — the roles, how many people hold
   each and, for an admin, the roster; `POST /api/people` — `{email, role}` or `{email, role: null}`, an
   admin's change, written at once. `GET /api/notifications` — the caller's last 30 days, newest first, at
   most 50, built from what the server keeps (a job that ended, an answer to the caller's question, a run

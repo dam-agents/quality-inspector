@@ -21,6 +21,8 @@
 //   POST /api/jobs            {command, label?, item?, note?}: work for Quality Inspector, a job J-<n> recorded with
 //                             who pressed and their role (lib/jobs.mjs); its ping `do dashboard job J-<n>`
 //   GET  /api/jobs            the newest jobs, each with its state; whose: "you" or a role, never an email
+//   POST /api/jobs/J-<n>/ping a job that still waits: its ping again (Send again) — the presser's or an
+//                             admin's, at most once a RESEND_S; recorded (`pinged`, via page)
 //   GET  /api/people          the roster (lib/people.mjs; an admin sees the emails)
 //   POST /api/people          {email, role|null}: an admin gives a person a role, or takes the row out
 //   GET  /api/notifications   what happened in the last 30 days, newest first, read or not, for the caller
@@ -39,7 +41,7 @@ import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { changeCollection } from '../lib/collections.mjs';
 import { changeProblem, dismissedProblems, orderedRuns } from '../lib/problems.mjs';
-import { jobs as jobsOf, queue as queueJob, STATES as JOB_STATES } from '../lib/jobs.mjs';
+import { jobs as jobsOf, queue as queueJob, ping as pingJob, lastSent, JOB_RE, STATES as JOB_STATES } from '../lib/jobs.mjs';
 import { may, people, roleOf, setRole, ROLES } from '../lib/people.mjs';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
@@ -307,11 +309,13 @@ function record(who, text) {
 // ------------------------------------------------------------------ roles, jobs, notifications
 // The ping of a job: never a command of its own from the chat or the old commands route.
 const JOB_PING = /^do dashboard job /;
+// A job's ping goes again (Send again) no sooner than this after the last one.
+const RESEND_S = 60;
 const refusal = (access) => (access === 'viewer' ? 'You can read the dashboard and ask questions. An admin gives you a role to do more.'
   : 'Only an admin does this. Ask an admin.');
 // A job as the page shows it: whose is "you" or a role, never another person's email.
 const jobView = (j, who) => ({ id: j.id, utc: j.utc, command: j.command, label: j.label, item: j.item, state: j.state, state_word: JOB_STATES[j.state],
-  started: j.started, finished: j.finished, text: j.text, mine: !!who.email && j.email === who.email, by: !!who.email && j.email === who.email ? 'you' : `a${j.role === 'admin' ? 'n' : ''} ${j.role}` });
+  sent: lastSent(j), started: j.started, finished: j.finished, text: j.text, mine: !!who.email && j.email === who.email, by: !!who.email && j.email === who.email ? 'you' : `a${j.role === 'admin' ? 'n' : ''} ${j.role}` });
 const readNotes = () => { try { const o = JSON.parse(read(NOTES) ?? '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } };
 // What happened in the last 30 days, built from what the server keeps anyway (docs/dashboard-page.md →
 // Notifications): a job ended, a question answered, a run finished. For you: the caller's own jobs and
@@ -494,6 +498,21 @@ async function route(req, res, url, who) {
     const id = queueJob(JOBS, { command, label: clean(b.label, 80), item: clean(b.item, 200), note: clean(b.note, 1000), role: who.access, platform: who.role, email: who.email }, utc());
     log('info', 'dashboard_job', `${id} from ${who.access}`);
     return send(res, 201, { id, ping: `do dashboard job ${id}` });
+  }
+  // Send again (docs/dashboard-page.md → Commands): the page's ping is sent once and can be lost; a job that
+  // still waits gets it again from its presser or an admin, never sooner than RESEND_S after the last.
+  if (m === 'POST' && p[1] === 'jobs' && JOB_RE.test(p[2] ?? '') && p[3] === 'ping' && !p[4]) {
+    const j = jobsOf(JOBS).find((x) => x.id === p[2]);
+    if (!j) throw new Said(404, 'There is no such job.');
+    const mine = !!who.email && j.email === who.email;
+    if (!mine && who.access !== 'admin') throw new Said(403, 'Only who pressed it, or an admin, sends it again.');
+    if (j.state !== 'queued') throw new Said(409, 'Quality Inspector started it already.');
+    const ago = Math.floor((Date.now() - Date.parse(lastSent(j))) / 1000);
+    if (ago < RESEND_S) throw new Said(409, `It went ${ago} s ago. Wait a minute, then send it again.`);
+    spend(who.email || who.sub || who.role);
+    const r = pingJob(JOBS, j.id, 'page', utc());
+    log('info', 'dashboard_job_ping', `${j.id} from ${who.access}`);
+    return send(res, 200, { id: j.id, sent: r.pinged, ping: `do dashboard job ${j.id}` });
   }
   if (m === 'GET' && p[1] === 'jobs' && !p[2]) return send(res, 200, { jobs: jobsOf(JOBS).slice(-80).reverse().map((j) => jobView(j, who)) });
   if (m === 'GET' && p[1] === 'people' && !p[2]) {

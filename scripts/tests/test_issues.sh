@@ -99,7 +99,32 @@ assert_eq "hash ignores prose outside Done when and whitespace" "$a" "$b"
 mkdir -p "$WORK_DIR/env"; echo "regression $(iso_ago 5)" > "$WORK_DIR/env/LOCK"
 out="$(bash "$SCRIPTS/preflight.sh" issues)"
 assert "busy environment is idle" '.nothing_to_do==true and (.error // "") == "" and .title == "Issues run: nothing to do"' "$out"
+# A dashboard job whose ping was lost (docs/persistence.md → A job that waits): handed on even while
+# the environment is busy; a fresh one, a started one and one already handed on lately wait; one
+# handed on three times is stuck.
+mkdir -p "$WORK_DIR/dashboard"
+q() { printf '{"id":"%s","utc":"%s","event":"queued","command":"run #7 AC-1","role":"admin","platform":"owner","email":null}\n' "$1" "$(iso_ago "$2")"; }
+pg() { printf '{"id":"%s","utc":"%s","event":"pinged","via":"%s"}\n' "$1" "$(iso_ago "$2")" "$3"; }
+{ q J-1 30; q J-2 5; q J-3 90; printf '{"id":"J-3","utc":"%s","event":"started"}\n' "$(iso_ago 80)"
+  q J-4 120; pg J-4 10 run; q J-5 300; pg J-5 200 run; pg J-5 120 run; pg J-5 60 run; q J-6 40; pg J-6 20 page; } > "$WORK_DIR/dashboard/jobs.jsonl"
+out="$(bash "$SCRIPTS/preflight.sh" issues)"
+assert "busy environment: the waiting job is handed on" '.nothing_to_do == false and (.jobs_due | map(.id)) == ["J-1", "J-6"] and (.jobs_due[0].waited_min >= 29)
+  and (.jobs_stuck | map(.id)) == ["J-5"] and .jobs_stuck[0].handoffs == 3 and (has("issues_due") | not)
+  and .title == "Hand on dashboard job J-1 · Hand on dashboard job J-6 · Close dashboard job J-5"' "$out"
 rm -f "$WORK_DIR/env/LOCK"
+out="$(bash "$SCRIPTS/preflight.sh" issues)"
+assert "free environment: the jobs beside the issues" '(.jobs_due | map(.id)) == ["J-1", "J-6"] and (.jobs_stuck | map(.id)) == ["J-5"] and (.issues_due | length) >= 1' "$out"
+WORK_DIR="$WORK_DIR" node "$SCRIPTS/dashboard/jobs.mjs" handoff J-1 >/dev/null; assert_eq "a handoff is recorded" 0 "$?"
+WORK_DIR="$WORK_DIR" node "$SCRIPTS/dashboard/jobs.mjs" handoff J-3 >/dev/null 2>&1; assert_eq "a started job is not handed on" 2 "$?"
+assert "handed on: it waits again" '(.due | map(.id)) == ["J-6"]' "$(WORK_DIR="$WORK_DIR" node "$SCRIPTS/dashboard/jobs.mjs" waiting)"
+printf '{"id":"J-6","utc":"%s","event":"started"}\n' "$(iso_ago 1)" >> "$WORK_DIR/dashboard/jobs.jsonl"
+WORK_DIR="$WORK_DIR" node "$SCRIPTS/dashboard/jobs.mjs" fail J-5 /dev/null >/dev/null 2>&1; assert_eq "a stuck job fails only with why" 2 "$?"
+printf 'Quality Inspector could not start this job.\n' > "$WORK_DIR/why.txt"
+WORK_DIR="$WORK_DIR" node "$SCRIPTS/dashboard/jobs.mjs" fail J-5 "$WORK_DIR/why.txt" >/dev/null; assert_eq "a stuck job fails" 0 "$?"
+echo "regression $(iso_ago 5)" > "$WORK_DIR/env/LOCK"
+out="$(bash "$SCRIPTS/preflight.sh" issues)"
+assert "nothing waits: the busy run is idle again" '.nothing_to_do == true and (has("jobs_due") | not)' "$out"
+rm -f "$WORK_DIR/env/LOCK" "$WORK_DIR/dashboard/jobs.jsonl" "$WORK_DIR/why.txt"
 
 # the cap defers the rest
 seed_work 1
