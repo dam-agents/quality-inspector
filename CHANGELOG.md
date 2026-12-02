@@ -7,6 +7,12 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 3.77.0 — 2026-12-02
+
+**Upgrade:**
+1. Nothing to run: the page is read again on every load. A click on a notification in the bell goes to
+   what it is about and makes it flash ([docs/dashboard-page.md](docs/dashboard-page.md) → Notifications).
+
 ## 3.76.0 — 2026-12-02
 
 **Upgrade:**

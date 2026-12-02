@@ -280,8 +280,12 @@ new place is a page or a filter of these five tabs before it is a tab of its own
   answer to the person's question (*Quality Inspector answered your question*, the question's words), or
   a run (*Nightly regression finished: 2 problems*, its summary). **For you** (the bell opens on it): the
   person's own jobs and questions; **All** adds the runs and everyone's jobs, whose as a role, never an
-  email. The red count is the unread rows For you. A click opens the row's item and reads it; **Mark as
-  read** reads every one, for that person alone (`work/dashboard/notes.json`). A row is at most three
+  email. The red count is the unread rows For you. A click reads the row and goes to what it is about,
+  as on Design Desk: the item's tab, its part of the tab and its page open, and the item flashes (a ring
+  and a tint, 3 seconds; with reduced motion only a ring). A check opens in its dialog over its test, a
+  run's result opens in its run. An answer opens the place where the person asked, with the chat open at
+  that answer. A job with no item goes to Settings for a setting, else to Runs. An item that is gone
+  shows a message. **Mark as read** reads every one, for that person alone (`work/dashboard/notes.json`). A row is at most three
   lines: what and who with how long ago, then what was said, cut with ….
 - **Ask for a test** — the header's button, and a screen's on Product — opens one dialog with three
   kinds; the kind last used opens next time, a screen's button opens the second with its address:
