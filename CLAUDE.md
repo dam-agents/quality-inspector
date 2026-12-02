@@ -85,7 +85,7 @@ Only `profile` and `target_repo` are required; every other key has a working def
 - `max_issues_per_run` (`1`), `lock_ttl_min` (`180`; the lock's fallback — [docs/nested-env.md](docs/nested-env.md)), `display_name` (cosmetic),
   `e2e_version` (`0.21.3`), `e2e_web_version` (`0.15.3`), `e2e_model` (`claude-sonnet-5`) — [docs/test-authoring.md](docs/test-authoring.md).
 - `confirm_regressions` (`disabled`; one more install, 15–25 min, per night with a regression), `bisect_max_steps` (`0` = off; up to that many more) — [docs/triage.md](docs/triage.md) → **Order of work**.
-- `audit_report` (`enabled`), `log_level` (`info` | `debug`), `media_retention_days` (`14`; undelivered evidence is never deleted).
+- `audit_report` (`enabled`), `log_level` (`info` | `debug`), `media_retention_days` (`14`; undelivered evidence and a run by hand's raw run are never deleted).
 - `work_repo` — a **private** `[<host>/]<owner>/<repo>`, never the target or its fork: the Stop hook backs `work/` up to it
   after every turn; unset = local-only. Never read back but by a restore ([docs/persistence.md](docs/persistence.md) → **Backup & restore**).
 - `explorations` (`enabled`), `max_explorations_per_ac` (`3`; `0` = none) — checks beyond the ACs, outside every verdict ([docs/explorations.md](docs/explorations.md)); invalid → default.

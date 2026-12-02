@@ -32,6 +32,8 @@ authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
    them) and Not run yet, what each means and what a person does next.
 4. **Behaviour change:** every run's steps, screenshots and video are on the dashboard, its report
    published or not — a run by hand ("Run it again") and a feature run included, from their suite runs.
+   The daily media sweep keeps the raw run of a run by hand or a feature run while its record in
+   `work/reruns/` stays: it is that run's only evidence. `work/suite/.e2e/runs/` grows with them.
 
 ## 3.75.0 — 2026-12-01
 
