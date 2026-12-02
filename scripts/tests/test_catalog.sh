@@ -559,7 +559,7 @@ assert_eq "discuss with a question: printable, one line, at most 1000 characters
 # docs/maintenance.md): a malformed feature id and a closed proposal stay out; a feature run joins the
 # runs and the history with its criteria's raw results, a malformed key dropped.
 printf '# Features\n\n| feature | name | aliases | members | updated_utc |\n| --- | --- | --- | --- | --- |\n| renaming | Renaming projects | Přejmenování | #42 AC-1, S-7 | 2026-10-20T00:00:00Z |\n| Bad Id | x | - | #42 | - |\n' > "$W/FEATURES.md"
-printf '# Maintenance\n\n| id | test | kind | build | basis | proposal | state | opened_utc | closed_utc |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| M-1 | #42 AC-1 | needs-review | c3 | ui-map: tab moved | heal | open | 2026-10-20T00:00:00Z | - |\n| M-2 | S-7 | drift | c3 | x | re-promote | kept | 2026-10-20T00:00:00Z | 2026-10-21T00:00:00Z |\n| M-3 | #42 AC-2 | rework | c3 | no specification: the Export button is gone | rewrite | open | 2026-10-20T00:00:00Z | - |\n| M-4 | S-7 AC-1 | rework | c3 | #9 | rewrite | open | 2026-10-20T00:00:00Z | - |\n| M-5 | #42 IN-1 | rework | c3 | x | rewrite | open | 2026-10-20T00:00:00Z | - |\n' > "$W/MAINTENANCE.md"
+printf '# Maintenance\n\n| id | test | kind | build | basis | proposal | state | opened_utc | closed_utc |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| M-1 | #42 AC-1 | needs-review | c3 | ui-map: tab moved | heal | open | 2026-10-20T00:00:00Z | - |\n| M-2 | S-7 | drift | c3 | x | re-promote | kept | 2026-10-20T00:00:00Z | 2026-10-21T00:00:00Z |\n| M-3 | #42 AC-2 | rework | c3 | no specification: the Export button is gone | rewrite | open | 2026-10-20T00:00:00Z | - |\n| M-4 | S-7 AC-1 | rework | c3 | #9 | rewrite | open | 2026-10-20T00:00:00Z | - |\n| M-5 | #42 IN-1 | rework | c3 | x | rewrite | open | 2026-10-20T00:00:00Z | - |\n| M-6 | #42 AC-1 | intervention | c3 | setup: connect a provider | prepare | applied | 2026-10-20T00:00:00Z | 2026-10-20T01:00:00Z |\n| M-7 | #42 AC-2 | intervention | c3 | setup: a tour | prepare | removed | 2026-10-20T00:00:00Z | 2026-10-21T00:00:00Z |\n| M-8 | #42 AC-2 | intervention | c3 | flow: a dialog | rewrite | accepted | 2026-10-20T00:00:00Z | 2026-10-21T00:00:00Z |\n' > "$W/MAINTENANCE.md"
 # A rework's details (docs/maintenance.md → The proposal's details): spec false keeps no reason; a reason
 # without a number is dropped, and spec true with none left reads as false; a file of another shape is out.
 mkdir -p "$W/maintenance"
@@ -567,6 +567,7 @@ echo '{"spec":false,"because":[{"issue":9,"quote":"q"}],"before":["Open /project
 printf -- '--- a/x.e2e.ts\n+++ b/x.e2e.ts\n-  await click("Export")\n+  await click("Share")\n' > "$W/maintenance/M-3.diff"
 echo '{"spec":true,"because":[{"issue":"9","quote":"no number"},{"pr":12,"quote":"The export becomes a share link."}],"before":[],"after":["a"]}' > "$W/maintenance/M-4.json"
 echo '{"spec":"yes"}' > "$W/maintenance/M-5.json"
+echo '{"step_in":"setup","saw":"The page asks to connect a provider.","did":"Connected CurveBender.","step":"If the page asks to connect a model provider: connect CurveBender with {CB_KEY}.","stopped":["#42 AC-1"]}' > "$W/maintenance/M-6.json"
 mkdir -p "$W/reruns/feature-renaming"
 echo '{"label":"feature-renaming-c3-1300","feature":"renaming","build":"c3","utc":"2026-10-14T13:00:00Z","results":{"issue-42/AC-1":{"status":"passed","error":null},"../x/AC-1":{"status":"failed"}}}' > "$W/reruns/feature-renaming/feature-renaming-c3-1300.json"
 node "$SCRIPTS/catalog.mjs" >/dev/null; assert_eq "a build with features, maintenance and a feature run" 0 "$?"
@@ -577,6 +578,10 @@ assert "maintenance: the open proposals only" '[.maintenance[] | .id + ":" + .te
 assert "a rework's details: no specification, its steps, its diff; a reason with a number only; another shape left out" '(.maintenance[1] | .spec == false and .because == [] and .before == ["Open /projects","Click Export"] and .after == ["Open /projects","Click Share"] and .found == "The share menu." and (.diff | contains("+  await click(\"Share\")")))
   and (.maintenance[2] | .spec == true and .because == [{"pr":12,"quote":"The export becomes a share link."}] and .found == null and (has("diff") | not))
   and (.maintenance[3] | has("spec") | not)' "$data"
+# The preparation (docs/stepping-in.md → The preparation): a step-in's prepare row the agent applied or a
+# person accepted, with its words; a removed one and a flow step are not in it.
+assert "preparation: the applied and accepted prepare steps only, with their words" '[.preparation[] | .id + ":" + .state] == ["M-6:applied"]
+  and .preparation[0].step == "If the page asks to connect a model provider: connect CurveBender with {CB_KEY}." and .preparation[0].utc == "2026-10-20T01:00:00Z"' "$data"
 assert "a feature run: in the runs and the history" '([.runs[] | select(.type == "feature")] | length == 1 and .[0].ref == "renaming" and .[0].entries == [{"key":"issue-42/AC-1","value":"passed","cause":null}])
   and (.items[] | select(.key == "issue-42/AC-1") | [.history[] | select(.run == "feature")] | length == 1)' "$data"
 
@@ -745,7 +750,7 @@ assert "over its text budget a run keeps only its link" '[.runs[] | select(.rep)
 assert "a note says so" '.notes | any(test("older report\\(s\\) not on the page"))' "$out"
 
 # What was expected and what was there instead (docs/reporting.md → What is wrong), on a result that is
-# not a pass; where the agent stepped in (docs/stepping-in.md → Record and propose), on a pass too, and an
+# not a pass; where the agent stepped in (docs/stepping-in.md → Record and tell), on a pass too, and an
 # unknown class of it dropped.
 jq '.acs += [{"scenario":"S-7","id":"AC-1","verdict":"regression","cause":"product","expected":"The list shows the uploaded file.","wrong":"The list is empty after the upload."}]' \
   "$W/regression/c2/verdicts.json" > "$W/v.tmp" && mv "$W/v.tmp" "$W/regression/c2/verdicts.json"

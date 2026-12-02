@@ -127,6 +127,15 @@ printf 'E2E_SANDBOX_SLACK_BOT_TOKEN="xoxb-1"\nE2E_SANDBOX_SLACK_APP_TOKEN=\n' >>
 assert "a sandbox line still empty, overlay off" 'has("slack") | not' "$(rs)"
 sed -i.bak 's/^E2E_SANDBOX_SLACK_APP_TOKEN=$/export E2E_SANDBOX_SLACK_APP_TOKEN=xapp-2/' "$SBE/credentials.env"
 assert "every sandbox line filled, overlay on" '.slack == {"bot":"xoxb-1","app":"xapp-2"}' "$(rs)"
+# An operator credential (docs/profile-contract.md → operator_credentials): its overlay is on only
+# while its E2E_<NAME> line is filled, and {{cred:<NAME>}} takes the value.
+crcfg() { cfg oci | jq -c '.overlays += [{when:"@cred:CB_API_KEY", values:{llm2:{key:"{{cred:CB_API_KEY}}"}}}]'; }
+rc_() { QI_ENV_DIR="$SBE" QI_PROFILE_CONFIG='{"img":"x","mock":""}' node "$ENG/lib/render.mjs" config <<<"$(crcfg)" \
+       | node "$ENG/lib/render.mjs" values "$SBE/credentials.env"; }
+printf 'E2E_CB_API_KEY=\n' >> "$SBE/credentials.env"
+assert "an operator credential still empty, overlay off" 'has("llm2") | not' "$(rc_)"
+sed -i.bak 's/^E2E_CB_API_KEY=$/E2E_CB_API_KEY="sk-cb-1"/' "$SBE/credentials.env"
+assert "an operator credential filled, overlay on with its value" '.llm2.key == "sk-cb-1"' "$(rc_)"
 
 # "@environment" (docs/nested-env.md → Where the product runs): on only in a platform
 # Environment, where {{env_url:<endpoint>}} and {{env_scheme}} take its addresses.
@@ -253,6 +262,20 @@ grep -q '^FAIL values with every overlay on: credentials have no QI_SECRET_MISSI
 grep -q '^FAIL values: ' <<<"$out" && { echo "  check: the defaults render must have every sandbox off"; FAILED=1; }
 c "$(sbcfg | jq -c '.overlays[2].when = "@sandbox:Bad"')" | grep -q "^FAIL overlay when '@sandbox:Bad' is not" \
   || { echo "  check: a bad sandbox id must fail"; FAILED=1; }
+# A "@cred:<NAME>" overlay passes for a declared operator credential and is rendered with every
+# overlay on; a name the profile does not declare fails.
+cp "$SANDBOX/pd/profile.json" "$SANDBOX/pd/profile.json.orig"
+jq '.operator_credentials = [{name:"CB_API_KEY", what:"a key"}]' "$SANDBOX/pd/profile.json.orig" > "$SANDBOX/pd/profile.json"
+out="$(c "$(crcfg)")"; rc=$?
+assert_eq "check: a @cred overlay of a declared credential passes" "0 " "$rc $(grep '^FAIL' <<<"$out")"
+out="$(c "$(crcfg | jq -c '.overlays[2].values.llm2.x = "{{secret:missing}}"')")"
+grep -q '^FAIL values with every overlay on: credentials have no QI_SECRET_MISSING' <<<"$out" \
+  || { echo "  check: a @cred overlay must be rendered with every overlay on"; FAILED=1; }
+grep -q '^FAIL values: ' <<<"$out" && { echo "  check: the defaults render must have every operator credential off"; FAILED=1; }
+c "$(crcfg | jq -c '.overlays[2].when = "@cred:OTHER_KEY" | .overlays[2].values.llm2.key = "{{cred:OTHER_KEY}}"')" \
+  | grep -q '^FAIL cred OTHER_KEY is not an operator credential the profile declares' \
+  || { echo "  check: an undeclared operator credential must fail"; FAILED=1; }
+cp "$SANDBOX/pd/profile.json.orig" "$SANDBOX/pd/profile.json"
 c "$(cfg oci | jq -c '.app_port = 9090')" | grep -q '^FAIL app.url answers on port 8080, app_port is 9090' \
   || { echo "  check: app_port must match app.url"; FAILED=1; }
 c "$(cfg oci | jq -c '.channels.main.order = "time"')" | grep -q "^FAIL channel 'main': order time needs registry_api quay" \

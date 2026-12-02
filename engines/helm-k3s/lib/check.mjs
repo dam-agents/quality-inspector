@@ -6,7 +6,8 @@
 // Prints "FAIL <problem>" / "WARN <note>" lines; exit 1 on any FAIL. No network: the
 // placeholders are filled by render.mjs with throw-away credentials. An overlay's `when` is
 // a profile config key, "@model" (on while the agent lends its model, QI_MODEL_KEY) or
-// "@sandbox:<id>" (on while that sandbox account's credentials are filled).
+// "@sandbox:<id>" (on while that sandbox account's credentials are filled) or "@cred:<NAME>" (on while
+// the operator credential E2E_<NAME> is filled; NAME one the profile declares).
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -45,10 +46,18 @@ const ovl = Array.isArray(overlays) ? overlays : [];
 const MODEL = '@model';
 const ENVIRONMENT = '@environment';
 const SANDBOX = /^@sandbox:([a-z][a-z0-9]{0,15})$/;
-const special = (w) => w === MODEL || w === ENVIRONMENT || SANDBOX.test(w);
+const CRED = /^@cred:([A-Z][A-Z0-9_]{0,31})$/;
+const special = (w) => w === MODEL || w === ENVIRONMENT || SANDBOX.test(w) || CRED.test(w);
+// The operator credentials the profile declares (profile.json → operator_credentials); null when the
+// profile is not readable here, and then any well-formed name passes.
+let declared = null;
+try { declared = (JSON.parse(readFileSync(join(process.env.QI_PROFILE_DIR ?? '', 'profile.json'), 'utf8')).operator_credentials ?? []).map((c) => c?.name); } catch { /* no profile.json here */ }
+const credNames = new Set([...JSON.stringify(raw).matchAll(/\{\{cred:([A-Z][A-Z0-9_]{0,31})\}\}/g)].map(([, n]) => n));
+for (const o of ovl) { const m = obj(o) && str(o.when) && o.when.match(CRED); if (m) credNames.add(m[1]); }
+for (const n of credNames) if (declared && !declared.includes(n)) fail(`cred ${n} is not an operator credential the profile declares (profile.json → operator_credentials)`);
 for (const o of ovl) {
-  if (!obj(o) || !str(o.when)) { fail('every overlay needs `when` (a profile config key, "@model", "@environment" or "@sandbox:<id>") and `values`'); continue; }
-  if (!special(o.when) && !(o.when in pcfg)) fail(`overlay when '${o.when}' is not a profile config key, "@model", "@environment" or "@sandbox:<id>"`);
+  if (!obj(o) || !str(o.when)) { fail('every overlay needs `when` (a profile config key, "@model", "@environment", "@sandbox:<id>" or "@cred:<NAME>") and `values`'); continue; }
+  if (!special(o.when) && !(o.when in pcfg)) fail(`overlay when '${o.when}' is not a profile config key, "@model", "@environment", "@sandbox:<id>" or "@cred:<NAME>"`);
   if (!obj(o.values)) fail(`overlay '${o.when}' has no values object`);
   if (o.tags !== undefined) { try { new RegExp(o.tags); if (!str(o.tags)) throw 0; } catch { fail(`overlay '${o.when}': tags '${o.tags}' is not a regex`); } }
 }
@@ -67,7 +76,7 @@ const sbVars = new Set([...JSON.stringify(raw).matchAll(/\{\{sandbox:([a-z][a-z0
   .map(([, id, n]) => `E2E_SANDBOX_${id.toUpperCase()}_${n}`));
 for (const o of ovl) { const m = obj(o) && str(o.when) && o.when.match(SANDBOX); if (m) sbVars.add(`E2E_SANDBOX_${m[1].toUpperCase()}_CHECK`); }
 const sbDir = mkdtempSync(join(tmpdir(), 'quality-inspector-check-'));
-writeFileSync(join(sbDir, 'credentials.env'), [...sbVars].map((v) => `${v}=check`).join('\n') + '\n', { mode: 0o600 });
+writeFileSync(join(sbDir, 'credentials.env'), [...sbVars, ...[...credNames].map((n) => `E2E_${n}`)].map((v) => `${v}=check`).join('\n') + '\n', { mode: 0o600 });
 const base = render('config', raw, { QI_PROFILE_CONFIG: JSON.stringify(pcfg), QI_ENV_DIR: '', ...NO_MODEL });
 if (base.err) fail(`placeholders: ${base.err}`);
 const on = { ...pcfg };
@@ -212,6 +221,7 @@ try {
     ...Object.keys(users).flatMap((u) => [`E2E_USER_${u.toUpperCase()}_USERNAME=check-${u}`, `E2E_USER_${u.toUpperCase()}_PASSWORD=check`]),
     ...(Array.isArray(secrets) ? secrets : []).map((s) => `QI_SECRET_${String(s).toUpperCase()}=check`),
     ...[...sbVars].map((v) => `${v}=check`),
+    ...[...credNames].map((n) => `E2E_${n}=check`),
   ].join('\n') + '\n', { mode: 0o600 });
   const runs = ovl.length ? [['', base.out, NO_MODEL], [' with every overlay on', all.out, { ...LENT, ...IN_ENV }]] : [['', base.out, NO_MODEL]];
   for (const [label, c, model] of runs) {

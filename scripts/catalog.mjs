@@ -268,6 +268,10 @@ const causeOf = (e, judged = true) => (!CAUSE_OF.has(e?.verdict ?? e?.status) ? 
 const txt = (x, n = 600) => (typeof x === 'string' && x.trim() ? x.trim().slice(0, n) : null);
 const said = (x, n) => { const t = txt(x, n); return t && !quotesRequest(t) ? t : null; }; // the agent's own text
 for (const m of maintenance) Object.assign(m, maintDetails(m.id));
+// The preparation's steps (docs/stepping-in.md → The preparation): a step-in's `prepare` row the agent
+// applied itself or the operator accepted, with what it saw and did, so a person can take it out again.
+const preparation = rows(join(work, 'MAINTENANCE.md')).filter((r) => /^M-\d{1,6}$/.test(r[0] ?? '') && r[2] === 'intervention' && r[5] === 'prepare' && ['applied', 'accepted'].includes(r[6]))
+  .map(([id, test, , build, basis, , state, , closed]) => { const d = maintDetails(id); return { id, test, build, basis, state, utc: closed, saw: d.saw ?? null, did: d.did ?? null, step: d.step ?? null, stopped: d.stopped ?? [] }; });
 const CERTAINTY = new Set(['high', 'medium', 'low']);
 const PROBLEM_SEVERITY = new Set(['critical', 'high', 'medium', 'low']);
 const analysisOf = (v) => {
@@ -1214,7 +1218,7 @@ const data = {
   issue_url: target ? `https://${host}/${target.split('/').slice(-2).join('/')}/issues/{n}` : null,
   // A build's commit as a link for people (the agent never opens it: docs/black-box.md).
   commit_url: target ? `https://${host}/${target.split('/').slice(-2).join('/')}/commit/{sha}` : null,
-  builds, collections, features, maintenance, blockers, items, suites, pages, uncovered_nav: uncoveredNav, nights, runs,
+  builds, collections, features, maintenance, preparation, blockers, items, suites, pages, uncovered_nav: uncoveredNav, nights, runs,
   modules, design, findings, activity, areas, found, drafts,
   // The labels a new issue gets: found_label always, fix_label (the software architect's) on request.
   issue_labels: { found: cfg('found_label') || 'qa:found', fix: cfg('fix_label') || null },

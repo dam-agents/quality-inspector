@@ -20,7 +20,10 @@
 // suite's preparation — or `rewrite` — a step of the test), one predicted before the replay — obsolete | moved | renamed —, or
 // `predicted`: a pull request's text names the test (the Change radar, docs/radar.md; proposal `review`, basis
 // `PR #<n>: <title>`). <proposal>: heal | rewrite | retire | re-promote | review | prepare (an intervention's only).
-// <state>: accepted | rewritten | retired | kept | resolved. The basis — read from <path>, the call's own
+// <state>: accepted | rewritten | retired | kept | resolved | applied | removed. `applied`: the agent added a
+// `setup` step-in's step to the preparation itself (an intervention's `prepare` row, open → applied,
+// docs/stepping-in.md); `removed`: the operator took a preparation step out again ("remove M-<k>": an
+// `applied` or `accepted` prepare row → removed). The basis — read from <path>, the call's own
 // `mktemp /tmp/quality-inspector-<kind>.XXXXXX` (<kind> = basis) written with a file tool, never by the
 // shell, since it may quote an issue; removed once read, before the lock is taken (lib/words.mjs) — is a short evidence pointer (a
 // UI-map change, an issue number and its quoted sentence, a build): never a triage explanation, a
@@ -71,7 +74,8 @@ const PR_KIND = 'predicted';
 const stepInOk = (kind, proposal) => (kind === STEP_IN ? ['prepare', 'rewrite'].includes(proposal) : proposal !== 'prepare');
 const KINDS = [...TRIAGE, STEP_IN, 'drift', ...PREDICTED, PR_KIND];
 const PROPOSALS = ['heal', 'rewrite', 'retire', 're-promote', 'review', 'prepare'];
-const CLOSED = ['accepted', 'rewritten', 'retired', 'kept', 'resolved'];
+const CLOSED = ['accepted', 'rewritten', 'retired', 'kept', 'resolved', 'applied', 'removed'];
+const prepRow = (p) => p.kind === STEP_IN && p.proposal === 'prepare';
 const TEST_RE = /^(#(\d{1,7})(?: (?:AC|IN)-\d{1,3})?|S-(\d{1,6})(?: AC-\d{1,3})?|P-([a-z0-9][a-z0-9-]{0,40})(?: AC-\d{1,3})?)$/;
 const BUILD_RE = /^[A-Za-z0-9._+-]{1,80}$/;
 const UTC_RE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
@@ -180,7 +184,8 @@ switch (cmd) {
     if (!/^M-\d{1,6}$/.test(id ?? '') || !CLOSED.includes(state)) die(`usage: maintenance.mjs close <M-k> <${CLOSED.join('|')}>`);
     const list = load();
     const p = list.find((x) => x.id === id) ?? die(`no ${id} in work/MAINTENANCE.md`);
-    if (p.state !== 'open') die(`${id} is already ${p.state}`);
+    if ((state === 'applied' || state === 'removed') && !prepRow(p)) die(`${id}: only a step-in's preparation step is ${state}`);
+    if (state === 'removed' ? !['applied', 'accepted'].includes(p.state) : p.state !== 'open') die(`${id} is already ${p.state}`);
     Object.assign(p, { state, closed_utc: now() });
     save(list);
     out({ id, state });
