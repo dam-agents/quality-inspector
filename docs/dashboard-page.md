@@ -151,6 +151,27 @@ new place is a page or a filter of these five tabs before it is a tab of its own
   its words; `→ visible` → *<product> shows …*). The technical form (`api · label`) is only the step's
   tooltip. The failed step's **What is wrong** says it the same way (*The tester could not click the
   button “Allow once”: <product> did not show it (step 24, 15.0 s)*).
+- **Where the time went.** Above a walk's steps (a report's side, a test's or a problem's folded
+  steps), one bar of the run: each step as long as it took (the step's `ms`), grey for what the tester
+  did, the product's slate for what the product showed, red for the step that failed; the bar's total
+  beside it (*1 min 12 s*). Under it the steps that took a tenth of the time or more, slowest first, at
+  most three, each with its length and its share. A click on a part of the bar or on a step's number goes
+  to the step in the list below: its fold opens, it comes into view and flashes. In a report both sides
+  draw on one scale — the longer side's time — so a slower new build shows as a longer bar. Fewer than
+  3 steps, or under a second in all: no bar.
+- **The video, step by step.** **▶ Play the video** shows the side's steps beside the video and a tick
+  for each on a rail under it (the failed one red), each at about the time it started: the steps'
+  lengths added up from the video's start, squeezed to the video's length when they add up to more —
+  the report keeps each step's length, not when it started, so the time is near, not exact. The step on
+  screen is marked as the video plays; a click on a step or a tick goes there and plays.
+- **The check in pictures.** A check's page, under **What it checks**: its Given, When and Then side by
+  side (one under another on a phone), each with the screen of its moment in the newest run whose
+  pictures are on the page — Given the run's first screenshot, When the last one before the check, Then
+  the check's own still, else, when it failed, the screen at the failure — the step each was taken at
+  under it, and the report and build it comes from. Then is framed green when the check passed and red
+  when it failed, with *Instead:* what was wrong (the walk's **What is wrong**). No screenshot between
+  the first and the check: When says so and names the last thing the tester did. No still of the check,
+  or no screenshot before it: the section is not drawn, and the newest screenshot shows as before.
 - **The frame on a picture, at any size.** A report's screenshot carries its mark as `frame`
   (catalog.mjs: `{by: test|agent, boxes: [[x, y, w, h]…], saw}`, each box a part of the picture's
   width): the test's `[mark …]` on its still, else the agent's `mark` on the shot it names, else on the
@@ -337,7 +358,7 @@ new place is a page or a filter of these five tabs before it is a tab of its own
   test on the **New build** and on the **Last release** — the status and length, the error in red,
   the screenshots (a click shows one at its full size) and the steps (a failed one red, open when
   one failed). The data is catalog.mjs's `rep` ([catalog.md](catalog.md) → The report on the page).
-  Each side's **▶ Play the video** plays it on the page, in a dialog: the server sends it in parts
+  Each side's **▶ Play the video** plays it on the page, in a dialog, with its steps beside it (**The video, step by step**): the server sends it in parts
   ([catalog.md](catalog.md) → The server), the page joins them. A run whose videos are no longer kept
   here (the evidence's retention) links its report instead: **The report with the videos ↗**. The number is the
   run's `id` in the data ([catalog.md](catalog.md) → The report on the page): it never moves, and

@@ -7,6 +7,14 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 3.79.0 — 2026-12-02
+
+**Upgrade:**
+1. Nothing to run: the page is read again on every load. A walk's steps show **Where the time went** (each
+   step as long as it took, the slowest named), the video's dialog shows the steps beside the video and on
+   a rail under it, and a check's page shows **The check in pictures** — its Given, When and Then each with
+   its screenshot ([docs/dashboard-page.md](docs/dashboard-page.md) → The page). The data does not change.
+
 ## 3.78.1 — 2026-12-02
 
 **Upgrade:**
