@@ -34,7 +34,10 @@ the same thing in other words. Doubt is no conflict; name it in the chat summary
   file> <n>`, and remove the file. No pull request → nothing to write. Compare each pull request with
   the frozen criteria (`against: criteria`) and the issue's description; a `## PR` section of this
   `ac_hash`'s file already `against: criteria` at the same `pr_hash` stays as it is.
-- **Change radar** — each `alignment_due[]` entry ([radar.md](radar.md) → The run): with
+- **Change radar** — the pre-flight compares only a pair whose issue (`github.sh list`, its first 100
+  issues, as the issues pre-flight reads them) or pull request carries `qa_label`; the others never
+  take a place of the `QI_ALIGN_MAX` (5) issues it reads a run.
+  Each `alignment_due[]` entry ([radar.md](radar.md) → The run): with
   `criteria_file`, compare with that frozen file (`against: criteria`); else with the issue's text
   (`github.sh issue <n>`, and its comments unless `include_comments: disabled`; `against: issue`,
   `about: -`). Write the pair's section into the alignment file of the entry's `ac_hash`; a later

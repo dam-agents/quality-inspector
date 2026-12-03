@@ -923,12 +923,12 @@ mode_modules() {
 # sanitized text alone — and each one new, changed, merged or closed since its last scan
 # (work/PRSCAN.md), with the recurring tests its text names; and the pairs of a pull request and an
 # issue it closes, either carrying qa_label, not compared at their texts yet (work/ALIGNMENT.md,
-# scripts/alignment.mjs; docs/pr-alignment.md) — the issues read through `github.sh issue`, at most
-# QI_ALIGN_MAX a run. Never touches the nested environment. Its local writes: its own temp files,
-# gone when the pre-flight ends, and the ledger rows of the pull requests with nothing to judge
+# scripts/alignment.mjs; docs/pr-alignment.md) — the labelled issues listed by `github.sh list`, each
+# read through `github.sh issue`, at most QI_ALIGN_MAX a run. Never touches the nested environment.
+# Its local writes: its own temp files, gone when the pre-flight ends, and the ledger rows of the pull requests with nothing to judge
 # (radar.mjs scan --record) — those are never due.
 mode_radar() {
-  local since scan n al wanted itmp ich
+  local since scan n al wanted itmp ltmp ich arr
   [ -n "$TARGET" ] || fail_out "target_repo is not configured (work/CONFIG.md or QI_TARGET_REPO)"
   n="$(table_rows "$WORK/SUITE.md" 2>/dev/null | awk -F'|' '{ t=$4; gsub(/[ \t]/,"",t); if (t=="regression"||t=="promotable"||t=="quarantined") c++ } END { print c+0 }')"
   [ "${n:-0}" = 0 ] && log "no recurring test in work/SUITE.md — the pull requests are read for the alignment check alone"
@@ -936,26 +936,31 @@ mode_radar() {
   [ -n "$since" ] || fail_out "radar.mjs since failed"
   RADAR_TMP="$(mktemp /tmp/quality-inspector-radar.XXXXXX)" || fail_out "no temp file for the pull request listing"
   itmp="$(mktemp /tmp/quality-inspector-align.XXXXXX)" || { rm -f "$RADAR_TMP"; fail_out "no temp file for the issues the pull requests close"; }
-  trap 'rm -f "${RADAR_TMP:-}" "${itmp:-}"' EXIT
+  ltmp="$(mktemp /tmp/quality-inspector-align.XXXXXX)" || { rm -f "$RADAR_TMP" "$itmp"; fail_out "no temp file for the labelled issues"; }
+  trap 'rm -f "${RADAR_TMP:-}" "${itmp:-}" "${ltmp:-}"' EXIT
   bash "$SCRIPT_DIR/github.sh" prs --since "$since" > "$RADAR_TMP" 2>/dev/null || fail_out "cannot list the target's pull requests (github.sh prs)"
   scan="$(node "$SCRIPT_DIR/radar.mjs" scan "$RADAR_TMP" --since "$since" --record 2>/dev/null)" || fail_out "radar.mjs scan failed"
   while IFS= read -r n; do log "$n"; done < <(jq -r '.logs[]' <<<"$scan")
   # The alignment check: the issues the listed pull requests close, read one by one; one that cannot
-  # be read is skipped and logged, the next run asks again.
+  # be read is skipped and logged, the next run asks again. Without the list of labelled issues no
+  # pair can be told due: no alignment check this run, one line.
   al='{"due":[],"logs":[]}'
-  if wanted="$(node "$SCRIPT_DIR/alignment.mjs" wanted "$RADAR_TMP" 2>/dev/null)"; then
+  if ! bash "$SCRIPT_DIR/github.sh" list > "$ltmp" 2>/dev/null; then
+    log "cannot list the issues carrying $QA_LABEL (github.sh list) — no alignment check this run"
+  elif wanted="$(QI_QA_LABEL="$QA_LABEL" node "$SCRIPT_DIR/alignment.mjs" wanted "$RADAR_TMP" --labelled "$ltmp" 2>/dev/null)"; then
     while IFS= read -r n; do log "$n"; done < <(jq -r '.logs[]' <<<"$wanted")
     : > "$itmp"
     for n in $(jq -r '.issues[]' <<<"$wanted"); do
       bash "$SCRIPT_DIR/github.sh" issue "$n" >> "$itmp" 2>/dev/null || log "issue #$n: a pull request closes it, but it cannot be read as an issue — no alignment check"
       echo >> "$itmp"
     done
-    jq -sc '.' "$itmp" > "$itmp.json" 2>/dev/null && mv "$itmp.json" "$itmp" || printf '[]' > "$itmp"
+    arr="$(jq -sc '.' "$itmp" 2>/dev/null)" || { arr='[]'; log "the issues the pull requests close could not be joined — no alignment check this run"; }
+    printf '%s' "$arr" > "$itmp"
     al="$(QI_QA_LABEL="$QA_LABEL" QI_OPERATOR_FILE="$WORK/OPERATOR.md" node "$SCRIPT_DIR/alignment.mjs" due "$RADAR_TMP" "$itmp" 2>/dev/null)" \
       || { al='{"due":[],"logs":[]}'; log "alignment.mjs due failed — no alignment check this run"; }
     while IFS= read -r n; do log "$n"; done < <(jq -r '.logs[]' <<<"$al")
   else log "alignment.mjs wanted failed — no alignment check this run"; fi
-  rm -f "$RADAR_TMP" "$itmp"
+  rm -f "$RADAR_TMP" "$itmp" "$ltmp"
   preflight_passed
   runlog RADAR "since=$since due=$(jq '.due | length' <<<"$scan") $(jq -r '[.due | group_by(.kind)[] | "\(.[0].kind)=\(length)"] | join(" ")' <<<"$scan") plain=$(jq '.plain | length' <<<"$scan") deferred=$(jq .deferred <<<"$scan") truncated=$(jq .truncated <<<"$scan") alignment=$(jq '.due | length' <<<"$al")"
   # A conflict's alert goes to the nightly summary's conversation, else the one that orders tests,

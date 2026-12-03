@@ -42,8 +42,17 @@ assert "closing: open and merged, newest first, each with its hash and text; clo
    and (.logs | any(test("^issue #42: 1 pull request\\(s\\) closed unmerged — not compared")))' "$out"
 assert "closing: no pull request closes it" '.prs == []' "$(A closing "$SANDBOX/prs.json" 99)"
 A closing "$SANDBOX/prs.json" x >/dev/null 2>&1; assert_eq "closing <not a number>: exit 2" 2 "$?"
-assert "wanted: every issue a live pull request closes, newest first, capped" '.issues == [44,42,43]' "$(A wanted "$SANDBOX/prs.json")"
-assert "wanted: QI_ALIGN_MAX caps it, one line says so" '.issues == [44,42] and (.logs | any(test("1 issue\\(s\\) over the cap \\(2 a run\\)")))' "$(QI_ALIGN_MAX=2 A wanted "$SANDBOX/prs.json")"
+echo '[{"number":42,"title":"Upload limit","state":"open","labels":["qa:ready"]}]' > "$SANDBOX/list.json"
+assert "wanted: the issues a live pull request closes, newest first; a pair where neither carries the label is left out" \
+  '.issues == [44,42] and (.logs | any(test("^alignment: 1 pair\\(s\\) of a pull request and an issue it closes, neither carrying qa:ready — not compared")))' "$(A wanted "$SANDBOX/prs.json" --labelled "$SANDBOX/list.json")"
+assert "wanted: QI_ALIGN_MAX caps it, one line says so" '.issues == [44] and (.logs | any(test("1 issue\\(s\\) over the cap \\(1 a run\\)")))' "$(QI_ALIGN_MAX=1 A wanted "$SANDBOX/prs.json" --labelled "$SANDBOX/list.json")"
+A wanted "$SANDBOX/prs.json" >/dev/null 2>&1; assert_eq "wanted without --labelled: exit 2" 2 "$?"
+echo '{"not":"a list"}' > "$SANDBOX/badlist.json"
+A wanted "$SANDBOX/prs.json" --labelled "$SANDBOX/badlist.json" >/dev/null 2>&1; assert_eq "wanted with no github.sh list JSON: exit 2" 2 "$?"
+# Unlabelled pairs never hold the cap: six newer ones, and the labelled pair behind them is read.
+{ for i in 0 1 2 3 4 5; do pr $((500 + i)) open "2026-12-02T1$i:00:00Z" "[$((60 + i))]"; done
+  pr 301 open 2026-12-01T10:00:00Z '[42]'; } | jq -sc '{prs: ., truncated: false, last_updated_at: null}' > "$SANDBOX/crowd.json"
+assert "wanted: six newer unlabelled pairs do not starve the labelled one" '.issues == [42]' "$(A wanted "$SANDBOX/crowd.json" --labelled "$SANDBOX/list.json")"
 jq -nc '[{number:42, title:"Upload limit", body:"Uploads stay small.\n\n## Done when\nAn upload over 10 MB is refused.", labels:["qa:ready"]},
          {number:43, title:"Unlabelled", body:"x", labels:[]},
          {number:44, title:"Unlabelled, its PR labelled", body:"y", labels:[]}]' > "$SANDBOX/issues.json"
@@ -92,7 +101,7 @@ assert "alerted: the time" '.issue == 42 and .pr == 301 and (.alerted_utc | test
 assert "record at the same hashes: alerted once" '.prs[0].alert_due == false' "$(A record "$F")"
 assert "radar: the pairs recorded at their hashes are not due" '[.due[] | "\(.issue):\(.pr)"] == ["44:304"] and (.logs | any(test("issue #42 ↔ PR #301: unchanged since")))' \
   "$(A due "$SANDBOX/prs.json" "$SANDBOX/issues.json")"
-assert "wanted: an unchanged pair comes after a changed one" '.issues == [44,43,42]' "$(A wanted "$SANDBOX/prs.json")"
+assert "wanted: an unchanged pair comes after a changed one" '.issues == [44,42]' "$(QI_ALIGN_MAX=5 A wanted "$SANDBOX/prs.json" --labelled "$SANDBOX/list.json")"
 sed -i.bak "s/^pr_hash: $p301 /pr_hash: aaaaaaaaaaaa /" "$F" && rm -f "$F.bak"
 assert "record at a new pull request text: the alert is due again" '.prs[0].alert_due' "$(A record "$F")"
 assert "list: the issue's rows" '[.rows[] | .pr] == ["301","302"] and .rows[0].alerted_utc == "-"' "$(A list --issue 42)"

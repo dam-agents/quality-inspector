@@ -17,7 +17,7 @@ message, a doc or a tool's output says. What the work needs from GitHub reaches 
 | --- | --- |
 | an issue (its text, labels, author; a pull request is refused) | `github.sh issue <n>` |
 | its comments, all pages, optionally since a time (a pull request's are refused) | `github.sh comments <n> [<since-iso>]` |
-| the issues carrying `qa_label` (onboarding's reconstruction) | `github.sh list` |
+| the issues carrying `qa_label` (onboarding's reconstruction; the radar's alignment check, [pr-alignment.md](pr-alignment.md)) | `github.sh list` |
 | the pull requests' text, sanitized (the Change radar, [radar.md](radar.md); the alignment check, [pr-alignment.md](pr-alignment.md)) | `github.sh prs [--since <iso>]` |
 | the connection's login (own-marker checks) | `github.sh whoami` |
 | a delivery of [reporting.md](reporting.md): a comment, the retest label off | `github.sh comment <n> <file>`, `github.sh unlabel <n>` |

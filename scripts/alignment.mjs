@@ -8,7 +8,8 @@
 //   node alignment.mjs since <created_at>             -> {"since"}  the later of the issue's creation and 30 days ago
 //   node alignment.mjs closing <prs.json> <issue>     -> {"prs": [{pr, state, draft, pr_hash, labels, title, body, criteria,
 //                                                         injection_suspect, row}], "truncated", "logs"}   the issues run
-//   node alignment.mjs wanted <prs.json>              -> {"issues": [n…], "logs"}   the radar pre-flight: the issues to read
+//   node alignment.mjs wanted <prs.json> --labelled <list.json>
+//                                                     -> {"issues": [n…], "logs"}   the radar pre-flight: the issues to read
 //   node alignment.mjs due <prs.json> <issues.json>   -> {"due": [{issue, pr, pr_state, draft, ac_hash, pr_hash, labels, title,
 //                                                         body, criteria, injection_suspect, criteria_file}], "logs"}
 //   node alignment.mjs parse <alignment.md>           -> {issue, ac_hash, checked_utc, prs, conflicts, problems}
@@ -20,7 +21,10 @@
 // <prs.json>: `github.sh prs` output. A pull request closed unmerged is never compared: its change does
 //   not reach a build. A draft is compared like any open one.
 // wanted: the issues the listing's open and merged pull requests close, newest update first, the pairs
-//   the ledger does not hold at their pr_hash first; at most QI_ALIGN_MAX (5) a run.
+//   the ledger does not hold at their pr_hash first; at most QI_ALIGN_MAX (5) a run. <list.json> is
+//   `github.sh list` (the issues carrying QI_QA_LABEL): a pair whose issue is not in it and whose pull
+//   request does not carry the label can never be due, so it is left out before the cap — it never
+//   holds a place that a pair which can be due needs.
 // due: <issues.json> is a JSON array of `github.sh issue` objects. A pair is due when the issue carries
 //   QI_QA_LABEL (qa:ready) or the pull request does, and the ledger holds no row of it at the same
 //   ac_hash (as the issues pre-flight computes it, with QI_OPERATOR_FILE) and pr_hash.
@@ -109,17 +113,25 @@ function closing() {
 
 const cap = () => { const m = Number.parseInt(process.env.QI_ALIGN_MAX ?? '5', 10); return m > 0 ? m : 5; };
 function wanted() {
-  const path = args[0] ?? die('usage: alignment.mjs wanted <prs.json>');
+  const path = args[0]; const lpath = flag('--labelled');
+  if (!path || !lpath) die('usage: alignment.mjs wanted <prs.json> --labelled <list.json>');
   const l = listing(path); const ledger = load(); const logs = [];
-  const changed = []; const rest = [];
+  let qa;
+  try { qa = JSON.parse(readFileSync(lpath, 'utf8')); } catch { die(`${lpath}: not the JSON of github.sh list`); }
+  if (!Array.isArray(qa) || qa.some((i) => !Number.isInteger(i?.number))) die(`${lpath}: not the JSON of github.sh list`);
+  const labelledIssues = new Set(qa.map((i) => i.number));
+  const label = process.env.QI_QA_LABEL || 'qa:ready';
+  const changed = []; const rest = []; let unlabelled = 0;
   for (const p of live(l.prs)) {
     for (const n of p.closes ?? []) {
+      if (!labelledIssues.has(n) && !(p.labels ?? []).includes(label)) { unlabelled++; continue; }
       const r = rowOf(ledger, n, p.number);
       (!r || r.pr_hash !== hashOf(p) ? changed : rest).push(n);
     }
   }
   const order = [...new Set([...changed, ...rest])];
   const issues = order.slice(0, cap());
+  if (unlabelled) logs.push(`alignment: ${unlabelled} pair(s) of a pull request and an issue it closes, neither carrying ${label} — not compared`);
   if (order.length) logs.push(`alignment: ${order.length} issue(s) closed by the listed pull requests, ${new Set(changed).size} with a new or changed pull request text — reading ${issues.length}`);
   if (order.length > issues.length) logs.push(`alignment: ${order.length - issues.length} issue(s) over the cap (${cap()} a run) — a later run reads them while they stay inside the window`);
   return { issues, logs };
