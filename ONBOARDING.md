@@ -378,6 +378,7 @@ Write the file in exactly this shape (the profile block shows `qi-profile-dam`'s
 - incident_desk_channel:
 - incident_desk_bot:
 - max_risk_checks_per_issue: 3
+- product_knowledge: enabled
 
 - profile.chart_ref: oci://quay.io/dam-agents/charts/platform
 - profile.mock_image: quay.io/dam-agents/mock:<sha>

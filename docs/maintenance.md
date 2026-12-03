@@ -67,6 +67,7 @@ shape is left out, and the page shows the basis and the diff only.
 | `obsolete` | predicted: a page, control, command, flag, endpoint or field the test needs is gone | `retire` when every block of the test is hit, else `rewrite` |
 | `moved`, `renamed` | predicted: a control a frozen block names is on another page, or has another label | `heal` with the repair ready in the diff; `review` for a likely rename (same place, unlike text) |
 | `predicted` | the Change radar ([radar.md](radar.md)): a pull request's text names the test, before a build carries it; basis `PR #<n>: <title>` | `review` |
+| `outdated` | the product knowledge ([knowledge.md](knowledge.md)): the test checks a rule a newer requirement superseded; basis `K-<old> → K-<new> (<source>)`; it resolves itself once the test checks a current rule | `rewrite`, `retire` when the new rule removes the behaviour, `review` when it is not clear |
 
 ```bash
 kind=basis; mktemp "/tmp/quality-inspector-$kind.XXXXXX"   # <f>; write the basis there with the file tool

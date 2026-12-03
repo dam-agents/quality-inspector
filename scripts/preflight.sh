@@ -571,6 +571,14 @@ mode_audit() {
   elif [ "$(jq -r .ok <<<"$rx")" != true ]; then check escapes fail "work/ESCAPES.md: $(jq -r '.problems | join("; ")' <<<"$rx")"
   elif [ "$(jq '.open_over_7_days | length' <<<"$rx")" -gt 0 ]; then check escapes warn "not analysed over 7 days: $(jq -r '.open_over_7_days | join(", ")' <<<"$rx")"
   else check escapes ok "register well-formed; by phase: $(jq -r '.phases | to_entries | map("\(.key) \(.value)") | join(", ") | if . == "" then "none yet" else . end' <<<"$rx")"; fi
+  # the product knowledge (docs/knowledge.md): format; conflicts, outdated tests, old behaviour still there, unasked behaviour
+  rx="$(node "$SCRIPT_DIR/knowledge.mjs" check 2>/dev/null)"
+  if [ -z "$rx" ]; then check knowledge warn "not measured (knowledge.mjs check failed)"
+  elif [ "$(jq -r .ok <<<"$rx")" != true ]; then check knowledge fail "work/KNOWLEDGE.md: $(jq -r '.problems | join("; ")' <<<"$rx")"
+  else
+    local kn; kn="$(jq -r '[.counts | to_entries[] | select(.key != "untested" and .value > 0) | "\(.key | gsub("_"; " ")) \(.value)"] | join(", ")' <<<"$rx")"
+    [ -z "$kn" ] && check knowledge ok "register well-formed; $(jq -r .rules <<<"$rx") current rules, no warning" || check knowledge warn "$kn — Product → Knowledge"
+  fi
   # the risk rules (docs/risks.md): format; observe rules ready for the operator, rules no issue met in 90 days, old lessons
   rx="$(node "$SCRIPT_DIR/risks.mjs" check 2>/dev/null)"
   if [ -z "$rx" ]; then check risks warn "not measured (risks.mjs check failed)"
@@ -923,7 +931,8 @@ mode_radar() {
   local since scan n
   [ -n "$TARGET" ] || fail_out "target_repo is not configured (work/CONFIG.md or QI_TARGET_REPO)"
   n="$(table_rows "$WORK/SUITE.md" 2>/dev/null | awk -F'|' '{ t=$4; gsub(/[ \t]/,"",t); if (t=="regression"||t=="promotable"||t=="quarantined") c++ } END { print c+0 }')"
-  if [ "${n:-0}" = 0 ]; then
+  # With the product knowledge on, a merged pull request is read for it even when no test can be affected.
+  if [ "${n:-0}" = 0 ] && [ "$(reg product_knowledge)" = disabled ]; then
     log "no recurring test in work/SUITE.md — no pull request can affect one"; runlog RADAR "skip=no-tests"
     jq -nc --argjson logs "$(logs_json)" '{mode:"radar", nothing_to_do:true, logs:$logs}'; return
   fi

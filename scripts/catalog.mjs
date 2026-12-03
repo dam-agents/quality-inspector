@@ -36,6 +36,8 @@
 // `features` (work/FEATURES.md) and `maintenance` (the open rows of work/MAINTENANCE.md) are the
 // agent's groups of recurring tests and the proposals waiting for the operator (docs/features.md,
 // docs/maintenance.md); a feature run (work/reruns/feature-<id>/) is a run of type `feature`.
+// `knowledge` is work/KNOWLEDGE.md (docs/knowledge.md): the rules by topic with their versions, and the
+// warnings — a conflict, an outdated test, an old behaviour still there, a behaviour nobody asked for.
 // `blockers` are the open rows of work/BLOCKERS.md (`blockers.mjs list --open`, docs/autonomy.md): what
 // stops the agent's work, its scope, owner, since, hits and retry time, the signature as the agent's own
 // text — never a row's notes file (work/blockers/), which holds the evidence and the diagnosis.
@@ -50,6 +52,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { controlRe, esc, matchable, pageRe } from './lib/match.mjs';
 import { AGENT_RGB, agentBoxes, drawMarks, splitMark } from './lib/shot-mark.mjs';
 import { checksOf } from './lib/walk.mjs';
+import { load as loadKnowledge, status as knowledgeStatus, successors, topicId } from './lib/knowledge.mjs';
 import { login, logins, prOf } from './lib/pr-text.mjs';
 import { closingNumbers } from './lib/scan-issues.mjs';
 import { deskRef } from './lib/ux-field.mjs';
@@ -115,6 +118,24 @@ const collections = rows(join(work, 'CATALOG.md')).map(([name, members]) =>
 const cells = (s, sep) => String(s ?? '').split(sep).map((x) => x.trim()).filter((x) => x && x !== '-');
 const features = rows(join(work, 'FEATURES.md')).filter(([id]) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(id ?? ''))
   .map(([id, name, aliases, members]) => ({ id, name: name || id, aliases: cells(aliases, ';'), members: cells(members, ',') }));
+// The product knowledge (docs/knowledge.md): every rule — what the product should do, why, on whose word, what the
+// product did when last seen — with its versions, grouped by topic, and the warnings the rules give together. A
+// text that repeats a scenario request is left out like any of the agent's own (its rule stays, without it).
+function knowledgeData() {
+  let kr;
+  try { kr = loadKnowledge(join(work, 'KNOWLEDGE.md')); } catch (e) { notes.push(`${e.message}: no product knowledge on the page`); return null; }
+  if (!kr.length) return null;
+  const own = (t) => (t && t !== '-' && !quotesRequest(t) ? t : null);
+  const opt = (v) => (v && v !== '-' ? v : null);
+  const rules = kr.map((r) => ({ id: r.id, topic: topicId(r.topic), statement: own(r.statement), why: own(r.why), source: r.source,
+    quote: own(r.quote), state: r.state, supersedes: r.supersedes, superseded_by: successors(kr, r.id).map((x) => x.id),
+    reality: r.reality, reality_build: opt(r.reality_build), reality_ref: opt(r.reality_ref), reality_utc: opt(r.reality_utc),
+    tests: r.tests, added_utc: r.added_utc }));
+  const topics = new Map();
+  for (const r of kr) { const id = topicId(r.topic); if (!topics.has(id)) topics.set(id, { id, name: r.topic, rules: [] }); topics.get(id).rules.push(r.id); }
+  return { rules, topics: [...topics.values()].sort((a, b) => a.name.localeCompare(b.name)), status: knowledgeStatus(kr) };
+}
+const knowledge = knowledgeData();
 // A rework's details (docs/maintenance.md → The proposal's details) and its diff: the agent's own words,
 // cut and checked like a basis; a file of another shape is left out.
 const MAINT_DIFF_MAX = 12 * 1024;
@@ -1127,7 +1148,7 @@ for (const f of ls(thumbsDir).filter((x) => x.endsWith('.jpg') || x.endsWith('.w
 // one where its sharp copy did not fit.
 const images = {};
 let used = 0; let dropped = 0; let seq = 0; let sharpN = 0; let sharpDropped = 0;
-const base = Buffer.byteLength(JSON.stringify({ items, pages, nights, runs, modules, design, findings, found, features, maintenance, blockers }, (k, v) => (k.startsWith('_') ? undefined : v)))
+const base = Buffer.byteLength(JSON.stringify({ items, pages, nights, runs, modules, design, findings, found, features, maintenance, blockers, knowledge }, (k, v) => (k.startsWith('_') ? undefined : v)))
   + Buffer.byteLength(read(join(HERE, 'catalog', 'viewer.html')) ?? '');
 const budget = Math.max(0, Math.min(IMG_BUDGET, PAGE_MAX - base));
 if (quoted.size) notes.push(`${quoted.size} text(s) of the agent's own left out: they repeat a scenario request or name its requester`);
@@ -1218,7 +1239,7 @@ const data = {
   issue_url: target ? `https://${host}/${target.split('/').slice(-2).join('/')}/issues/{n}` : null,
   // A build's commit as a link for people (the agent never opens it: docs/black-box.md).
   commit_url: target ? `https://${host}/${target.split('/').slice(-2).join('/')}/commit/{sha}` : null,
-  builds, collections, features, maintenance, preparation, blockers, items, suites, pages, uncovered_nav: uncoveredNav, nights, runs,
+  builds, collections, features, knowledge, maintenance, preparation, blockers, items, suites, pages, uncovered_nav: uncoveredNav, nights, runs,
   modules, design, findings, activity, areas, found, drafts,
   // The labels a new issue gets: found_label always, fix_label (the software architect's) on request.
   issue_labels: { found: cfg('found_label') || 'qa:found', fix: cfg('fix_label') || null },

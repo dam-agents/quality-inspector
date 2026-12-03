@@ -34,6 +34,10 @@ The worklist ([CLAUDE.md](../CLAUDE.md) → Worklist keys): `prs_due[]` — `pr`
 candidate (or `merged` / `closed`) and no proposal — is never due: the pre-flight writes its ledger
 row itself, and a run where nothing else is due is declined. Per entry, in order:
 
+0. **`learn: true`** (a merged pull request, `product_knowledge` enabled) — what the text says the product now
+   does for its user, in your own words, into the product knowledge ([knowledge.md](knowledge.md) → Learning,
+   step 3): no quote and no test, and nothing when the text says nothing a user meets. Then the steps below
+   for its kind; one with no candidate and no proposal only records its row (`radar.mjs record`).
 1. **`new` / `changed`** — judge each candidate: does the text say the change alters what the test
    checks (a renamed or moved control, a changed flow, a removed feature)? A word in common is not
    enough; a candidate you cannot tie to a sentence is dropped. For each one that holds:

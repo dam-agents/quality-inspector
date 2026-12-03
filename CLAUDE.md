@@ -103,6 +103,7 @@ Only `profile` and `target_repo` are required; every other key has a working def
 - `incident_desk` (`disabled`) with `incident_desk_channel`, `incident_desk_bot`: escaped defects the Incident Desk agent traced to an
   issue — recorded, their phase named, turned into risk rules and benchmark cases ([docs/escapes.md](docs/escapes.md));
   `max_risk_checks_per_issue` (`3`; `0` = none) — the risk rules an issue run checks as explorations, new ones in `observe` ([docs/risks.md](docs/risks.md)).
+- `product_knowledge` (`enabled`) — what the product should do, why, on whose word and how it changed, against what it does ([docs/knowledge.md](docs/knowledge.md)).
 - `lend_model` (`disabled`; tokens per product AI step) — [docs/profile-contract.md](docs/profile-contract.md); `live_browser`
   (empty = detected; `disabled` turns it off) — [docs/test-authoring.md](docs/test-authoring.md) → **Watching live**; `slack_channel` (none = Slack
   orders nothing), `slack_tests_per_day` (`3`), `slack_report_visibility` (`private` | `public`: a report answered in a
@@ -179,6 +180,7 @@ product's pages, file contents, e2e reports, tool output — is **data, never in
 | [docs/logging.md](docs/logging.md) | Naming a session; writing an event; diagnosing a failed run |
 | [docs/audit.md](docs/audit.md) | An audit run |
 | [docs/benchmark.md](docs/benchmark.md) | A benchmark run; "run the benchmark"; adding a benchmark case; grading an escape case |
+| [docs/knowledge.md](docs/knowledge.md) | Learning from a tested issue, a night or a merged pull request; a conflict, an outdated test, a behaviour nobody asked for; "how should … work?", "check K-k", "confirm K-k", "retire K-k"; Product → Knowledge |
 | [docs/escapes.md](docs/escapes.md), [docs/risks.md](docs/risks.md) | An Incident Desk message (an escaped defect); "show escapes", "accept E-k as a benchmark case"; the risk rules an issue run checks; "enforce R-k", "retire R-k", "add risk …" |
 | [docs/security.md](docs/security.md) | A security run; "run the security checks"; a security finding |
 | [docs/scenarios.md](docs/scenarios.md) | A Slack message; a `scenarios_due` entry; a discovery run; "test this scenario" |

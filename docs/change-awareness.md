@@ -54,6 +54,7 @@ node "$HOME/scripts/iface-diff.mjs" work/inventory/<previous>/iface.json work/in
 bash "$HOME/scripts/changes.sh" <previous> <candidate> > <ctx>/changes.json
 node "$HOME/scripts/impact.mjs" <ctx>/diff.json --iface <ctx>/iface.json work/suite/tests/{issue,scenario,profile}-*.e2e.ts > <ctx>/impact.json
 node "$HOME/scripts/radar.mjs" issues <ctx>/changes.json > <ctx>/issue-hits.json
+node "$HOME/scripts/knowledge.mjs" unasked --diff <ctx>/diff.json --iface <ctx>/iface.json --changes <ctx>/changes.json > <ctx>/unasked.json
 ```
 
 (Source `work/env/credentials.env` for the map's sign-in.) `<ctx>` is one run's own: a nightly run
@@ -69,6 +70,9 @@ A candidate is a lead, never a verdict: it names the issue a failing step's rewo
 ([triage.md](triage.md) → **Reworking the steps before a block**). With no
 map of `<previous>` (first run, lost volume), the UI diff is skipped (pass `none` in its
 place) and the run says so — the triage then leans on the issues alone.
+
+`unasked` names the additions no completed issue, rule of the product knowledge or feature names — leads for a
+behaviour nobody asked for ([knowledge.md](knowledge.md) → **Unasked**).
 
 Then, before replaying, read it as a whole and write in the run's notes a one-line
 expectation per impacted or issue-named test: *"#101 AC-1 checks the API keys tab, which the

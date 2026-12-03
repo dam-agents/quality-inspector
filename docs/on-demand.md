@@ -72,6 +72,9 @@ session ([persistence.md](persistence.md) → **Handoff**) — never refused wit
      what the budget leaves out is in the summary.
 - **"show escapes"**, **"accept E-<k> as a benchmark case"** — escaped defects the Incident Desk traced
   to an issue this agent tested ([escapes.md](escapes.md) → **The operator's words**).
+- **"show knowledge [<topic>]"**, **"history of K-<k>"**, **"check K-<k>"**, **"confirm K-<k>"**, **"retire K-<k>"**,
+  "how should <x> work?" — the product knowledge: what the product should do, why, on whose word, how it changed and
+  what it does now ([knowledge.md](knowledge.md) → Answering, The operator's words).
 - **"show risks"**, **"enforce R-<k>"**, **"observe R-<k>"**, **"retire R-<k>"**, **"add risk: when <words>
   check <sentence>"** — the risk rules an issue run checks as explorations ([risks.md](risks.md)).
 - **"accept M-<k>"**, **"rewrite M-<k>"**, **"retire M-<k>"**, **"keep M-<k>"**, **"show maintenance"** —

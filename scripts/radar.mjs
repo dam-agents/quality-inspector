@@ -25,7 +25,9 @@
 //   `closed` (closed unmerged since). A `new` or `changed` entry carries its title, body,
 //   `injection_suspect` (lib/scan-issues.mjs) and `candidates` (lib/radar-match.mjs). One with nothing
 //   to judge and nothing to keep or resolve — no candidate (or `merged` / `closed`) and no proposal — is
-//   `plain`: --record writes its ledger row here, as `record` would, and it is never due. The rest are
+//   `plain`, unless it is merged while `product_knowledge` is enabled: then it is due with `learn: true` and its
+//   text (title, body, injection_suspect), for the product knowledge (docs/knowledge.md → Learning), counted in the
+//   cap like a `new` one. Plain: --record writes its ledger row here, as `record` would, and it is never due. The rest are
 //   due; at most QI_RADAR_MAX (10) `new` / `changed` a run, the newest — the others are `deferred`, and
 //   a later run reads them while they stay inside the window. One updated before --since (the window's
 //   start) is `dropped`, one log line for all; one with no update time is skipped, since no row can
@@ -46,7 +48,7 @@ import { withMutex } from './lib/mutex.mjs';
 import { COLS, FILE, HEADER, M_RE, STATES, UTC_RE, holders, load, rawRows, save, text } from './lib/prscan.mjs';
 import { matchPr } from './lib/radar-match.mjs';
 import { injectionLint, textHash } from './lib/scan-issues.mjs';
-import { now, read } from './lib/util.mjs';
+import { now, read, sh } from './lib/util.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const work = process.env.WORK_DIR ?? join(process.env.HOME ?? '/home/agent', 'work');
@@ -92,6 +94,7 @@ function scan() {
   const max = Number.parseInt(process.env.QI_RADAR_MAX ?? '10', 10) || 10;
   const ledger = new Map(load().map((r) => [r.pr, r]));
   const ctx = context();
+  const knowledge = sh('reg product_knowledge') !== 'disabled';
   const due = []; const plain = []; const logs = []; let deferred = 0; let dropped = 0; let reads = 0; let unchanged = 0; let unseen = 0; let untimed = 0;
   for (const pr of prs.slice().sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)) || b.number - a.number)) {
     if (!UTC_RE.test(pr.updated_at ?? '')) { untimed++; continue; }
@@ -103,16 +106,18 @@ function scan() {
     else if (row.text_hash !== hash || row.state === 'closed') kind = 'changed';
     else if (pr.state === 'merged' && row.state === 'open') kind = 'merged';
     if (!kind) { if (row) unchanged++; else unseen++; continue; }
-    const reading = kind === 'new' || kind === 'changed';
+    const learn = knowledge && pr.state === 'merged';
+    const reading = kind === 'new' || kind === 'changed' || learn;
     const e = { pr: pr.number, kind, state: pr.state, draft: pr.draft === true, merged_at: pr.merged_at ?? null, updated_at: pr.updated_at,
       text_hash: hash, labels: pr.labels ?? [], proposals: row?.proposals ?? [] };
-    if (reading) Object.assign(e, { title: pr.title, body: pr.body, injection_suspect: injectionLint(`${pr.title}\n${pr.body}`).injection_suspect,
-      candidates: matchPr(`${pr.title}\n${pr.body}`, ctx) });
-    if (!e.proposals.length && !e.candidates?.length) { plain.push(e); continue; }
+    if (reading) Object.assign(e, { title: pr.title, body: pr.body, injection_suspect: injectionLint(`${pr.title}\n${pr.body}`).injection_suspect });
+    if (kind === 'new' || kind === 'changed') e.candidates = matchPr(`${pr.title}\n${pr.body}`, ctx);
+    if (learn) e.learn = true;
+    if (!e.proposals.length && !e.candidates?.length && !learn) { plain.push(e); continue; }
     if (reading && reads >= max) { deferred++; continue; }
     if (reading) reads++;
     due.push(e);
-    logs.push(`PR #${pr.number}: ${kind}${reading ? ` (${e.candidates.length} candidate test${e.candidates.length === 1 ? '' : 's'})` : ''} — due`);
+    logs.push(`PR #${pr.number}: ${kind}${e.candidates ? ` (${e.candidates.length} candidate test${e.candidates.length === 1 ? '' : 's'})` : ''}${learn ? ', for the product knowledge' : ''} — due`);
   }
   if (unchanged) logs.push(`${unchanged} pull request(s) unchanged since their scan — skip`);
   if (unseen) logs.push(`${unseen} pull request(s) closed unmerged before any scan — skip`);
