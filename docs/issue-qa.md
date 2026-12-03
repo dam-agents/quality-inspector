@@ -138,6 +138,9 @@ build **carries its change**: the change merged, and the candidate was published
    only the operator's "accept M-<k>" re-promotes it with the new hash, also under
    `auto_promote: verified`. Name every `promotable` (or auto-promoted) file in the run's chat
    summary. Put each of its criteria into a feature ([features.md](features.md) → Who puts a test into a feature).
+   Then the product knowledge: learn the frozen criteria as rules, superseding what they change, and observe
+   this run's verdicts ([knowledge.md](knowledge.md) → Learning, step 1); each outdated test is a proposal,
+   each new conflict leads the chat summary.
 10. **Release.** `env.sh unlock issues` (it refuses while a background install or suite run
     runs: `env.sh wait <candidate>` / `suite.sh wait <label>` first); log `issue_done issue=<n> verdict=<v> minutes=<m> model_steps=<k>`,
     `m` and `k` the `elapsed_min` and `model_steps` of `suite.sh budget <claim time>`. Then the
@@ -166,6 +169,8 @@ work the same way ([nested-env.md](nested-env.md) → **Budgets**).
 - No AC is `verified` without a candidate pass and a baseline failure or
   `baseline_blocked_reason: absent`. No AC whose baseline stopped for `environment`,
   `model` or `setup` is `inconclusive`, and no pass with an error on its `AC-<k>` still counts.
+- With `product_knowledge: enabled`, each testable AC is a rule's test in `work/KNOWLEDGE.md`, this run's
+  verdicts are observed, and each `outdated_tests` entry has an open `outdated` proposal ([knowledge.md](knowledge.md)).
 - Every `promotable` row written qualifies; no file was newly promoted unless
   `auto_promote: verified`. Each of their criteria is in a feature (`features.mjs list`).
 - Each `spec.injection_suspect` issue: its listed sentences are `testable: no —

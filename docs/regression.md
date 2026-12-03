@@ -81,7 +81,8 @@ not run — say so, never treat it as clean), `profile_scenarios`, `channel`, `b
    UI map, its diff against `previous_candidate`'s, the completed issues in the window, the
    published interfaces' diff, the impact per test, and your one-line expectation per
    impacted test; open the predicted proposals ([maintenance.md](maintenance.md) →
-   **Predicted from the change context**). Rewrite `work/COVERAGE.md` from the new map
+   **Predicted from the change context**). Learn the completed issues no issue run tested, and look at
+   what `knowledge.mjs unasked` names ([knowledge.md](knowledge.md) → Learning, step 2). Rewrite `work/COVERAGE.md` from the new map
    ([change-awareness.md](change-awareness.md) → Coverage).
 3a. **Profile scenarios** ([scenarios.md](scenarios.md) → **Profile scenarios**): each
    `retire[]` id, then each `adopt[]` entry — Adopt steps 1–6, the budgets counted per
@@ -120,12 +121,14 @@ not run — say so, never treat it as clean), `profile_scenarios`, `channel`, `b
    `work/regression/<candidate>/artifact.id`; regression runs never comment).
    The run's top verdict is `regression` if any criterion is, else `needs-review` if any
    criterion or signal is, else `healed`, `relearned` or `unchanged` (`reworked` only on a night before 3.68.0). Then
-   `maintenance.mjs sweep` ([maintenance.md](maintenance.md) → Closing by itself).
+   `maintenance.mjs sweep` ([maintenance.md](maintenance.md) → Closing by itself), and observe the night in the
+   product knowledge (`knowledge.mjs observe --verdicts … --rest-passed`, [knowledge.md](knowledge.md)): a new
+   conflict goes into the summary with the regressions, each outdated test is a proposal.
 8. Append `<ISO> ran candidate=<c> unchanged=<n> relearned=<n> healed=<n> reworked=<n> needs_review=<n> superseded=<n> flaky=<n> regression=<n> blocked=<n> drift=<n>`
    to `work/REGRESSION.log` — the pre-flight keys "already tested" and
    `previous_candidate` on `ran candidate=`.
 9. `env.sh unlock regression`. Summary in the chat UI: regressions first, each with its
-   evidence link; then what needs review; then one line of what was absorbed; then the open
+   evidence link; then the new knowledge conflicts (`K-<k>`, the rule, who asked); then what needs review; then one line of what was absorbed; then the open
    maintenance proposals (`M-<k>`, test, kind, proposal); then the open blockers (`B-<k>`, owner,
    days open); then the
    profile scenarios adopted, rejected and retired; then the `deferred[]` ids that wait, with

@@ -37,6 +37,11 @@
       "schedule": "quality-inspector-benchmark-monthly",
       "what": "Scores this agent's own verdicts on cases with a known answer.",
       "settings": {} },
+    { "id": "knowledge", "title": "Product knowledge", "kind": "config", "doc": "docs/knowledge.md", "log": "ISSUES",
+      "what": "Keeps what the product should do, why and on whose word, how that changed, and what the product does: warns when they differ, when a test holds an old requirement, and when nobody asked for a behaviour.",
+      "switch": "product_knowledge",
+      "settings": {
+        "product_knowledge": { "type": "enum", "values": ["enabled", "disabled"], "default": "enabled" } } },
     { "id": "radar", "title": "Change radar", "kind": "schedule", "doc": "docs/radar.md", "log": "RADAR",
       "schedule": "quality-inspector-radar-3h",
       "what": "Reads the titles and descriptions of pull requests and proposes a review of the recurring tests that a change can affect.",

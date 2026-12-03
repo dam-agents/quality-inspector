@@ -85,7 +85,7 @@ confirm_regressions bisect_max_steps max_wallclock_min_per_issue max_model_steps
 scenario_discovery scenario_channel profile_scenarios regression_channel blocker_alerts alignment_alerts max_scenarios_per_run max_scenarios_per_day work_repo test_catalog radar_window_days
 lend_model nested_target live_browser slack_channel slack_tests_per_day slack_report_visibility report_visibility github_login found_label fix_label
 design_label design_desk_findings design_desk_channel design_desk_bot design_desk_max_per_run design_desk_min_severity
-incident_desk incident_desk_channel incident_desk_bot max_risk_checks_per_issue
+incident_desk incident_desk_channel incident_desk_bot max_risk_checks_per_issue product_knowledge
 $(jq -r '[.global, (.modules[] | select(.kind == "modules" or .kind == "queue") | .settings)] | add | keys[]' "$SCRIPT_DIR/lib/modules.json" 2>/dev/null)"
 
 if [ "$STRUCTURE" = 1 ]; then

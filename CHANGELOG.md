@@ -7,6 +7,21 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 3.82.0 — 2026-12-03
+
+**Upgrade:**
+1. Nothing to run: `work/KNOWLEDGE.md` starts with the first rule the agent learns, and the dashboard page
+   is read again on every load. **New:** the product knowledge ([docs/knowledge.md](docs/knowledge.md)) —
+   what the product should do, why, on whose word (an issue, a pull request's text, a scenario, the
+   operator) and how that changed, against what the product does. An issue run learns its criteria and
+   observes its verdicts; a night learns the completed issues no issue run tested, looks at what a build
+   added that nobody asked for, and observes its results; the Change radar learns from merged pull
+   requests. Product → **Knowledge** shows it as a wiki, a topic a page, with its warnings.
+2. **Behaviour change:** with `product_knowledge: enabled` (the default), the Change radar reads a merged
+   pull request even when no recurring test can be affected (`learn: true` in `prs_due`). `- product_knowledge: disabled` in `work/CONFIG.md` turns all of it off.
+3. **New maintenance kind `outdated`:** a test that checks a rule a newer requirement replaced. It closes
+   by itself once the test checks a current rule. The weekly audit adds the `knowledge` check.
+
 ## 3.81.0 — 2026-12-03
 
 **Upgrade:**

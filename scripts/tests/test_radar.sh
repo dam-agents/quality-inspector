@@ -10,6 +10,7 @@
 command -v node >/dev/null || { echo "  node missing"; exit 1; }
 seed_work
 W="$WORK_DIR"
+echo '- product_knowledge: disabled' >> "$W/CONFIG.md"   # the radar alone; the product knowledge's entries below
 R() { node "$SCRIPTS/radar.mjs" "$@"; }
 M() { node "$SCRIPTS/maintenance.mjs" "$@"; }
 export QI_WORDS_DIR="$SANDBOX"
@@ -159,6 +160,14 @@ assert "a second scan of the same text: nothing due, nothing plain" '.due == [] 
 out="$(R scan "$SANDBOX/prs.json")"
 assert "closed, changed text, closed, merged — newest first" '[.due[] | "\(.pr):\(.kind)"] == ["105:closed","104:changed","102:closed","101:merged"] and .plain == []' "$out"
 assert "a merged or closed entry carries no text" '[.due[] | select(.kind != "changed") | has("title") or has("candidates")] | any | not' "$out"
+# The product knowledge on: a merged pull request is due for it, with its text, even with no candidate (docs/knowledge.md).
+sed -i.bak 's/^- product_knowledge: disabled$/- product_knowledge: enabled/' "$W/CONFIG.md"
+jq -c '.prs += [{number:107, title:"Bump a library", body:"", labels:[], state:"merged", draft:false, updated_at:"2026-10-25T05:30:00Z", merged_at:"2026-10-25T05:30:00Z"}]' "$SANDBOX/prs.json" > "$SANDBOX/learn.json"
+out="$(R scan "$SANDBOX/learn.json")"
+assert "knowledge on: a merged entry is due to learn, with its text; a merged one with no candidate is due, not plain" \
+  '([.due[] | select(.learn) | "\(.pr):\(.kind)"] == ["101:merged","107:new"]) and (.due[] | select(.pr == 101) | has("title") and (has("candidates") | not)) and .plain == []
+   and (.logs | any(test("^PR #107: new \\(0 candidate tests\\), for the product knowledge — due")))' "$out"
+sed -i.bak 's/^- product_knowledge: enabled$/- product_knowledge: disabled/' "$W/CONFIG.md"
 assert "merged keeps its proposals" '.proposals == ["M-1"]' "$(R record 101 --hash "$(h 101)" --state merged --merged-at 2026-10-25T06:00:00Z --updated-at 2026-10-25T06:00:00Z --keep)"
 before="$(cat "$W/PRSCAN.md")"; echo 1 > "$W/MAINTENANCE.md.lock"
 R record 102 --hash "$(h 102)" --state closed --updated-at 2026-10-25T07:00:00Z 2>/dev/null; assert_eq "a close that fails: exit 1" 1 "$?"

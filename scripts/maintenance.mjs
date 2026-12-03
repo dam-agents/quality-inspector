@@ -19,7 +19,8 @@
 // `intervention` (the agent stepped in where the test stopped, docs/stepping-in.md: proposal `prepare` — a step of the
 // suite's preparation — or `rewrite` — a step of the test), one predicted before the replay — obsolete | moved | renamed —, or
 // `predicted`: a pull request's text names the test (the Change radar, docs/radar.md; proposal `review`, basis
-// `PR #<n>: <title>`). <proposal>: heal | rewrite | retire | re-promote | review | prepare (an intervention's only).
+// `PR #<n>: <title>`), or `outdated`: the test checks a rule of work/KNOWLEDGE.md that a newer requirement
+// superseded (docs/knowledge.md; proposal `rewrite`, `retire` or `review`, basis `K-<old> → K-<new> (<source>)`). <proposal>: heal | rewrite | retire | re-promote | review | prepare (an intervention's only).
 // <state>: accepted | rewritten | retired | kept | resolved | applied | removed. `applied`: the agent added a
 // `setup` step-in's step to the preparation itself (an intervention's `prepare` row, open → applied,
 // docs/stepping-in.md); `removed`: the operator took a preparation step out again ("remove M-<k>": an
@@ -40,7 +41,8 @@
 // those open (`covered_by`).
 // `sweep` resolves the open rows whose cause is gone: a drift whose file no longer drifts
 // (check-asserts.sh --json), a quarantine or a superseded test whose tier changed, a test with no
-// work/SUITE.md row, each --unchanged test (the night replayed it plain unchanged), and a predicted
+// work/SUITE.md row, an `outdated` row whose test no longer checks only a superseded rule of
+// work/KNOWLEDGE.md (lib/knowledge.mjs; an unreadable register leaves them open), each --unchanged test (the night replayed it plain unchanged), and a predicted
 // row and a rework row of each --absorbed test (relearned or healed, or reworked on a night before 3.68.0: the triage absorbed the change) — a `predicted` row only when
 // a pull request that holds it (work/PRSCAN.md) was merged at or before --built, the candidate's build time:
 // before that the build did not carry the change. An unreadable
@@ -56,6 +58,7 @@ import { fileURLToPath } from 'node:url';
 import { withMutex, writeAtomic } from './lib/mutex.mjs';
 import { load as loadPrs } from './lib/prscan.mjs';
 import { predict } from './lib/staleness.mjs';
+import { load as loadKnowledge, status as knowledgeStatus } from './lib/knowledge.mjs';
 import { takeWords } from './lib/words.mjs';
 import { now, read, tableRows as rows } from './lib/util.mjs';
 
@@ -72,7 +75,9 @@ const PREDICTED = ['obsolete', 'moved', 'renamed'];
 // A pull request's text names the test (docs/radar.md): the weakest evidence, replaced by any other.
 const PR_KIND = 'predicted';
 const stepInOk = (kind, proposal) => (kind === STEP_IN ? ['prepare', 'rewrite'].includes(proposal) : proposal !== 'prepare');
-const KINDS = [...TRIAGE, STEP_IN, 'drift', ...PREDICTED, PR_KIND];
+// A newer requirement superseded the rule the test checks (docs/knowledge.md): open until the test checks a current rule.
+const OUTDATED = 'outdated';
+const KINDS = [...TRIAGE, STEP_IN, 'drift', ...PREDICTED, PR_KIND, OUTDATED];
 const PROPOSALS = ['heal', 'rewrite', 'retire', 're-promote', 'review', 'prepare'];
 const CLOSED = ['accepted', 'rewritten', 'retired', 'kept', 'resolved', 'applied', 'removed'];
 const prepRow = (p) => p.kind === STEP_IN && p.proposal === 'prepare';
@@ -212,6 +217,8 @@ switch (cmd) {
     } catch { notes.push('drift not measured (check-asserts.sh --json failed): open drift rows stay open'); }
     const tiers = suite();
     if (!tiers) throw new Error('work/SUITE.md cannot be read: nothing swept (restore work/ first)');
+    let outdated = null;
+    try { outdated = new Set(knowledgeStatus(loadKnowledge()).outdated.map((o) => o.test)); } catch (e) { notes.push(`${e.message}: open outdated rows stay open`); }
     const list = load();
     // A predicted row's change is in the build once a pull request that holds it merged before the build.
     let prs = [];
@@ -226,6 +233,7 @@ switch (cmd) {
         || (p.kind === 'quarantined' && tier !== 'quarantined')
         || (p.kind === 'superseded' && tier !== 'retired')
         || (!tier)
+        || (p.kind === OUTDATED && outdated && !named(outdated, p.test) && ![...outdated].some((o) => related(o, p.test)))
         || (['needs-review', 'rework', 'fighting', ...PREDICTED].includes(p.kind) && named(unchanged, p.test))
         || ([...PREDICTED, 'rework'].includes(p.kind) && named(absorbed, p.test))
         || (p.kind === PR_KIND && inBuild(p.id) && (named(unchanged, p.test) || named(absorbed, p.test)));

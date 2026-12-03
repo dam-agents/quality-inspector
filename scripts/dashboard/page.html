@@ -1793,6 +1793,13 @@
   .qi-quote { margin: 8px 0 0; padding: 0 0 0 12px; border-left: 2px solid var(--line); color: var(--muted); }
   .qi-wrong { margin: 4px 0 8px; } .qi-wrong dt { font-weight: 600; color: var(--ink); }
   .qi-hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+  /* Product → Knowledge: a warning's bar takes its state's ink; a rule is one block with its facts. */
+  .qi-kwarn li { display: block; padding: 8px 12px; border-left: 3px solid var(--warn); background: var(--warn-soft); border-radius: var(--r-md); }
+  .qi-kwarn li[data-w="fail"] { border-left-color: var(--bad, #b3261e); background: var(--bad-soft, var(--warn-soft)); }
+  .qi-kwarn li + li, .qi-rules li + li { margin-top: 8px; }
+  .qi-rule { display: block; padding: 8px 0; border-top: 1px solid var(--line); } .qi-rule:first-child { border-top: 0; }
+  .qi-rule > p { margin: 0 0 4px; } .qi-rule .actions { margin-top: 4px; }
+  .qi-hist.qi-hist li { display: block; }
   .qi-hist li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; font-size: var(--fs-meta); }
   .qi-hist li > .tag { min-width: 96px; }
   .qi-hist .why { color: var(--muted); flex-basis: 100%; padding-left: 108px; }
@@ -2160,7 +2167,7 @@
   "use strict";
   // The page's commands: the closed set the dashboard server accepts (scripts/dashboard/server.mjs
   // reads them from the published page). The same patterns as scripts/catalog/viewer.html.
-const CMD_RE = /^(?:(?:promote|demote|test) (?:#\d+|S-\d+|P-[a-z0-9][a-z0-9-]*)|promote all pending|run (?:#\d+(?: (?:AC|IN|EX)-\d+)?|(?:S-\d+|P-[a-z0-9][a-z0-9-]*)(?: (?:AC|EX)-\d+)?)(?:, (?:#\d+(?: (?:AC|IN|EX)-\d+)?|(?:S-\d+|P-[a-z0-9][a-z0-9-]*)(?: (?:AC|EX)-\d+)?)){0,19}|repair (?:#\d+(?: (?:AC|IN)-\d+)?|(?:S-\d+|P-[a-z0-9][a-z0-9-]*)(?: AC-\d+)?)|correct S-\d{1,6}|test scenario [a-z0-9][a-z0-9-]{0,40}|create issue for (?:#\d{1,7} (?:AC|IN|EX)-\d{1,3}|S-\d{1,6} AC-\d{1,3}|P-[a-z0-9][a-z0-9-]{0,40} AC-\d{1,3}|D-\d{1,6}|VAL-\d{1,6}|PROP-\d{1,4}|STRESS-[A-Z]{1,20}-\d{1,3})(?:, (?:#\d{1,7} (?:AC|IN|EX)-\d{1,3}|S-\d{1,6} AC-\d{1,3}|P-[a-z0-9][a-z0-9-]{0,40} AC-\d{1,3}|D-\d{1,6}|VAL-\d{1,6}|PROP-\d{1,4}|STRESS-[A-Z]{1,20}-\d{1,3})){0,19}(?: for the architect)?|module [a-z][a-z-]{1,30} (?:set [a-z_]+=[A-Za-z0-9,._-]{1,40}|on|off|run now)|focus [A-Za-z0-9][A-Za-z0-9 _.\/-]{0,39}|dismiss D-\d+(?: as (?:false-positive|wont-fix|duplicate|by-design))?|(?:reopen|recheck|discuss) D-\d+|send D-\d+ to design|recheck VAL-\d{1,6}|categorize D-\d+ (?:[a-z0-9][a-z0-9-]{0,29}|-)|(?:add (?:#\d+(?: (?:AC|IN)-\d+)?|S-\d+(?: AC-\d+)?) to|remove (?:#\d+(?: (?:AC|IN)-\d+)?|S-\d+(?: AC-\d+)?) from) the collection [A-Za-z0-9][A-Za-z0-9 _.-]{0,39}|run feature [a-z0-9][a-z0-9-]{0,39}|(?:accept|rewrite|retire|keep|remove) M-\d{1,6}|send issue draft [a-z0-9][a-z0-9-]{0,59}(?: for the architect)?|(?:revise|discard) issue draft [a-z0-9][a-z0-9-]{0,59}|dismiss F-\d{1,6}(?: as (?:false-positive|wont-fix|duplicate|by-design))?|reopen F-\d{1,6}|delete (?:#\d+(?: (?:AC|IN)-\d+)?|S-\d+(?: AC-\d+)?)|rename (?:#\d{1,7} (?:AC|IN)-\d{1,3}|S-\d{1,6} AC-\d{1,3}|P-[a-z0-9][a-z0-9-]{0,40} AC-\d{1,3}) to: [^\u0000-\u001f\u007f|]{1,80}|look into what needs attention|show blockers|retry B-\d{1,6}|do dashboard job J-\d{1,6})$/;
+const CMD_RE = /^(?:(?:promote|demote|test) (?:#\d+|S-\d+|P-[a-z0-9][a-z0-9-]*)|promote all pending|run (?:#\d+(?: (?:AC|IN|EX)-\d+)?|(?:S-\d+|P-[a-z0-9][a-z0-9-]*)(?: (?:AC|EX)-\d+)?)(?:, (?:#\d+(?: (?:AC|IN|EX)-\d+)?|(?:S-\d+|P-[a-z0-9][a-z0-9-]*)(?: (?:AC|EX)-\d+)?)){0,19}|repair (?:#\d+(?: (?:AC|IN)-\d+)?|(?:S-\d+|P-[a-z0-9][a-z0-9-]*)(?: AC-\d+)?)|correct S-\d{1,6}|test scenario [a-z0-9][a-z0-9-]{0,40}|create issue for (?:#\d{1,7} (?:AC|IN|EX)-\d{1,3}|S-\d{1,6} AC-\d{1,3}|P-[a-z0-9][a-z0-9-]{0,40} AC-\d{1,3}|D-\d{1,6}|VAL-\d{1,6}|PROP-\d{1,4}|STRESS-[A-Z]{1,20}-\d{1,3})(?:, (?:#\d{1,7} (?:AC|IN|EX)-\d{1,3}|S-\d{1,6} AC-\d{1,3}|P-[a-z0-9][a-z0-9-]{0,40} AC-\d{1,3}|D-\d{1,6}|VAL-\d{1,6}|PROP-\d{1,4}|STRESS-[A-Z]{1,20}-\d{1,3})){0,19}(?: for the architect)?|module [a-z][a-z-]{1,30} (?:set [a-z_]+=[A-Za-z0-9,._-]{1,40}|on|off|run now)|focus [A-Za-z0-9][A-Za-z0-9 _.\/-]{0,39}|dismiss D-\d+(?: as (?:false-positive|wont-fix|duplicate|by-design))?|(?:reopen|recheck|discuss) D-\d+|send D-\d+ to design|recheck VAL-\d{1,6}|categorize D-\d+ (?:[a-z0-9][a-z0-9-]{0,29}|-)|(?:add (?:#\d+(?: (?:AC|IN)-\d+)?|S-\d+(?: AC-\d+)?) to|remove (?:#\d+(?: (?:AC|IN)-\d+)?|S-\d+(?: AC-\d+)?) from) the collection [A-Za-z0-9][A-Za-z0-9 _.-]{0,39}|run feature [a-z0-9][a-z0-9-]{0,39}|(?:accept|rewrite|retire|keep|remove) M-\d{1,6}|send issue draft [a-z0-9][a-z0-9-]{0,59}(?: for the architect)?|(?:revise|discard) issue draft [a-z0-9][a-z0-9-]{0,59}|dismiss F-\d{1,6}(?: as (?:false-positive|wont-fix|duplicate|by-design))?|reopen F-\d{1,6}|delete (?:#\d+(?: (?:AC|IN)-\d+)?|S-\d+(?: AC-\d+)?)|rename (?:#\d{1,7} (?:AC|IN)-\d{1,3}|S-\d{1,6} AC-\d{1,3}|P-[a-z0-9][a-z0-9-]{0,40} AC-\d{1,3}) to: [^\u0000-\u001f\u007f|]{1,80}|(?:check|confirm|retire) K-\d{1,6}|look into what needs attention|show blockers|retry B-\d{1,6}|do dashboard job J-\d{1,6})$/;
 const SCEN_RE = /^test this scenario: On the page \/[A-Za-z0-9_./:-]{0,120}(?:, the [a-z ]{2,20} "[^"\n]{1,80}")?: [^\u0000-\u0009\u000b-\u001f\u007f]{10,2000}$/;
 const WALK_RE = /^walk these steps live: On the page \/[A-Za-z0-9_./:-]{0,120}: [^\u0000-\u0009\u000b-\u001f\u007f]{10,2000}$/;
 const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
@@ -2193,7 +2200,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   // Test upkeep (docs/maintenance.md): what changed, and what Quality Inspector proposes.
   const UPKEEP_KIND = { "needs-review": "The test no longer matches the product", rework: "The steps before the check no longer work", superseded: "A newer issue replaced it", drift: "The kept check was changed",
     quarantined: "Set aside: it was unstable", fighting: "Repaired three times in a month", obsolete: "What it needs is gone", moved: "A control it uses moved", renamed: "A control it uses was renamed", predicted: "A pull request may change it",
-    intervention: "Quality Inspector stepped in" };
+    intervention: "Quality Inspector stepped in", outdated: "A newer requirement replaced what it checks" };
   // A test's open proposals: of the criterion, or of its whole issue or scenario.
   const upkeepFor = (i) => upkeep().filter((m) => m.test === testNum(i) || (i.origin?.ref && m.test === i.origin.ref));
   // A proposal's warning when no issue or pull request explains the change (docs/maintenance.md → The proposal's details).
@@ -2236,7 +2243,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
 
   // ---------- state ----------
   const S = { me: null, data: null, hash: null, status: null, tab: "problems", item: null, offline: false,
-    openMods: new Set(), scrollMod: null, probFilter: "open", testPage: "all", testFilter: "failing", runPage: "all", runFilter: "all", productPage: "map", designFilter: "open", hs: null };
+    openMods: new Set(), scrollMod: null, probFilter: "open", testPage: "all", testFilter: "failing", runPage: "all", runFilter: "all", productPage: "map", designFilter: "open", knowFilter: "all", hs: null };
   const $ = (s, r = document) => r.querySelector(s);
   const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const safeUrl = (u) => (/^https:\/\//i.test(String(u || "")) ? esc(u) : "");
@@ -2281,6 +2288,20 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   const upkeep = () => (D().maintenance || []).filter((m) => /^M-\d+$/.test(m.id || ""));
   const ready = () => tests().filter((i) => i.tier === "promotable");
   const features = () => (D().features || []).filter((f) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(f.id || ""));
+  // The product knowledge (docs/knowledge.md): the rules by topic, each with its versions, and the warnings.
+  const KN = () => D().knowledge || { rules: [], topics: [], status: {} };
+  const kRule = (id) => KN().rules.find((r) => r.id === id) || null;
+  const kTopics = () => KN().topics || [];
+  const kTopicOf = (id) => kTopics().find((t) => t.rules.includes(id)) || null;
+  // A topic's warnings, each kind its list: conflicts, outdated tests, old behaviour still there, behaviour nobody asked for.
+  const kWarn = (t) => { const st = KN().status || {}, has = (x) => t.rules.includes(x.rule || x.id);
+    return { conflicts: (st.conflicts || []).filter(has), outdated: (st.outdated || []).filter(has), still_old: (st.still_old || []).filter(has), unasked: (st.unasked || []).filter(has) }; };
+  const kWarnN = (w) => w.conflicts.length + w.outdated.length + w.still_old.length + w.unasked.length;
+  // A topic's state: red when the product does not do what was last asked, amber for another warning, green when all is seen working.
+  const kState = (t) => { const w = kWarn(t), live = t.rules.map(kRule).filter((r) => r && r.state === "current");
+    return w.conflicts.length ? ["fail", "Does not work as asked"] : kWarnN(w) ? ["look", "Needs a look"] : live.length && live.every((r) => r.reality === "matches") ? ["pass", "Works as asked"] : ["none", "Not all seen yet"]; };
+  // The outdated tests of a check: it checks only a rule a newer requirement replaced.
+  const kOutdated = (ref) => (KN().status?.outdated || []).filter((o) => o.test === ref);
   const collections = () => (D().collections || []).filter((c) => c.name);
   // A member names a whole issue or scenario (#101, S-5) or one test (#101 AC-1).
   const membersOf = (list) => tests().filter((i) => (list || []).some((m) => m === testNum(i) || m === i.origin?.ref));
@@ -2580,7 +2601,9 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     } else if (S.tab === "product") {
       head = pages("productPage", [["map", "Map", screens().length, "The product's screens, each with its controls"], ["coverage", "Coverage", 0, "What the tests reach, and what they do not"],
         ["criteria", "Criteria", sources().length, "What each issue and scenario asks for, and which test checks it"], ["features", "Features", features().length + collections().length, "The product's features and the collections of tests"],
+        ["knowledge", "Knowledge", kTopics().length, "What the product should do, why, on whose word, and how that changed"],
         ["screenshots", "Screenshots", tests().filter((i) => i.still).length, "Every test's newest screenshot"], ["design", "Design", openDesign().length, "What looks wrong on the screens"], ["builds", "Builds", builds().length, "Each build the tests ran on"]])
+        + (S.productPage === "knowledge" ? `<div class="filterbar">${seg("knowFilter", [["all", "All", kTopics().length], ["warnings", "With a warning", kTopics().filter((t) => kWarnN(kWarn(t))).length, "A conflict, an outdated test, an old behaviour still there, or a behaviour nobody asked for"]])}</div>` : "")
         + (S.productPage === "design" ? `<div class="filterbar">${seg("designFilter", [["open", "Open", design().filter(DESIGN_FILTER.open).length], ["fixed", "Fixed", design().filter(DESIGN_FILTER.fixed).length], ["dismissed", "Dismissed", design().filter(DESIGN_FILTER.dismissed).length], ["all", "All", design().length]])}</div>` : "");
       const pg = S.productPage;
       rows = pg === "map" ? screens().map((p) => { const [w, s] = coverOf(p); return row(`screen:${p.pattern}`, p.title || p.pattern, p.pattern, dot(s, w), [fact("controls", String((p.hotspots || []).length)), fact("tests", String((p.items || []).length))].join("")); })
@@ -2590,10 +2613,12 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
             return row(`source:${x.ref}`, o.title || x.ref, refLabel(x.ref), dot(st, w), [fact("criteria", String(x.its.length)), fact("from", o.kind === "issue" ? "Issue" : testKinds[GROUP_OF(o)]), o.author ? fact("issue by", o.author) : "", impl.length ? fact("implemented by", personList(impl)) : "", o.owner ? fact("owner", o.owner) : ""].join("")); })
         : pg === "features" ? [...features().map((f) => row(`feature:${f.id}`, f.name, f.id, "", [fact("tests", String(membersOf(f.members).length)), f.aliases?.length ? fact("also", f.aliases.join(", ")) : ""].join(""))),
             ...collections().map((c) => row(`collection:${c.name}`, c.name, "", "", [fact("collection", `${membersOf(c.members).length} tests`)].join("")))]
+        : pg === "knowledge" ? kTopics().filter((t) => S.knowFilter !== "warnings" || kWarnN(kWarn(t))).map((t) => { const [s, w] = kState(t), n = kWarnN(kWarn(t)), rs = t.rules.map(kRule).filter(Boolean);
+            return row(`topic:${t.id}`, t.name, "", dot(s, w), [fact("rules", String(rs.filter((r) => r.state === "current" || r.state === "unspecified").length)), n ? fact("warnings", String(n)) : "", whenFact("changed", rs.map((r) => r.added_utc).sort().at(-1))].join("")); })
         : pg === "screenshots" ? tests().filter((i) => i.still).map((i) => { const [w] = verdictOf(i.verdict?.value); return row(i.key, i.name || i.id, testLabel(i), dot(testState(i), w), [fact("screen", i.pages?.[0])].join("")); })
         : pg === "design" ? design().filter(DESIGN_FILTER[S.designFilter] || DESIGN_FILTER.open).map((f) => { const [w, s] = designState(f); return row(f.id, f.saw || f.check, f.id, dot(s, w), [fact("screen", f.pattern), f.viewport && f.viewport !== "-" ? fact("size", f.viewport) : "", fact("seen", f.last_seen)].join("")); })
         : builds().map((b) => { const rs = runs().filter((r) => r.build === b.id); return row(`build:${b.id}`, `Build ${b.id}`, "", "", [whenFact("first tested", b.utc), fact("runs", String(rs.length))].join("")); });
-      empty = pg === "criteria" ? "No criteria yet. They come when Quality Inspector reads an issue or a scenario." : pg === "features" ? "No features or collections yet." : pg === "design" ? (S.designFilter === "open" ? "Nothing looks wrong on the screens right now." : "No findings here.") : pg === "builds" ? "No builds tested yet." : "No screens yet. Quality Inspector maps the product's pages during its next run.";
+      empty = pg === "criteria" ? "No criteria yet. They come when Quality Inspector reads an issue or a scenario." : pg === "knowledge" ? (S.knowFilter === "warnings" ? "No warnings: the product does what was last asked, as far as Quality Inspector saw." : "No product knowledge yet. It grows with each tested issue, each night and each merged pull request.") : pg === "features" ? "No features or collections yet." : pg === "design" ? (S.designFilter === "open" ? "Nothing looks wrong on the screens right now." : "No findings here.") : pg === "builds" ? "No builds tested yet." : "No screens yet. Quality Inspector maps the product's pages during its next run.";
     }
     const at = rows.findIndex((r) => r.includes(`aria-current="true"`));
     if (at >= S.listLimit) S.listLimit = Math.ceil((at + 1) / LIST_PAGE) * LIST_PAGE;
@@ -2633,6 +2658,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
       steps: [
         { tone: "checking", text: "Quality Inspector maps the product's screens and their controls on its own copy of the product." },
         { tone: "checking", text: "It checks how the screens look, at several sizes, and notes what looks wrong under <b>Design</b>." },
+        { tone: "checking", text: "It keeps what the product should do, on whose word, and how that changed under <b>Knowledge</b>, and compares it with what the product does." },
         { tone: "waiting", text: "A screen or a control no test reaches is a gap: ask for a test of it.", acts: ["<b>+ Ask for a test</b>", "<b>Build a test from here</b>", "<b>Send to design</b>"] }],
       tip: "Green: a test reaches it each night. Amber: only a test that ran once. Grey: no test." },
     settings: { about: "what Quality Inspector does beside the issues, and when",
@@ -2830,6 +2856,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
       + statusBox(s, w, STATE_TIP[s], actions, now)
       + stepInBox(stepInOf(i), stepInProposal(i))
       + upkeepBox(i)
+      + kOutdatedBox(ref)
       + bugSect(/^(#\d+ (AC|IN|EX)-\d+|S-\d+ AC-\d+|P-[a-z0-9-]+ AC-\d+)$/.test(ref) ? [ref] : [])
       + (i.summary ? `<p class="lead">${esc(i.summary)}</p>` : "")
       + sect("What it checks", gwt.length ? acRows(i) : "")
@@ -3090,6 +3117,58 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   const upkeepBox = (i) => { const ms = i ? upkeepFor(i).filter((m) => !(m.kind === "intervention" && stepInOf(i))) : []; if (!ms.length) return "";
     return `<div class="qi-upkeep">${ms.map((m) => `<p><b>${m.kind === "rework" && m.proposal === "rewrite" ? "A new way to do this test waits for your decision." : `${esc(UPKEEP_KIND[m.kind] || human(m.kind))}: Quality Inspector waits for your decision.`}</b> `
       + `<button class="anchor" data-goto="tests" data-item="${esc(m.id)}">Open ${esc(m.id)}</button>${noSpec(m) ? ` <span class="chip tag warn">No issue or PR for this change</span>` : ""}</p>`).join("")}</div>`; };
+  // ---------- Product → Knowledge (docs/knowledge.md) ----------
+  // A topic of the product as a wiki page: the warnings first, then how it works now — each rule with why, on
+  // whose word, which tests check it and what the product did when last seen — and how it changed, newest first.
+  const K_REAL = { matches: ["pass", "Works as asked"], differs: ["fail", "Does not work as asked"], unknown: ["none", "Not seen yet"] };
+  const kReal = (r) => (r.state === "unspecified" ? ["look", "Nobody asked for it"] : r.state === "superseded" ? ["none", "Replaced"] : r.state === "retired" ? ["none", "Retired"] : K_REAL[r.reality] || K_REAL.unknown);
+  const kSource = (src) => { const m = /^(PR )?#(\d+)$/.exec(src || "");
+    if (m) return `${m[1] ? "the pull request " : "the issue "}${issueA(m[2], `${m[1] ? "PR " : ""}#${m[2]}`)} ↗`;
+    if (/^(S-\d+|P-[a-z0-9-]+)$/.test(src || "")) return sourceOf(src) ? `the scenario <button class="anchor" data-goto="product" data-item="source:${esc(src)}">${esc(refLabel(src))}</button>` : `the scenario ${esc(refLabel(src))}`;
+    return src === "operator" ? "the operator" : src === "observed" ? "nobody: Quality Inspector saw it in the product" : esc(src || ""); };
+  const kTest = (ref) => { const i = byRef(ref); return i ? `<button class="anchor" data-goto="tests" data-item="${esc(i.key)}">${esc(i.name || ref)} <span class="num">${esc(refLabel(ref))}</span></button> ${dot(testState(i), verdictOf(i.verdict?.value)[0])}` : `<span class="num">${esc(refLabel(ref))}</span>`; };
+  const kRuleA = (id) => `<button class="anchor" data-goto="product" data-item="${esc(id)}">${esc(id)}</button>`;
+  const kSeen = (r, low = false) => (r.reality_build ? `${esc((low ? (x) => x.replace(/^T/, "t").replace(/^R/, "r") : (x) => x)(r.reality_ref === "look" ? "Quality Inspector looked" : /^R-\d+$/.test(r.reality_ref || "") ? `Run ${r.reality_ref}` : `The test ${refLabel(r.reality_ref || "")}`))} on build ${buildA(r.reality_build)}${r.reality_utc ? ` · ${esc(dayWord(r.reality_utc))}` : ""}` : "");
+  const kStatement = (r) => (r.statement ? esc(r.statement) : `<span class="k">Its words are left out: they repeat a scenario request.</span>`);
+  function kRuleHtml(r) {
+    const [s, w] = kReal(r);
+    const chain = kChain(r.id).map(kRule).filter(Boolean);
+    const facts = factRow("Why", r.why ? esc(r.why) : "", "The reason the requirement gives")
+      + factRow("Asked by", kSource(r.source) + (r.quote ? `<blockquote class="qi-quote">“${esc(r.quote)}”</blockquote>` : ""), "Whose word this rule is")
+      + factRow("Since", esc(day(r.added_utc)))
+      + factRow("Checked by", r.tests.map(kTest).join("<br>") || `<span class="k">${r.source.startsWith("PR ") ? "No test: a pull request's text never becomes a test. Quality Inspector looks at the product instead." : "No test yet"}</span>`)
+      + factRow("Last seen", kSeen(r), "What the product did when someone last looked: a test's result, or Quality Inspector's own look");
+    const acts = [cmdBtn(`check ${r.id}`, "Check it now", "Quality Inspector looks at the newest build and writes down what the product does"),
+      r.state === "unspecified" ? cmdBtn(`confirm ${r.id}`, "It is on purpose", "The behaviour becomes a requirement of yours") : "",
+      ["current", "unspecified"].includes(r.state) ? cmdBtn(`retire ${r.id}`, "It no longer holds", "The rule goes to the history, with nothing in its place") : ""].filter(Boolean);
+    return `<li class="qi-rule" id="rule-${esc(r.id)}"><p><b>${kStatement(r)}</b> <span class="num">${esc(r.id)}</span> <span class="chip tag ${TAG_INK[s] || ""}">${esc(w)}</span></p>`
+      + `<dl class="qi-gwt qi-facts">${facts}</dl>`
+      + (chain.length > 1 ? `<details class="qi-fold"><summary>History · ${chain.length} versions</summary><ol class="qi-hist">${chain.map((x) => `<li><span class="when">${esc(day(x.added_utc))}</span> ${kRuleA(x.id)} <span class="k">from</span> ${kSource(x.source)}: ${kStatement(x)}${x.id === r.id ? ` <span class="k">(this one)</span>` : ""}</li>`).join("")}</ol></details>` : "")
+      + (acts.length ? `<div class="actions">${acts.join("")}</div>` : "") + `</li>`;
+  }
+  // A rule's versions, oldest first: back through what it supersedes, forward through what superseded it.
+  function kChain(id) { const seen = new Set(), out = [];
+    const back = (x) => { const r = kRule(x); if (!r || seen.has(x)) return; seen.add(x); r.supersedes.forEach(back); out.push(r); };
+    const fwd = (x) => { for (const n of kRule(x)?.superseded_by || []) { if (seen.has(n)) continue; seen.add(n); const r = kRule(n); if (r) { out.push(r); fwd(n); } } };
+    back(id); fwd(id); return out.sort((a, b) => a.added_utc.localeCompare(b.added_utc)).map((r) => r.id); }
+  function renderTopic(t) {
+    const rules = t.rules.map(kRule).filter(Boolean), w = kWarn(t), [s, word] = kState(t);
+    const now = rules.filter((r) => r.state === "current" || r.state === "unspecified");
+    const warn = [
+      ...w.conflicts.map((c) => `<li data-w="fail"><b>The product does not do what was last asked.</b> ${kRuleA(c.id)} — ${kStatement(kRule(c.id) || c)}<br><span class="k">Asked by</span> ${kSource(c.source)}. ${kSeen(kRule(c.id) || {})}.${c.tests?.length ? "" : " No test checks it yet."}</li>`),
+      ...w.outdated.map((o) => `<li data-w="look"><b>A test checks an old version of the requirement.</b> ${kTest(o.test)} checks ${kRuleA(o.rule)}, which ${o.by.map(kRuleA).join(", ") || "a newer rule"} replaced${o.source?.length ? ` (asked by ${o.source.map(kSource).join(", ")})` : ""}.</li>`),
+      ...w.still_old.map((o) => `<li data-w="look"><b>The product still does what an older requirement asked.</b> ${kRuleA(o.id)} — ${kStatement(kRule(o.id) || o)} — was replaced by ${o.by.map(kRuleA).join(", ")}, but ${kSeen(kRule(o.id) || {}, true)} still showed the old behaviour.</li>`),
+      ...w.unasked.map((u) => `<li data-w="look"><b>Nobody asked for this.</b> ${kRuleA(u.id)} — ${kStatement(kRule(u.id) || u)}. No issue, pull request or scenario asks for it.</li>`)];
+    const changes = rules.slice().sort((a, b) => b.added_utc.localeCompare(a.added_utc)).map((r) => `<li><span class="when">${esc(day(r.added_utc))}</span> ${r.supersedes.length ? `${r.supersedes.map(kRuleA).join(", ")} → ${kRuleA(r.id)}` : kRuleA(r.id)} · ${r.state === "unspecified" ? "seen in the product, nobody asked" : r.supersedes.length ? "changed by" : "asked by"} ${r.state === "unspecified" ? "" : kSource(r.source)}${r.state === "retired" ? ` <span class="chip tag">Retired</span>` : ""}<br><span class="k">${kStatement(r)}</span></li>`);
+    return head(t.name, "", "Product knowledge")
+      + statusBox(s, word, s === "fail" ? "The product does not do what the newest requirement asks: a defect, or a requirement to correct." : s === "look" ? "Something here needs a person: read the warnings." : s === "pass" ? "Every rule here was seen working on the product." : "Some rules here were not seen on the product yet.")
+      + sect(`Warnings · ${warn.length}`, warn.length ? `<ul class="qi-list qi-kwarn">${warn.join("")}</ul>` : "")
+      + sect("How it works now", now.length ? `<ul class="qi-list qi-rules">${now.map(kRuleHtml).join("")}</ul>` : `<p class="k">No rule holds now: each one was replaced or retired.</p>`)
+      + sect("How it changed", `<ul class="qi-list qi-hist">${changes.join("")}</ul>`);
+  }
+  // On a test's page: the test checks a rule a newer requirement replaced.
+  const kOutdatedBox = (ref) => { const os = kOutdated(ref); if (!os.length) return "";
+    return `<div class="qi-upkeep">${os.map((o) => `<p><b>This test checks an old version of the requirement.</b> It checks ${kRuleA(o.rule)}, which ${o.by.map(kRuleA).join(", ") || "a newer rule"} replaced${o.source?.length ? ` (asked by ${o.source.map(kSource).join(", ")})` : ""}.</p>`).join("")}</div>`; };
   // A feature or a collection: its tests, run together, and its criteria as Gherkin.
   const gherkin = (name, its) => [`Feature: ${name}`, "", ...its.flatMap((i) => [`  Scenario: ${testNum(i)} — ${i.name || ""}`, ...[["Given", i.given], ["When", i.when], ["Then", i.then]].filter(([, v]) => v).map(([k, v]) => `    ${k} ${v}`), ""])].join("\n");
   function renderGroup(kind, x) {
@@ -3850,7 +3929,8 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     if (S.item !== shown) { shown = S.item; d.scrollTop = 0; d.classList.remove("enter"); void d.offsetWidth; d.classList.add("enter"); clearTimeout(entered); entered = setTimeout(() => d.classList.remove("enter"), 400); }
     $("#main").classList.toggle("has-detail", Boolean(it) || PAGE_TABS.includes(S.tab));
     const html = S.tab === "guide" ? `<div class="guide">${GUIDE()}</div>` : S.tab === "settings" ? `<div class="guide qi-settings">${renderSettings()}</div>` : S.tab === "people" ? `<div class="guide qi-settings">${renderPeople()}</div>` : !it ? renderEmpty()
-      : jobStrip(S.item) + (it.kind === "test" ? renderTest(it.x) : it.kind === "suite" ? renderSuite(it.x) : it.kind === "source" ? renderSource(it.x) : it.kind === "request" ? renderRequest(it.x) : it.kind === "run" ? renderRun(it.x, it.focus) : it.kind === "problem" ? renderProblem(it.x) : it.kind === "screen" ? renderScreen(it.x) : it.kind === "design" ? renderDesign(it.x) : it.kind === "upkeep" ? renderUpkeep(it.x) : it.kind === "feature" || it.kind === "collection" ? renderGroup(it.kind, it.x) : renderBuild(it.x));
+      : jobStrip(S.item) + (it.kind === "test" ? renderTest(it.x) : it.kind === "suite" ? renderSuite(it.x) : it.kind === "source" ? renderSource(it.x) : it.kind === "request" ? renderRequest(it.x) : it.kind === "run" ? renderRun(it.x, it.focus) : it.kind === "problem" ? renderProblem(it.x) : it.kind === "screen" ? renderScreen(it.x) : it.kind === "design" ? renderDesign(it.x) : it.kind === "upkeep" ? renderUpkeep(it.x) : it.kind === "feature" || it.kind === "collection" ? renderGroup(it.kind, it.x) : it.kind === "topic" ? renderTopic(it.x, it.focus) : renderBuild(it.x));
+    if (it?.kind === "topic" && it.focus && S.item !== d.focusedRule) { d.focusedRule = S.item; d.querySelector(`#rule-${CSS.escape(it.focus)}`)?.scrollIntoView({ block: "start" }); }
     if (d.drawn !== html && same && busy(d)) return; // the next redraw brings it
     if (d.drawn !== html) { const put = () => keepFocus(d, () => { d.innerHTML = html; d.drawn = html; d.tab = S.tab; }); if (same) keepWork(d, put); else put(); loadImages(d);
       // A link to one test of a report: its result opens and comes into view.
@@ -3865,6 +3945,8 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     if (/^D-\d+$/.test(id)) { const x = design().find((f) => f.id === id); return x && { kind: "design", x }; }
     if (/^M-\d+$/.test(id)) { const x = upkeep().find((m) => m.id === id); return x && { kind: "upkeep", x }; }
     if (id.startsWith("feature:")) { const x = features().find((f) => f.id === id.slice(8)); return x && { kind: "feature", x }; }
+    if (id.startsWith("topic:")) { const x = kTopics().find((t) => t.id === id.slice(6)); return x && { kind: "topic", x }; }
+    if (/^K-\d+$/.test(id)) { const x = kTopicOf(id); return x && { kind: "topic", x, focus: id }; }
     if (id.startsWith("collection:")) { const x = collections().find((c) => c.name === id.slice(11)); return x && { kind: "collection", x }; }
     if (/^A-\d+$/.test(id)) { const x = requests().find((a) => a.id === id); return x && { kind: "request", x }; }
     if (id.startsWith("test:")) { const x = suites().find((y) => y.key === id.slice(5)); return x && { kind: "suite", x }; }
@@ -3908,6 +3990,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     if (/^D-\d+$/.test(S.item || "")) S.productPage = "design";
     if (/^source:/.test(S.item || "")) S.productPage = "criteria";
     if (/^(feature|collection):/.test(S.item || "")) { S.tab = "product"; S.productPage = "features"; }
+    if (/^(topic:|K-\d+$)/.test(S.item || "")) { S.tab = "product"; S.productPage = "knowledge"; }
     if (/^A-\d+$/.test(S.item || "")) { S.tab = "tests"; S.testPage = "requested"; }
     draw(); if (tab === "people") loadPeople().then(draw); return true;
   }
@@ -3915,6 +3998,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   const placeProduct = () => { const id = S.item || "";
     if (id.startsWith("build:")) S.productPage = "builds"; else if (/^D-\d+$/.test(id)) S.productPage = "design";
     else if (id.startsWith("source:")) S.productPage = "criteria"; else if (/^(feature|collection):/.test(id)) S.productPage = "features";
+    else if (/^(topic:|K-\d+$)/.test(id)) S.productPage = "knowledge";
     else if (id.startsWith("screen:") && !["map", "coverage"].includes(S.productPage)) S.productPage = "map";
     if (!id.startsWith("screen:")) S.hs = null; };
   // Settings: a row opens and closes in place; a name in the week strip opens its row.
@@ -3999,7 +4083,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   // Roles (docs/dashboard-page.md → Roles): an admin does everything; a developer and a tester the work
   // of the page, not the settings, schedules, focus or a blocker's retry; a viewer reads. The server checks it again.
   const canAct = () => ["admin", "developer", "tester"].includes(S.me?.role);
-  const ADMIN_ONLY = [/^module /, /^focus /, /^retry B-/, /^walk these steps live: /];
+  const ADMIN_ONLY = [/^module /, /^focus /, /^retry B-/, /^walk these steps live: /, /^(confirm|retire) K-/];
   const mayCmd = (cmd) => S.me?.role === "admin" || (canAct() && !ADMIN_ONLY.some((re) => re.test(cmd)));
   // A press that cannot be taken back, or that writes outside, asks first, on the page; after that Quality Inspector does not ask again.
   const CONFIRM = [
@@ -4091,7 +4175,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   const NOTE_IC = { done: "✓", failed: "!", answer: "?", run: "▶", "run-problems": "▶" };
   // The tab an item lives on, as its links on the page say.
   const tabOf = (id) => (/^R-\d+(@.+)?$/.test(id) || id.startsWith("build:") ? "runs" : /^F-\d+$/.test(id) ? "problems"
-    : /^D-\d+$/.test(id) || /^(screen|source|feature|collection):/.test(id) ? "product" : "tests");
+    : /^D-\d+$/.test(id) || /^K-\d+$/.test(id) || /^(screen|source|feature|collection|topic):/.test(id) ? "product" : "tests");
   // Where a notification leads flashes, as on Design Desk (.spot: a ring and a tint, 3 seconds; still with reduced motion).
   // draw() writes the page at once, so the element is there; no animation frame (it waits while the page is hidden).
   const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -4607,7 +4691,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const label = !it ? `${TABS[S.tab] || "The page"}${S.tab === "tests" ? ` · ${testKinds[S.testPage] || ""}` : S.tab === "product" ? ` · ${human(S.productPage)}` : ""}`
       : it.kind === "test" ? `${testNum(it.x)} ${it.x.name || ""}` : it.kind === "run" ? `${it.x.id} ${runTitle(it.x)}` : it.kind === "problem" ? `${it.x.id} ${it.x.title}`
       : it.kind === "screen" ? `The screen ${it.x.title || it.x.pattern}` : it.kind === "design" ? `${it.x.id} ${it.x.saw}` : it.kind === "upkeep" ? `${it.x.id} ${it.x.test}`
-      : it.kind === "feature" || it.kind === "collection" ? `${it.x.name}` : it.kind === "suite" ? `${it.x.ref} ${it.x.title || ""}` : it.kind === "source" ? `The criteria of ${it.x.ref} ${it.x.origin?.title || ""}` : it.kind === "request" ? `Scenario request ${it.x.id}` : `Build ${it.x.id}`;
+      : it.kind === "feature" || it.kind === "collection" || it.kind === "topic" ? `${it.x.name}` : it.kind === "suite" ? `${it.x.ref} ${it.x.title || ""}` : it.kind === "source" ? `The criteria of ${it.x.ref} ${it.x.origin?.title || ""}` : it.kind === "request" ? `Scenario request ${it.x.id}` : `Build ${it.x.id}`;
     return { tab: S.tab, page: chatPage(), item: S.item || null, label: label.slice(0, 200) };
   }
   // The page's own part of the tab: Tests · Nightly, Product · Map. Each has its own chat and session.
@@ -4733,6 +4817,8 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
         + line(st, SUITE_WORD[st]) + `<p class="hint">${impl.length ? `Implemented by ${esc(personList(impl))}` : `Answerable: ${esc(owner)}`} · ${plural(x.its.length, "check", "checks")}</p>`; }
     if (it.kind === "source") { const [st, w] = sourceState(x); return top(x.origin.title || x.ref, refLabel(x.ref), `<span>${plural(x.its.length, "criterion", "criteria")}</span>`) + line(st, w); }
     if (it.kind === "request") { const [s, w] = reqState(x); return top(reqTitle(x), x.request?.scenario?.id || x.id, `<span>Sent ${esc(ago(x.utc))}</span>`) + line(s, w); }
+    if (it.kind === "topic" && it.focus && kRule(it.focus)) { const r = kRule(it.focus), [s, w] = kReal(r); return top(r.statement || r.id, r.id, `<span>${esc(x.name)}</span>`) + line(s, w); }
+    if (it.kind === "topic") { const [s, w] = kState(x); return top(x.name, "", "<span>Product knowledge</span>") + line(s, w) + `<p>${plural(x.rules.length, "rule", "rules")} with their history</p>`; }
     const its = membersOf(x.members); return top(x.name || x.id, "", `<span>${it.kind === "feature" ? "Feature" : "Collection"}</span>`) + `<p>${plural(its.length, "test", "tests")}</p>`;
   }
   let peekTimer = null, peekFor = null;

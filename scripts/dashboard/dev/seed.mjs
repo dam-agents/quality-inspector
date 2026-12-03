@@ -428,6 +428,32 @@ writeFileSync(join(W, 'CONFIG.md'), ['- profile: stub', '- target_repo: acme/tas
 writeFileSync(join(W, 'CATALOG.md'), `# Catalog collections\n\n| collection | members |\n| --- | --- |\n${data.collections.map((c) => `| ${c.name} | ${c.members.join(', ')} |`).join('\n')}\n`);
 writeFileSync(join(W, 'schedules.json'), JSON.stringify({ taken_utc: iso(2 * H), schedules: Object.fromEntries(modules.modules.filter((m) => m.schedule?.name).map((m) => [m.schedule.name, { enabled: m.schedule.enabled, cron: m.schedule.cron }])) }));
 await new Promise((ok) => setTimeout(ok, 20));
+// ------------------------------------------------------------------ product knowledge (docs/knowledge.md)
+// Files: 50 MB from #108, raised to 100 MB by #139 (its test still checks 50 MB: outdated; the product still
+// refuses 60 MB: the old behaviour is still there, the new one does not work). Board: from #104, seen working.
+// Members: a "Pending" word nobody asked for. Sharing: from a pull request's text, not seen yet.
+{
+  const K = (id, topic, statement, source, o = {}) => ({ id, topic, statement, why: o.why ?? null, source, quote: o.quote ?? null, state: o.state ?? 'current',
+    supersedes: o.supersedes ?? [], reality: o.reality ?? 'unknown', reality_build: o.build ?? null, reality_ref: o.ref ?? null, reality_utc: o.build ? iso(o.ago ?? DAY) : null,
+    tests: o.tests ?? [], added_utc: iso(o.added ?? 20 * DAY) });
+  const kr = [
+    K('K-1', 'Files on a task', 'A member uploads a file of up to 50 MB to a task, and the task lists it with its size.', '#108', { quote: 'Files up to 50 MB must upload.', why: 'People attach designs and recordings.', state: 'superseded', reality: 'matches', build: NEWEST, ref: '#108 AC-1', tests: ['#108 AC-1'], added: 30 * DAY, ago: 3 * H }),
+    K('K-2', 'Files on a task', 'A file over 50 MB is refused with the message “Files can be up to 50 MB”.', '#108', { quote: 'Bigger files get a clear message.', state: 'superseded', reality: 'matches', build: NEWEST, ref: '#108 AC-2', tests: ['#108 AC-2'], added: 30 * DAY, ago: 3 * H }),
+    K('K-3', 'Files on a task', 'A member uploads a file of up to 100 MB to a task.', '#139', { quote: 'Raise the upload limit to 100 MB.', why: 'Screen recordings are often larger than 50 MB.', supersedes: ['K-1', 'K-2'], reality: 'differs', build: NEWEST, ref: 'look', added: 4 * DAY, ago: 3 * H }),
+    K('K-4', 'Files on a task', 'An upload shows a progress bar until it ends.', '#108', { quote: 'I want to see how far the upload is.', reality: 'matches', build: NEWEST, ref: '#108 AC-3', tests: ['#108 AC-3'], added: 30 * DAY }),
+    K('K-5', 'Board', 'A member drags a task to another column, and it stays there after a reload.', '#104', { quote: 'After refresh the card must stay where I put it.', reality: 'differs', build: NEWEST, ref: '#104 AC-2', tests: ['#104 AC-1', '#104 AC-2'], added: 25 * DAY }),
+    K('K-6', 'Members', 'An invited person shows as “Pending” in the members list until they accept.', 'observed', { state: 'unspecified', reality: 'matches', build: NEWEST, ref: 'look', added: 2 * DAY }),
+    K('K-7', 'Members', 'The owner invites a person by email, and the list shows them as Invited.', '#112', { quote: 'The owner can invite people by email.', reality: 'matches', build: NEWEST, ref: '#112 AC-1', tests: ['#112 AC-1'], added: 22 * DAY }),
+    K('K-8', 'Sharing', 'An owner shares a project with a read-only link.', 'PR #141', { added: DAY }),
+  ];
+  const lines = ['| id | topic | statement | why | source | quote | state | supersedes | reality | reality_build | reality_ref | reality_utc | tests | added_utc |', '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
+    ...kr.map((r) => `| ${[r.id, r.topic, r.statement, r.why, r.source, r.quote, r.state, r.supersedes.join('; '), r.reality, r.reality_build, r.reality_ref, r.reality_utc, r.tests.join('; '), r.added_utc].map((v) => v || '-').join(' | ')} |`)];
+  writeFileSync(join(W, 'KNOWLEDGE.md'), `# Product knowledge\n\n${lines.join('\n')}\n`);
+  const { parse, status, successors, topicId } = await import('../../lib/knowledge.mjs');
+  const rows = parse(`${lines.join('\n')}\n`);
+  const topics = new Map(); for (const r of kr) { const id = topicId(r.topic); if (!topics.has(id)) topics.set(id, { id, name: r.topic, rules: [] }); topics.get(id).rules.push(r.id); }
+  data.knowledge = { rules: kr.map((r) => ({ ...r, topic: topicId(r.topic), superseded_by: successors(rows, r.id).map((x) => x.id) })), topics: [...topics.values()], status: status(rows) };
+}
 writeFileSync(join(W, 'catalog', 'data.json'), JSON.stringify(data, null, 1));
 
 // ------------------------------------------------------------------ what runs now: issue #131 on the newest build

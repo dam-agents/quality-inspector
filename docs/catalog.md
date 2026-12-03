@@ -61,6 +61,9 @@ The operator may share the page beyond themselves, so it carries only what conce
     artifact has no address a page can open, and the page never asks the agent to open a report).
     The security run's report never links. A public link is that report's whole access control:
     whoever sees the page can pass it on.
+- **Product knowledge:** `knowledge` — the rules of `work/KNOWLEDGE.md` by topic, each with its statement,
+  why, source, quote, state, versions (`supersedes`, `superseded_by`), reality and tests, and the warnings
+  ([knowledge.md](knowledge.md)); a text that repeats a scenario request is left out like the agent's own.
 - **Product map:** per page of the newest map, every named control the map saw on screen (its
   `boxes`, [change-awareness.md](change-awareness.md) → The three sources) with the items that
   name it in a quoted string — on that page only, or in a test that opens the page; a control
