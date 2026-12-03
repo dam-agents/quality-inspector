@@ -178,16 +178,17 @@ node "$D" --discard ../x 2>/dev/null; assert_eq "a path is no draft" 2 "$?"
 node "$D" --discard no-such-draft 2>/dev/null; assert_eq "an unknown draft is refused" 2 "$?"
 
 # The research before the draft (skills/create-issue → Research, lib/issue-match.mjs): GitHub not readable is
-# a note and no search, never a failure.
+# a note and no search, never a failure — and never clear: unsearched, which create-issue refuses without --again.
 out="$(node "$D" '#42 AC-1')"
-assert "no GitHub: the draft, its research says nothing was searched" '.drafted == true and .research.decision == "clear" and .research.searched == 0
-  and (.notes | any(test("were not readable")))' "$out"
+assert "no GitHub: the draft, its research says nothing was searched" '.drafted == true and .research.decision == "unsearched" and .research.searched == null
+  and (.research.reason | test("the issues were not readable; the pull requests were not readable")) and (.notes | any(test("were not readable")))' "$out"
 dir="$(jq -r .dir <<<"$out")"
-assert "draft.json: the research in its shape, no internal field" '.research | (keys == ["decision","deliberate","duplicates","in_progress","map_changes","reason","related","repro","searched","utc","words"])
+assert "draft.json: the research in its shape, no internal field" '.research | (keys == ["decision","deliberate","duplicates","in_progress","map_changes","reason","related","repro","searched","truncated","utc","words"])
   and (.words | index("renamed")) != null' "$(cat "$dir/draft.json")"
 jq -e '[.problems[] | has("_t")] | any | not' "$dir/draft.json" >/dev/null || { echo "  an internal field reached draft.json"; FAILED=1; }
-grep -q '^## Before this issue was written$' "$dir/body.md" && grep -q 'could not read the issues of this repository' "$dir/body.md" \
+grep -q '^## Before this issue was written$' "$dir/body.md" && grep -q 'could not read the issues of this repository before it wrote this issue\. It could not read the pull requests\.$' "$dir/body.md" \
   || { echo "  the body lacks its research section"; FAILED=1; }
+grep -q 'read 0 issues' "$dir/body.md" && { echo "  the body says it read issues it could not read"; FAILED=1; }
 # The source issue is related; an open pull request that closes it is work in progress: no draft without --again.
 cat > "$STUB_DIR/issues.json" <<'J'
 [{"number":42,"title":"Rename projects","body":"## Done when\n- x","state":"closed","state_reason":"completed","labels":[],"user":{"login":"ann"},"html_url":"https://github.com/acme/widgets/issues/42"},
@@ -200,11 +201,25 @@ assert "research alone: the source issue related, the pull request in progress" 
   and .research.related[0] == {"number":42,"title":"Rename projects","state":"closed","state_reason":"completed","url":"https://github.com/acme/widgets/issues/42","why":"the issue the criterion comes from"}
   and .research.in_progress == [{"kind":"pr","number":60,"state":"open","url":"https://github.com/acme/widgets/pull/60","who":"dev"}] and .research.duplicates == []' "$out"
 assert_eq "research alone writes nothing" "$before" "$(ls "$W/found" | wc -l | tr -d ' ')"
-assert "in progress: no draft" '.drafted == false and .dir == null and .research.decision == "in_progress" and (.notes | any(test("--again")))' "$(node "$D" '#42 AC-1')"
+out="$(node "$D" '#42 AC-1')"
+assert "in progress: no draft; each waiting draft of the same problem gets the new research" '.drafted == false and .dir == null and .research.decision == "in_progress" and (.notes | any(test("--again")))
+  and (.research_updated | index("'"$(basename "$dir")"'")) != null' "$out"
 assert_eq "no draft written" "$before" "$(ls "$W/found" | wc -l | tr -d ' ')"
+assert "the waiting draft's research is the new one: create-issue refuses it, the page shows it" '.research.decision == "in_progress" and .research.searched == 2 and .refs == ["#42 AC-1"]' "$(cat "$dir/draft.json")"
 out="$(node "$D" '#42 AC-1' --again)"
 assert "--again: the draft all the same" '.drafted == true and .research.decision == "in_progress"' "$out"
 grep -q '^- Work in progress: pull request #60\.$' "$(jq -r .dir <<<"$out")/body.md" || { echo "  the body names the pull request in progress"; FAILED=1; }
+grep -q '^On [0-9-]*, Quality Inspector read 2 issues of this repository\. It read the open pull requests\.$' "$(jq -r .dir <<<"$out")/body.md" || { echo "  the body says what was read"; FAILED=1; }
+# A listing cut at its page limit: what was read stands, the rest is unsearched — never clear.
+cp "$STUB_DIR/issues.json" "$STUB_DIR/issues.full"
+jq -c '[range(0; 100) as $k | {number: (3000 + $k), title: "Other \($k)", body: "x", state: "open", labels: [], user: {login: "x"}}]' -n > "$STUB_DIR/issues.json"
+out="$(QI_PRS_PAGES=1 node "$D" '#42 AC-1')"
+assert "a cut listing: unsearched, truncated, the draft" '.drafted == true and .research.decision == "unsearched" and .research.searched == 100
+  and (.research.reason | test("only the newest 100 issues were read"))' "$out"
+assert "draft.json: truncated" '.research.truncated == true' "$(cat "$(jq -r .dir <<<"$out")/draft.json")"
+grep -q 'read only the newest 100 issues of this repository\. It did not read the older issues\. It read only the newest pull requests\.' "$(jq -r .dir <<<"$out")/body.md" \
+  || { echo "  the body says that it read only a part"; FAILED=1; }
+mv "$STUB_DIR/issues.full" "$STUB_DIR/issues.json"
 # The agent's own issue for the same ref: open — a duplicate with its assignee; closed as completed — it came
 # back; closed as not planned — deliberate.
 own() { jq -c --arg s "$1" --arg r "$2" '[.[] | select(.number != 60)] + [{"number":50,"title":"Renaming fails","body":"<!-- quality-inspector-found refs=\"#42 AC-1; D-1\" build=c3 -->\nThe text.",

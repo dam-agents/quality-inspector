@@ -12,6 +12,10 @@
 //     -> {"dir", "drafted", "refs", "build", "title", "labels", "images", "video", "missing", "already", "research", "notes"}
 //     The research runs first (below); a decision of duplicate, in_progress, deliberate or not_reproduced
 //     writes no draft (`drafted: false`, `dir: null`) unless --again — the operator's word after they saw it.
+//     A draft that waits for the same problems (the same directory, or a draft of the same refs, not discarded)
+//     then gets this research in its draft.json (`research_updated`: their ids): create-issue refuses it, and the
+//     dashboard shows the new decision. A decision of unsearched writes the draft; create-issue refuses it
+//     without --again.
 //   node issue-draft.mjs --research <ref>[, <ref>…]
 //     -> {"refs", "missing", "research", "notes"} — the research alone; writes nothing
 //   node issue-draft.mjs --discard <slug>
@@ -28,7 +32,7 @@
 // product's screens — never a verdict's notes, a triage explanation, LESSONS.md or work/env/.
 //
 // The research (skills/create-issue → Research), like a developer's before a change: draft.json `research` =
-// {utc, searched, words, duplicates: [{number, title, state, state_reason, url, why}], related: [same],
+// {utc, searched, truncated, words, duplicates: [{number, title, state, state_reason, url, why}], related: [same],
 //  in_progress: [{kind: pr|assignee, number, state, url, who}], deliberate: [{kind: knowledge|issue|maintenance,
 //  ref, text}], map_changes: [{page, change}], repro: {runs, failed, baseline} | null, decision, reason}:
 // - the target's issues, open and closed (github.sh issues-all), against the problems' words and the agent's own
@@ -42,8 +46,10 @@
 //   the test opens, when both maps are in work/inventory/;
 // - the runs by hand of the test after its bad result (work/reruns/, "run <ref>", rerun.mjs): `repro` — how many
 //   passed or failed, and the result on the baseline build; null when there are none.
-// The decision: lib/issue-match.mjs → decide. GitHub not readable: `searched` 0, a note. body.md gets the section
-// "Before this issue was written": links and counts only.
+// The decision: lib/issue-match.mjs → decide. `searched`: the number of issues read, null when they were not
+// readable; `truncated`: true when a listing stopped after its page limit (github.sh issues-all, prs). The issues
+// or the pull requests not read, or not all of them: the decision is unsearched (when no decision before it holds),
+// and a note. body.md gets the section "Before this issue was written": links and counts only, and what was not read.
 
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
@@ -437,11 +443,23 @@ function reproOf(p) {
   return { runs: own.filter((r) => r.value === 'passed' || r.value === 'failed').length, failed: own.filter((r) => r.value === 'failed').length,
     blocked: own.filter((r) => r.value === 'blocked').length, baseline: ['passed', 'failed', 'blocked'].includes(onBase) ? onBase : null };
 }
+const seen = { issues: 'none', prs: 'none' }; // what the research read: all, part or none (the body says it)
 function research() {
-  const issues = githubJson('issues-all');
-  const prs = githubJson('prs')?.prs ?? null;
-  if (!Array.isArray(issues)) notes.push('research: the issues of the target repository were not readable (github.sh issues-all) — no issue was searched');
-  if (!Array.isArray(prs)) notes.push('research: the pull requests were not readable (github.sh prs) — none was searched');
+  const iAll = githubJson('issues-all'), pAll = githubJson('prs');
+  const issues = Array.isArray(iAll?.issues) ? iAll.issues : null;
+  const prs = Array.isArray(pAll?.prs) ? pAll.prs : null;
+  // What was not read: the decision is unsearched (lib/issue-match.mjs → decide), never clear.
+  const unread = [];
+  seen.issues = !issues ? 'none' : iAll.truncated === true ? 'part' : 'all';
+  seen.prs = !prs ? 'none' : pAll.truncated === true ? 'part' : 'all';
+  if (!issues) unread.push('the issues were not readable');
+  else if (iAll.truncated === true) unread.push(`only the newest ${issues.length} issues were read`);
+  if (!prs) unread.push('the pull requests were not readable');
+  else if (pAll.truncated === true) unread.push('only the newest pull requests were read');
+  if (!issues) notes.push('research: the issues of the target repository were not readable (github.sh issues-all) — no issue was searched');
+  else if (iAll.truncated === true) notes.push('research: the issues listing stopped after its page limit (github.sh issues-all) — the older issues were not searched');
+  if (!prs) notes.push('research: the pull requests were not readable (github.sh prs) — none was searched');
+  else if (pAll.truncated === true) notes.push('research: the pull requests listing stopped after its page limit (github.sh prs) — the older ones were not searched');
   const words = wordsOf(problems.flatMap((p) => [p.title, p.expected?.then, ...(p._t?.pages ?? [])]));
   const sources = [...new Set(problems.map((p) => p._t?.source).filter((n) => Number.isInteger(n)))];
   const m = matchIssues(issues ?? [], { words, refs: problems.map((p) => p.ref), prefix, exclude: sources });
@@ -478,27 +496,41 @@ function research() {
   const reps = problems.filter((p) => p._t).map(reproOf);
   const repro = reps.some((r) => r.runs || r.blocked || r.baseline) ? { runs: reps.reduce((a, r) => a + r.runs, 0), failed: reps.reduce((a, r) => a + r.failed, 0),
     baseline: reps.map((r) => r.baseline).find(Boolean) ?? null } : null;
-  const d = decide({ duplicates, in_progress, deliberate, repro });
-  return { utc: iso(Date.now()), searched: Array.isArray(issues) ? issues.length : 0, words, duplicates, related: related.slice(0, 6), in_progress: in_progress.slice(0, 10),
-    deliberate: deliberate.slice(0, 10), map_changes, repro, decision: d.decision, reason: Array.isArray(issues) ? d.reason : `${d.reason}; no issue was searched (GitHub was not readable)` };
+  const d = decide({ duplicates, in_progress, deliberate, repro, unread });
+  // A decision before unsearched (duplicate, in_progress, not_reproduced, deliberate) holds on what was read; its
+  // reason also says what was not read.
+  const gap = unread.length && d.decision !== 'unsearched' ? `; ${unread.join('; ')}` : '';
+  return { utc: iso(Date.now()), searched: issues ? issues.length : null, truncated: iAll?.truncated === true || pAll?.truncated === true, words, duplicates,
+    related: related.slice(0, 6), in_progress: in_progress.slice(0, 10), deliberate: deliberate.slice(0, 10), map_changes, repro, decision: d.decision, reason: `${d.reason}${gap}` };
 }
 const found_ = research();
 if (researchOnly) {
   console.log(JSON.stringify({ refs: problems.map((p) => p.ref), missing, already, research: found_, notes }));
   process.exit(0);
 }
+const build = problems.map((p) => p.build).filter((b) => /^[A-Za-z0-9._+-]{1,80}$/.test(String(b ?? ''))).at(0) ?? '-';
+const name = problems.length === 1 ? `${problems[0].ref}-${problems[0].build ?? 'x'}` : `${problems.length}-problems-${build}-${slug(refs.join(' ')).slice(0, 24)}`;
+const dir = join(work, 'found', slug(name));
 if (['duplicate', 'in_progress', 'deliberate', 'not_reproduced'].includes(found_.decision) && !again) {
-  console.log(JSON.stringify({ dir: null, drafted: false, refs: problems.map((p) => p.ref), missing, already, research: found_,
-    notes: [...notes, `research: ${found_.decision} — no draft; on the operator's word after they saw the research, --again writes it`] }));
+  // A draft that waits for the same problems (this draft's directory, or a draft of the same refs) gets this
+  // research: create-issue refuses it, and the dashboard shows the new decision. The draft stays for the operator.
+  const same = (xs) => Array.isArray(xs) && xs.length === problems.length && problems.every((p) => xs.includes(p.ref));
+  const research_updated = [];
+  for (const id of ls(join(work, 'found')).filter((x) => /^[a-z0-9][a-z0-9-]{0,59}$/.test(x))) {
+    const file = join(work, 'found', id, 'draft.json'), d = readJson(file);
+    if (!d || typeof d !== 'object' || Array.isArray(d) || d.discarded_utc || (join(work, 'found', id) !== dir && !same(d.refs))) continue;
+    try { writeFileSync(`${file}.tmp`, `${JSON.stringify({ ...d, research: found_ }, null, 2)}\n`); renameSync(`${file}.tmp`, file); research_updated.push(id); }
+    catch { notes.push(`research: the draft ${id} could not get the new research`); }
+  }
+  console.log(JSON.stringify({ dir: null, drafted: false, refs: problems.map((p) => p.ref), missing, already, research: found_, research_updated,
+    notes: [...notes, `research: ${found_.decision} — no draft; on the operator's word after they saw the research, --again writes it`,
+      ...(research_updated.length ? [`research: the waiting draft${research_updated.length > 1 ? 's' : ''} ${research_updated.join(', ')} now carr${research_updated.length > 1 ? 'y' : 'ies'} this research — create-issue refuses ${research_updated.length > 1 ? 'them' : 'it'} without --again`] : [])] }));
   process.exit(0);
 }
 
 // ------------------------------------------------------------------ the draft
-const build = problems.map((p) => p.build).filter((b) => /^[A-Za-z0-9._+-]{1,80}$/.test(String(b ?? ''))).at(0) ?? '-';
 const labels = [cfg('found_label') || 'qa:found', ...(fix && cfg('fix_label') ? [cfg('fix_label')] : [])];
 if (fix && !cfg('fix_label')) notes.push('--fix: fix_label is not set in work/CONFIG.md — no label for the architect');
-const name = problems.length === 1 ? `${problems[0].ref}-${problems[0].build ?? 'x'}` : `${problems.length}-problems-${build}-${slug(refs.join(' ')).slice(0, 24)}`;
-const dir = join(work, 'found', slug(name));
 rmSync(dir, { recursive: true, force: true });
 mkdirSync(join(dir, 'evidence', 'media'), { recursive: true });
 
@@ -535,12 +567,21 @@ const section = (p, h) => [
   p.media.length ? `The evidence page shows: ${p.media.map((m) => m.caption).join(' · ')}. Link: EVIDENCE_LINK` : 'There is no screenshot for this problem. The measured values are above.',
   ...(p.meta.length ? ['', `<sub>${p.meta.join(' · ')}</sub>`] : []), '',
 ];
+// What Quality Inspector read before it wrote the issue — true in each case: all, a part, or nothing.
+function beforeRead(r) {
+  const day = r.utc.slice(0, 10);
+  const issues = { all: `On ${day}, Quality Inspector read ${r.searched} issues of this repository.`,
+    part: `On ${day}, Quality Inspector read only the newest ${r.searched} issues of this repository. It did not read the older issues.`,
+    none: 'Quality Inspector could not read the issues of this repository before it wrote this issue.' }[seen.issues];
+  const prs = { all: 'It read the open pull requests.', part: 'It read only the newest pull requests. It did not read the older pull requests.',
+    none: 'It could not read the pull requests.' }[seen.prs];
+  return [`${issues} ${prs}`];
+}
 const back = found_.decision === 'reappeared' ? found_.duplicates.find((x) => x.state === 'closed' && (x.state_reason ?? 'completed') === 'completed') : null;
 const nums = (xs) => xs.map((x) => `#${x.number}${x.state === 'closed' ? ` (closed${x.state_reason ? ` as ${x.state_reason.replace(/_/g, ' ')}` : ''})` : ' (open)'}`).join(', ');
 const before = [
   '## Before this issue was written', '',
-  found_.searched ? `On ${found_.utc.slice(0, 10)}, Quality Inspector read ${found_.searched} issues and the open pull requests of this repository.`
-    : 'Quality Inspector could not read the issues of this repository before it wrote this issue.',
+  ...beforeRead(found_),
   `- Issues about the same problem: ${found_.duplicates.length ? nums(found_.duplicates) : 'none'}.${back ? ` The problem came back after #${back.number}.` : ''}`,
   `- Related issues: ${found_.related.length ? nums(found_.related) : 'none'}.`,
   `- Work in progress: ${found_.in_progress.length ? [...new Set(found_.in_progress.map((x) => (x.kind === 'pr' ? `pull request #${x.number}` : `#${x.number} has an assignee`)))].join(', ') : 'none'}.`,

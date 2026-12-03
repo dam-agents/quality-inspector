@@ -301,7 +301,7 @@ new place is a page or a filter of these five tabs before it is a tab of its own
   many issues were read, the issues about the same problem and the related ones with their state, a fix
   in progress, a reason the behaviour can be on purpose (`K-n`, `M-n`, an issue), the screens that
   changed, and the runs again. When the checks did not clear it (a duplicate, a fix in progress, on
-  purpose, not seen again), **Discard the draft** comes first and **Open it anyway** opens it on the
+  purpose, not seen again, or GitHub could not be read completely: `unsearched`), **Discard the draft** comes first and **Open it anyway** opens it on the
   person's word. The draft
   shows on the problem's, the test's or the finding's page under **Bug issue draft**: its stages
   (**Draft** → **Opened** → **With developers**), *Draft — read it, then open it*, when and on which

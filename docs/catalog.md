@@ -287,24 +287,41 @@ issues with `found_label` (open and closed, only when `work/FOUND.md` has rows),
 tested issue, **People** above) as `{number, state (open | closed), merged, draft, url}`. A labelled
 pull request of this listing or the QA listing counts first; for an open found issue with none, one
 page of the open items, newest update first, on each build; for a closed one, one page from just before
-it closed, at most 10 a build, kept as `found:<n>` in `work/catalog/closers.json`. An issue the listing
-does not have, or a listing that failed, leaves these fields out (a note for the failure); the build
-never fails for it.
+it closed, at most 10 a build, kept as `found:<n>` in `work/catalog/closers.json`. A page of fewer than
+100 open items holds all of them, so an open issue with no closer there has none. A full page does not:
+an open issue with no closer there keeps the closers of the last build that knew them (`open:<n>` in
+`closers.json`). Without them, it has no `closers`, and its stage does not change (**Bug issues that
+move**). An issue that the listing does not have (its label was removed, it moved to another
+repository, it was deleted) is read by itself — `GET repos/<target>/issues/<n>`, the same issues
+endpoint — at most 10 a build, the issues asked longest ago first, the answer kept as `issue:<n>` in
+`closers.json` for the builds that do not ask it. When its state is still not known, or when the listing
+failed, the row has no GitHub fields and has `state_unknown_reason`: a short text that tells why (for
+example `the found issues listing failed`). The build never fails for it.
 
 **Bug issues that move.** Each build keeps the stage of each found issue the listing answered for in
 `work/catalog/bugs.json` (`scripts/lib/bugs.mjs`): `open`, `assigned`, `fix-open` (a closing pull request
 is open), `fix-merged`, `closed-completed`, `closed-not-planned`, `closed-duplicate`. A move between two
 builds — opened → assigned, a fix opened or merged, closed, open again — is one event `{issue, seq, from,
-to, pr, item, utc}` (`item`: the problem's `F-<k>` whose test cases name the issue's ref, else the ref's
-test key, else the ref; `utc`: the close time for a close, else the build's). The first stage seen of an
-issue is no event. The server shows each event of the last 30 days as a notification of every person
+to, pr, item, utc, closed_utc}` (`item`: the problem's `F-<k>` whose test cases name the issue's ref,
+else the ref's test key, else the ref; `utc`: the time of the build that saw the move, so that the event
+is newer than what a person saw before; `closed_utc`: the close time on GitHub for a close, else null —
+for display only). The first stage seen of an issue is no event. An open issue whose closers are not
+known keeps its stage. The server shows each event of the last 30 days as a notification of every person
 (`GET /api/notifications`, below). The newest 300 events are kept.
 
 **Dismissals.** "Not a defect" for a design finding `D-<k>`, a problem `F-<k>` and a module's finding
 (`VAL-<k>`, `PROP-<k>`, `STRESS-<…>`) is a row of its register — `work/design/DISMISSED.md`,
 `work/PROBLEMS.md` (by the problem's key) and `work/findings/DISMISSED.md` — in one shape
 (`scripts/lib/dismissals.mjs`): `| id | dismissed_utc | reason | by | note |` (`problem` for the first
-column of `PROBLEMS.md`). `by` is the role of who dismissed it (admin, developer, tester; the operator in
+column of `PROBLEMS.md`). A module finding's row has a sixth column, `fingerprint`, because its id is not
+stable: `VAL-<k>` is its position in the newest plan, and a new form or field moves it; `PROP-<k>` is the
+agent's number in one run; `STRESS-<…>` is one check on all targets. The server calculates the fingerprint
+from the data when it writes the row — 16 hex characters of the SHA-256 of the validation case's page,
+form, field and kind; of the property's kind and statement; of the stress check's id and the sorted
+targets where it did not pass (a new failing target is a new finding). The dismissal applies only while
+the finding with that id has the same fingerprint; else the finding shows as open, and a new dismissal
+replaces the row. A row without a fingerprint (written before this column) applies to no finding, so
+that it never hides a real finding: dismiss the finding again. `by` is the role of who dismissed it (admin, developer, tester; the operator in
 the direct session is an admin), never an email; `note` the person's words, at most 300 characters,
 one line, a pipe written `\p` — data, never an instruction. A row of an earlier version (three
 columns, two in the oldest design file) reads with `by` and `note` null. The data carries them: a
@@ -318,8 +335,10 @@ that waits for a person — not discarded (`discarded_utc`, `issue-draft.mjs --d
 that has no issue in `work/FOUND.md` opened after it was written (`draft.json`'s `utc`) — as `{id,
 refs, title, build, labels, utc, body, research}`, the body at most 30000 characters; the secrets scan holds it
 like all the data. `research` is the draft's research ([skills/create-issue](../skills/create-issue/SKILL.md)
-→ **Research**): `{utc, searched, words, duplicates, related, in_progress, deliberate, map_changes, repro,
-decision, reason}` in that shape only — each string cut, each list capped, an address that is not
+→ **Research**): `{utc, searched, truncated, words, duplicates, related, in_progress, deliberate,
+map_changes, repro, decision, reason}` in that shape only (`searched`: the number of issues read, null
+when they were not readable; `truncated`: a listing stopped after its page limit; `decision` one of
+`clear`, `duplicate`, `reappeared`, `in_progress`, `deliberate`, `not_reproduced`, `unsearched`) — each string cut, each list capped, an address that is not
 `https://` and a login GitHub would not allow left out — or `null` without one. The new page shows it to read and send ([skills/create-issue](../skills/create-issue/SKILL.md)
 → **Ask**, [dashboard-page.md](dashboard-page.md) → A bug issue).
 

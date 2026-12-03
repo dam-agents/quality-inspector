@@ -11,12 +11,13 @@
 #                                             the issues listing names, updated since <iso>, newest first —
 #                                             their text alone, sanitized (lib/pr-text.mjs; the Change radar,
 #                                             docs/radar.md); `truncated` past QI_PRS_PAGES (10) pages
-#   github.sh issues-all [--since <iso>]   -> every issue, open and closed, updated since <iso>, newest first, as one
-#                                             JSON array [{number, title, body (cut to 4000), state, state_reason,
-#                                             labels, assignees, author, author_association, updated_at, closed_at,
-#                                             url, injection, injection_suspect}] — pull requests dropped, each text
-#                                             with its injection lint (lib/scan-issues.mjs); at most QI_PRS_PAGES
-#                                             (10) pages; the research before a found issue (skills/create-issue)
+#   github.sh issues-all [--since <iso>]   -> {"issues": [...], "truncated"}: every issue, open and closed, updated
+#                                             since <iso>, newest first — [{number, title, body (cut to 4000), state,
+#                                             state_reason, labels, assignees, author, author_association, updated_at,
+#                                             closed_at, url, injection, injection_suspect}], pull requests dropped,
+#                                             each text with its injection lint (lib/scan-issues.mjs); `truncated`
+#                                             past QI_PRS_PAGES (10) pages; the research before a found issue
+#                                             (skills/create-issue)
 #   github.sh issue <n>                    -> the issue as JSON (with its assignees); a pull request is refused
 #   github.sh comments <n> [<since-iso>]   -> its comments as one JSON array (every page); a pull request is refused
 #   github.sh comment <n> <file>           -> posts the file as a comment, prints its URL; not on a pull request
@@ -29,14 +30,16 @@
 #                                             {"refs","number","url","labels"}. --again is the operator's
 #                                             word after they saw the research: it opens another issue for
 #                                             a problem that has one (work/FOUND.md), and one whose research
-#                                             decided duplicate, in_progress, deliberate or not_reproduced
+#                                             decided duplicate, in_progress, deliberate, not_reproduced or
+#                                             unsearched
 #
 # A comment needs issue_comments or spec_feedback enabled; unlabel needs neither — a finished
 # report always takes the retest label off (docs/reporting.md → Delivery). create-issue is the
 # operator's alone (skills/create-issue): the direct session only (lib/config.sh →
 # direct_session), a draft under work/found/ that carries its marker, no EVIDENCE_LINK left, no
 # credential value or token in it (lib/secrets.mjs), the research in draft.json (skills/create-issue →
-# Research; always — --again does not replace it) whose decision is clear or reappeared unless --again,
+# Research; always — --again does not replace it) whose decision is clear or reappeared unless --again
+# (unsearched: the issues or pull requests were not read, or not all of them),
 # and once per problem unless --again. Exit: 0 done, 1 failed, 2 usage, 3 refused.
 
 set -u
@@ -127,9 +130,9 @@ create_issue() { # <draft-dir> [--fix] [--again]
   why="$(jq -r '.research.reason // "" | tostring | gsub("[[:cntrl:]]"; " ") | .[0:200]' "$dir/draft.json" 2>/dev/null)"
   case "$decision" in
     (clear|reappeared) ;;
-    (duplicate|in_progress|deliberate|not_reproduced)
+    (duplicate|in_progress|deliberate|not_reproduced|unsearched)
       [ "$again" = 1 ] || refuse "the research decided $decision${why:+: $why} — the operator's --again opens it all the same" ;;
-    (*) refuse "the draft's research has no decision (clear, duplicate, reappeared, in_progress, deliberate, not_reproduced)" ;;
+    (*) refuse "the draft's research has no decision (clear, duplicate, reappeared, in_progress, deliberate, not_reproduced, unsearched)" ;;
   esac
   node "$SCRIPT_DIR/lib/secrets.mjs" scan-all "$WORK/env/credentials.env" "$dir" 2>/dev/null \
     | jq -e '.files | length == 0' >/dev/null 2>&1 || refuse "a credential value or a token in the draft (lib/secrets.mjs scan-all)"
@@ -191,6 +194,7 @@ case "$cmd" in
         const { injectionLint } = await import(pathToFileURL(process.argv[2]).href);
         const xs = JSON.parse(readFileSync(0, 'utf8'));
         console.log(JSON.stringify(xs.map((x) => ({ ...x, ...injectionLint(\`\${x.title ?? ''}\n\${x.body ?? ''}\`) }))));" - "$SCRIPT_DIR/lib/scan-issues.mjs" \
+      | jq -c --argjson t "$truncated" '{issues: ., truncated: $t}' \
       || exit 1 ;;
   (issue)
     need_target; num "${1:-}"

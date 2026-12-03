@@ -84,15 +84,18 @@ export function matchIssues(issues, { words = [], refs = [], prefix = 'quality-i
 //   in_progress    — an open pull request closes the source issue or a match, or its text matches strongly
 //   not_reproduced — runs by hand after the bad result, none failed
 //   deliberate     — a newer requirement, an open maintenance proposal of the test, or a match closed as not planned
+//   unsearched     — the issues or the pull requests were not readable, or not all of them were read (`unread`
+//                    says what): an issue or a pull request about the problem can be in the part not read
 //   reappeared     — a strong match was closed as completed: the problem came back
 //   clear          — none of these
-export function decide({ duplicates = [], in_progress = [], deliberate = [], repro = null } = {}) {
+export function decide({ duplicates = [], in_progress = [], deliberate = [], repro = null, unread = [] } = {}) {
   const open = duplicates.filter((d) => d.state === 'open');
   if (open.length) return { decision: 'duplicate', reason: `#${open[0].number} is open and tells of the same problem` };
   const pr = in_progress.find((x) => x.kind === 'pr' && x.state === 'open');
   if (pr) return { decision: 'in_progress', reason: `the open pull request #${pr.number} works on it` };
   if (repro && repro.runs > 0 && repro.failed === 0) return { decision: 'not_reproduced', reason: `${repro.runs} run${repro.runs > 1 ? 's' : ''} by hand passed: the problem did not occur again` };
   if (deliberate.length) return { decision: 'deliberate', reason: `${deliberate[0].ref}: the behaviour may be intended` };
+  if (unread.length) return { decision: 'unsearched', reason: `${unread.join('; ')}: an issue or a pull request about this problem can exist` };
   const back = duplicates.find((d) => d.state === 'closed' && (d.state_reason ?? 'completed') === 'completed');
   if (back) return { decision: 'reappeared', reason: `#${back.number} was closed as completed, and the problem came back` };
   return { decision: 'clear', reason: 'no issue, pull request or decision tells of this problem' };

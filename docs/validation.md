@@ -57,7 +57,10 @@ module: an issue only by "create issue for VAL-`<k>`"); the dashboard lists it
 ([catalog.md](catalog.md)) with its run's evidence. A person who may dismiss findings marks one "not a
 defect" there ("dismiss VAL-`<k>` [as <reason>]", "reopen VAL-`<k>`"): a row of
 `work/findings/DISMISSED.md` with their role and note ([catalog.md](catalog.md) → **Dismissals**); the
-case stays in `results.json`, and its id is stable, so the dismissal holds on the next run.
+case stays in `results.json`. The id is not stable: it is the case's position in the plan, and a new form
+or field moves it. So the row also keeps the case's fingerprint (its page, form, field and kind). The
+dismissal holds on the next run only while `VAL-<k>` is the same case; another case with that id shows
+as open.
 
 ## Recheck — the operator's "recheck VAL-`<k>`"
 

@@ -43,7 +43,7 @@ import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { changeCollection } from '../lib/collections.mjs';
 import { changeProblem, dismissedProblems, orderedRuns } from '../lib/problems.mjs';
-import { FINDING_RE, changeDismissal, designDismissal, dismissals, noteOf, withFindingDismissals } from '../lib/dismissals.mjs';
+import { FINDING_RE, changeDismissal, designDismissal, dismissals, fingerprintOf, noteOf, withFindingDismissals } from '../lib/dismissals.mjs';
 import { jobs as jobsOf, queue as queueJob, ping as pingJob, lastSent, JOB_RE, STATES as JOB_STATES } from '../lib/jobs.mjs';
 import { may, people, roleOf, setRole, ROLES } from '../lib/people.mjs';
 import { bugNotes } from '../lib/bugs.mjs';
@@ -195,8 +195,10 @@ const ACTIONS = [
     return done; }],
   [/^(dismiss|reopen) (VAL-\d{1,6}|PROP-\d{1,4}|STRESS-[A-Z]{1,20}-\d{1,3})(?: as (false-positive|wont-fix|duplicate|by-design))?$/, (m, ctx) => {
     if (m[1] === 'reopen' && m[3]) throw new Said(400, 'A finding opens again without a reason.');
-    if (m[1] === 'dismiss' && !findingIds(catalog().data?.findings).has(m[2])) throw new Said(400, `${m[2]} is not a finding the page shows.`);
-    const done = changeDismissal(FINDINGS_DISMISSED, { key: 'id', title: '# Dismissed findings of the testing modules' }, m[1], m[2], { reason: m[3] ?? null, by: ctx.by, note: ctx.note, now: NOW() });
+    // The row keeps the finding's fingerprint, from the data the page shows: the dismissal holds for this finding only.
+    const shown = catalog().data?.findings, fp = m[1] === 'dismiss' ? fingerprintOf(shown, m[2]) : null;
+    if (m[1] === 'dismiss' && (!findingIds(shown).has(m[2]) || !fp)) throw new Said(400, `${m[2]} is not a finding the page shows.`);
+    const done = changeDismissal(FINDINGS_DISMISSED, { key: 'id', title: '# Dismissed findings of the testing modules', fingerprint: true }, m[1], m[2], { reason: m[3] ?? null, by: ctx.by, note: ctx.note, now: NOW(), fp });
     const mod = m[2].startsWith('VAL-') ? 'validation' : m[2].startsWith('PROP-') ? 'property' : 'stress';
     if (done.dismissed || done.reopened) logEvent(`module=${mod} key=dismiss old=${m[1] === 'dismiss' ? '-' : m[2]} new=${m[1] === 'dismiss' ? `${m[2]}:${m[3] || '-'}` : '-'}`);
     return done; }],

@@ -3,9 +3,11 @@
 // (catalog.mjs) writes work/catalog/bugs.json from the found issues listing; the dashboard server reads its
 // events into the notifications of every person (server.mjs → notifications). Local only; never a write to GitHub.
 //
-// bugs.json: {"stages": {"<n>": {"stage", "seq"}}, "events": [{"issue", "seq", "from", "to", "pr", "item", "utc"}]}
+// bugs.json: {"stages": {"<n>": {"stage", "seq"}}, "events": [{"issue", "seq", "from", "to", "pr", "item", "utc", "closed_utc"}]}
 // The first stage seen of an issue is no event (no flood on the upgrade); a stage the listing did not answer
-// for is not changed. EVENTS_MAX newest events are kept.
+// for is not changed. EVENTS_MAX newest events are kept. An event's `utc` is the build that saw the move, so
+// it is newer than what a person saw before (the server's unread mark); `closed_utc` is GitHub's close time
+// of a close (null for other moves), for display only.
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { readJson } from './util.mjs';
@@ -14,11 +16,13 @@ export const STAGES = ['open', 'assigned', 'fix-open', 'fix-merged', 'closed-com
 const EVENTS_MAX = 300;
 const closed = (s) => String(s).startsWith('closed-');
 
-// The stage of a found issue's GitHub fields (catalog.mjs → found): null when the listing did not answer.
+// The stage of a found issue's GitHub fields (catalog.mjs → found): null when the listing did not answer, or
+// when the pull requests that close an open issue are not known (no `closers`): its stage stays as it was.
 export function stageOf(m) {
   if (!m || (m.state !== 'open' && m.state !== 'closed')) return null;
   if (m.state === 'closed') return m.state_reason === 'not_planned' ? 'closed-not-planned' : m.state_reason === 'duplicate' ? 'closed-duplicate' : 'closed-completed';
-  const prs = Array.isArray(m.closers) ? m.closers : [];
+  if (!Array.isArray(m.closers)) return null;
+  const prs = m.closers;
   if (prs.some((p) => p?.merged)) return 'fix-merged';
   if (prs.some((p) => p?.state === 'open')) return 'fix-open';
   return Array.isArray(m.assignees) && m.assignees.length ? 'assigned' : 'open';
@@ -67,7 +71,7 @@ export function track(file, found, itemOf, now) {
     const seq = Number.isInteger(had?.seq) ? had.seq : 0;
     if (tells(had?.stage ?? null, to)) {
       const e = { issue: n, seq: seq + 1, from: had.stage, to, pr: prOf(m, to), item: itemOf(n) ?? null,
-        utc: closed(to) && typeof m.closed_utc === 'string' ? m.closed_utc : now };
+        utc: now, closed_utc: closed(to) && typeof m.closed_utc === 'string' ? m.closed_utc : null };
       added.push(e); events.push(e);
       stages[n] = { stage: to, seq: seq + 1 };
     } else stages[n] = { stage: to, seq };
@@ -85,5 +89,6 @@ export function bugNotes(file, since) {
   return (Array.isArray(kept?.events) ? kept.events : [])
     .filter((e) => e && Number.isInteger(e.issue) && Number.isInteger(e.seq) && STAGES.includes(e.to) && typeof e.utc === 'string' && e.utc >= since)
     .map((e) => ({ id: `bug:${e.issue}-${e.seq}`, utc: e.utc, kind: 'bug', mine: true, ...words(e), who: null,
-      item: typeof e.item === 'string' ? e.item : null, issue: e.issue, stage: e.to, pr: Number.isInteger(e.pr) ? e.pr : null, ref: `#${e.issue}` }));
+      item: typeof e.item === 'string' ? e.item : null, issue: e.issue, stage: e.to, pr: Number.isInteger(e.pr) ? e.pr : null, ref: `#${e.issue}`,
+      closed_utc: typeof e.closed_utc === 'string' ? e.closed_utc : null }));
 }

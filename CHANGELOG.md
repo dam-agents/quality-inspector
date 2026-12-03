@@ -22,7 +22,7 @@ authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
    the kit allows already: no egress change), the pull requests' text, the product knowledge, the
    maintenance queue, the UI map and runs again, recorded as `research` in `draft.json`. `github.sh
    create-issue` refuses a draft without `research`, and one whose decision is not `clear` or `reappeared`
-   unless `--again`. A draft in `work/found/` written before this version has no research: draft it again
+   unless `--again` (`unsearched`: GitHub could not be read completely, is one of them). A draft in `work/found/` written before this version has no research: draft it again
    (`node "$HOME/scripts/issue-draft.mjs" "<its refs>"`) before it is opened; nothing else to migrate.
 3. Nothing to run: the catalog build now also reads the issues that carry `found_label` and the pull
    requests that close them, so the dashboard shows where each bug issue stands (open, assigned, being
@@ -30,7 +30,8 @@ authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 4. Nothing to run: a dismissal records the role of who pressed and their words. `work/PROBLEMS.md`,
    `work/design/DISMISSED.md` and the new `work/findings/DISMISSED.md` (validation, property and stress
    findings, dismissed on the page or by `modules.sh dismiss`) have the columns `| id | dismissed_utc |
-   reason | by | note |`; older rows read as they are. The catalog build keeps two new files:
+   reason | by | note |`, the findings' file also `fingerprint` (a dismissal holds only for the same
+   finding); older rows read as they are. The catalog build keeps two new files:
    `work/catalog/problem-ids.json` (each problem keeps its F-number; the first build takes today's numbers)
    and `work/catalog/bugs.json` (each bug issue's stage, for the bell). New in the data: `problem_ids`,
    `alignment` (C-k), `pages[].map_build`, `maintenance[].run`. Product → **Findings** shows the

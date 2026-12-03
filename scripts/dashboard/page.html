@@ -3726,7 +3726,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
       return `<div class="bug-box" data-stage="${st.k}">${st.k === "not-planned" ? "" : steps(st.at)}<div class="s-line"><b class="bug-state">${esc(st.w)}</b></div><p><a href="${safeUrl(x.url)}" target="_blank" rel="noopener noreferrer" data-issue="${esc(x.issue)}">#${esc(x.issue)} ${esc(x.title || "")}</a></p>`
         + `<p class="k">Opened ${esc(day(x.utc))}${x.build ? ` · seen on build ${buildA(x.build)}` : ""}${x.closed_utc ? ` · closed ${esc(day(x.closed_utc))}` : ""}${(x.labels_now || x.labels || []).length ? ` · ${(x.labels_now || x.labels).map((l) => `<span class="chip">${esc(l)}</span>`).join(" ")}` : ""}</p>`
         + (prs.length ? `<p class="k">Pull ${prs.length > 1 ? "requests that close" : "request that closes"} it: ${prs.map((c) => `${c.url ? `<a href="${safeUrl(c.url)}" target="_blank" rel="noopener noreferrer">PR #${esc(c.number)}</a>` : `PR #${esc(c.number)}`} (${c.merged ? "merged" : c.state === "open" ? (c.draft ? "draft" : "open") : "closed"})`).join(", ")}</p>` : "")
-        + (x.state == null ? `<p class="k">Its state on GitHub is not known yet: the next catalog build reads it.</p>` : "")
+        + (x.state == null ? `<p class="k">Its state on GitHub is not known${x.state_unknown_reason ? `: ${esc(x.state_unknown_reason)}` : " yet: the next catalog build reads it"}.</p>` : "")
         + (st.k === "fixed" ? `<p class="k">${esc("When a build with the fix is up, run the tests again: their result shows if the fix works.")}</p>` : "")
         + `</div>`; }).join("")) : "";
     if (has.length && !d && !draftFor(refs)) return opened;
@@ -3738,7 +3738,8 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   // read, open and closed, a fix in progress, a reason the behaviour can be on purpose, the screens that changed,
   // its runs again, and what it decided from that.
   const RESEARCH_WORD = { clear: ["pass", "Clear: nothing tells of it yet"], reappeared: ["look", "It came back after a closed issue"], duplicate: ["fail", "An issue tells of it already"],
-    in_progress: ["look", "Somebody fixes it already"], deliberate: ["look", "It can be on purpose"], not_reproduced: ["look", "Not seen again when run again"] };
+    in_progress: ["look", "Somebody fixes it already"], deliberate: ["look", "It can be on purpose"], not_reproduced: ["look", "Not seen again when run again"],
+    unsearched: ["look", "GitHub could not be read completely: an issue for it can exist"] };
   const ghIssue = (x) => { const u = safeUrl(x.url || issueUrl(x.number)); const t = `#${x.number}${x.title ? ` ${text(x.title)}` : ""}`;
     return `${u ? `<a href="${u}" target="_blank" rel="noopener noreferrer" data-issue="${esc(x.number)}">${esc(t)}</a>` : esc(t)} <span class="k">(${esc(x.state || "?")}${x.state_reason ? `: ${esc(human(x.state_reason))}` : ""})${x.why ? ` · ${esc(x.why)}` : ""}</span>`; };
   function researchHtml(r) {
@@ -3748,7 +3749,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const list = (xs, f) => (xs || []).length ? `<ul class="qi-list">${xs.map((x) => `<li>${f(x)}</li>`).join("")}</ul>` : "";
     const rp = r.repro;
     return `<div class="bug-research"><h4>Checked before writing</h4><p>${dot(st, w)} <b>${esc(w)}</b>${r.reason ? ` <span class="k">— ${esc(r.reason)}</span>` : ""}</p><dl class="qi-gwt">`
-      + row("Issues", `${r.searched ? `${esc(String(r.searched))} read, open and closed` : `<span class="k">GitHub could not be read: no issue was searched</span>`}${(r.words || []).length ? ` <span class="k">· words: ${esc(r.words.slice(0, 8).join(", "))}</span>` : ""}`)
+      + row("Issues", `${r.searched == null ? `<span class="k">GitHub could not be read: no issue was searched</span>` : r.searched === 0 ? "The repository has no issue yet" : `${esc(String(r.searched))} read, open and closed${r.truncated ? " — only the newest: the older ones were not read" : ""}`}${(r.words || []).length ? ` <span class="k">· words: ${esc(r.words.slice(0, 8).join(", "))}</span>` : ""}`)
       + row("Same problem", list(r.duplicates, ghIssue)) + row("Related", list(r.related, ghIssue))
       + row("Being fixed", list(r.in_progress, (x) => `${x.kind === "pr" ? "Pull request" : "Assigned"} ${x.url ? `<a href="${safeUrl(x.url)}" target="_blank" rel="noopener noreferrer" data-issue="${esc(x.number)}">#${esc(x.number)}</a>` : `#${esc(x.number)}`}${x.who ? ` · ${esc(x.who)}` : ""}${x.state ? ` <span class="k">(${esc(x.state)})</span>` : ""}`))
       + row("Can be on purpose", list(r.deliberate, (x) => `${/^K-\d+$/.test(x.ref || "") ? kRuleA(x.ref) : /^M-\d+$/.test(x.ref || "") ? `<button class="anchor" data-goto="tests" data-item="${esc(x.ref)}">${esc(x.ref)}</button>` : /^#?\d+$/.test(String(x.ref || "")) ? issueA(String(x.ref).replace("#", "")) : esc(x.ref || "")} ${esc(x.text || "")}`))
@@ -4404,7 +4405,9 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   const liveJob = (j) => j.state === "queued" || j.state === "started";
   const pendingJob = (cmd) => J.list.find((j) => liveJob(j) && j.command === cmd) || null;
   const REFS_RE = /(#\d+(?: (?:AC|IN|EX)-\d+)?|S-\d+(?: AC-\d+)?|P-[a-z0-9][a-z0-9-]*(?: AC-\d+)?|(?:F|D|M|K|B|VAL|PROP)-\d+|STRESS-[A-Z]+-\d+)/g;
-  const refsIn = (cmd) => [...String(cmd || "").matchAll(REFS_RE)].map((m) => m[1]);
+  // A draft's command names its folder, not its refs: they come from the draft.
+  const refsIn = (cmd) => { const d = /^(?:send|revise|discard) issue draft ([a-z0-9][a-z0-9-]*)/.exec(String(cmd || ""));
+    return d ? (drafts().find((x) => x.id === d[1])?.refs || []) : [...String(cmd || "").matchAll(REFS_RE)].map((m) => m[1]); };
   const sameRef = (a, b) => a === b || a.startsWith(`${b} `) || b.startsWith(`${a} `);
   const jobsAbout = (refs) => (refs.length ? J.list.filter((j) => liveJob(j) && refsIn(j.command).some((r) => refs.some((x) => sameRef(r, x)))) : []);
   const JOB_NOW = { queued: "asked for", started: "in progress" };

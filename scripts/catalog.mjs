@@ -649,11 +649,37 @@ if (target && process.env.QI_CATALOG_OFFLINE !== '1') {
     try {
       listedFound = gh(['--paginate', '-X', 'GET', `repos/${repo}/issues`, '-f', `labels=${cfg('found_label') || 'qa:found'}`, '-f', 'state=all', '-f', 'per_page=100', '--jq', JQ]);
     } catch { notes.push('what became of the found issues is not known (the found issues listing failed)'); }
+    const metaOfIssue = (i) => ({ state: i.state === 'closed' ? 'closed' : 'open', state_reason: typeof i.state_reason === 'string' ? i.state_reason.slice(0, 40) : null,
+      closed_utc: i.state === 'closed' && typeof i.closed_at === 'string' ? i.closed_at : null, assignees: logins(i.assignees),
+      labels_now: (i.labels ?? []).map((l) => (typeof l === 'string' ? l : l?.name)).filter((l) => typeof l === 'string' && l).map((l) => l.slice(0, 50)).slice(0, 20) });
+    const CLOSERS = join(outDir, 'closers.json'), FOUND_ASKS = 10, ISSUE_ASKS = 10;
+    const known = (() => { const c = readJson(CLOSERS); return c && typeof c === 'object' && !Array.isArray(c) ? c : {}; })();
+    let dirty = false;
+    // Why a found issue has no state (the page says it): a short reason, on its row as `state_unknown_reason`.
+    const unknown = new Map();
+    if (!listedFound) for (const n of foundNums) unknown.set(n, 'the found issues listing failed');
     if (listedFound) {
-      for (const i of listedFound.filter((x) => !x.pull_request && foundNums.has(String(x.number)))) {
-        foundMeta.set(String(i.number), { state: i.state === 'closed' ? 'closed' : 'open', state_reason: typeof i.state_reason === 'string' ? i.state_reason.slice(0, 40) : null,
-          closed_utc: i.state === 'closed' && typeof i.closed_at === 'string' ? i.closed_at : null, assignees: logins(i.assignees),
-          labels_now: (i.labels ?? []).map((l) => (typeof l === 'string' ? l : l?.name)).filter((l) => typeof l === 'string' && l).map((l) => l.slice(0, 50)).slice(0, 20) });
+      for (const i of listedFound.filter((x) => !x.pull_request && foundNums.has(String(x.number)))) foundMeta.set(String(i.number), metaOfIssue(i));
+      // A found issue the listing does not have (its label removed, moved to another repository, deleted): the
+      // issue itself, `GET repos/<target>/issues/<n>`, at most ISSUE_ASKS a build, those asked longest ago first;
+      // the answer kept in closers.json (`issue:<n>`) for the builds that do not ask it.
+      const missing = [...foundNums].filter((n) => !foundMeta.has(n))
+        .sort((a, b) => String(known[`issue:${a}`]?.asked_utc ?? '').localeCompare(String(known[`issue:${b}`]?.asked_utc ?? '')) || +a - +b);
+      let issueAsks = 0, issueFailed = false;
+      for (const n of missing) {
+        const key = `issue:${n}`;
+        if (issueAsks < ISSUE_ASKS && !issueFailed) {
+          issueAsks++;
+          let i = null;
+          try { i = gh(['-X', 'GET', `repos/${repo}/issues/${n}`, '--jq', JQ.replace(/^\.\[\] \| /, '')])[0] ?? null; } catch { i = null; }
+          const ok_ = i && String(i.number) === n && !i.pull_request && ['open', 'closed'].includes(i.state);
+          known[key] = { asked_utc: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), meta: ok_ ? metaOfIssue(i) : null,
+            why: ok_ ? null : i?.pull_request ? 'the number is a pull request' : 'GitHub did not give the issue (moved, deleted or not readable)' };
+          dirty = true;
+        }
+        const k = known[key];
+        if (k?.meta && ['open', 'closed'].includes(k.meta.state)) foundMeta.set(n, { ...k.meta, assignees: logins(k.meta.assignees), labels_now: Array.isArray(k.meta.labels_now) ? k.meta.labels_now.filter((l) => typeof l === 'string').slice(0, 20) : [] });
+        else unknown.set(n, `not in the found issues listing; ${k?.why ?? 'a later build reads the issue itself'}`.slice(0, 120));
       }
       addClosers(listedFound); addClosers(qaListed);
       const ok = new Set(); // the found issues whose closers are known
@@ -661,12 +687,25 @@ if (target && process.env.QI_CATALOG_OFFLINE !== '1') {
       const open = [...foundMeta].filter(([n, m]) => m.state === 'open' && !ok.has(n)).map(([n]) => n);
       if (open.length) {
         try {
-          addClosers(gh(['-X', 'GET', `repos/${repo}/issues`, '-f', 'state=open', '-f', 'sort=updated', '-f', 'direction=desc', '-f', 'per_page=100', '--jq', JQ]), new Set(open));
-          for (const n of open) ok.add(n);
+          const page = gh(['-X', 'GET', `repos/${repo}/issues`, '-f', 'state=open', '-f', 'sort=updated', '-f', 'direction=desc', '-f', 'per_page=100', '--jq', JQ]);
+          addClosers(page, new Set(open));
+          // A page of fewer than 100 items holds every open item: an issue without a closer there has none. A full
+          // page does not: only an issue with a closer there is known.
+          for (const n of open) if (page.length < 100 || closersOf.has(n)) ok.add(n);
         } catch { notes.push('the pull requests of some open found issues are not known (the listing failed)'); }
       }
-      const CLOSERS = join(outDir, 'closers.json'), FOUND_ASKS = 10;
-      const known = (() => { const c = readJson(CLOSERS); return c && typeof c === 'object' && !Array.isArray(c) ? c : {}; })();
+      // An open found issue whose closers are not known this build: the closers of the last build that knew them
+      // (closers.json, `open:<n>`), else none known — its stage stays as it was (lib/bugs.mjs → stageOf).
+      for (const n of open.filter((x) => !ok.has(x))) {
+        const prs = known[`open:${n}`]?.prs;
+        if (!Array.isArray(prs)) continue;
+        for (const p of prs) {
+          if (!Number.isInteger(p?.number) || typeof p.url !== 'string' || !/^https:\/\/\S+$/.test(p.url)) continue;
+          const list = closersOf.get(n) ?? closersOf.set(n, []).get(n);
+          if (!list.some((x) => x.number === p.number)) list.push({ number: p.number, state: p.state === 'open' ? 'open' : 'closed', merged: p.merged === true, draft: p.draft === true, url: p.url });
+        }
+        ok.add(n);
+      }
       let asked = 0, failed = false;
       for (const [n, m] of [...foundMeta].filter(([x, y]) => y.state === 'closed' && y.closed_utc && !ok.has(x))) {
         const key = `found:${n}`;
@@ -677,7 +716,7 @@ if (target && process.env.QI_CATALOG_OFFLINE !== '1') {
             const since = new Date(Date.parse(m.closed_utc) - 120000).toISOString().replace(/\.\d+Z$/, 'Z');
             const before = closersOf.get(n)?.length ?? 0;
             addClosers(gh(['-X', 'GET', `repos/${repo}/issues`, '-f', 'state=closed', '-f', `since=${since}`, '-f', 'sort=updated', '-f', 'direction=asc', '-f', 'per_page=100', '--jq', JQ]), new Set([n]));
-            known[key] = { closed_at: m.closed_utc, prs: (closersOf.get(n) ?? []).slice(before) };
+            known[key] = { closed_at: m.closed_utc, prs: (closersOf.get(n) ?? []).slice(before) }; dirty = true;
           } catch { failed = true; notes.push('the pull requests of some closed found issues are not known (the listing failed)'); continue; }
         } else {
           for (const p of Array.isArray(known[key]?.prs) ? known[key].prs : []) {
@@ -688,9 +727,15 @@ if (target && process.env.QI_CATALOG_OFFLINE !== '1') {
         }
         ok.add(n);
       }
-      if (asked) { mkdirSync(outDir, { recursive: true }); writeFileSync(`${CLOSERS}.tmp`, JSON.stringify(known)); renameSync(`${CLOSERS}.tmp`, CLOSERS); }
       for (const n of ok) foundMeta.get(n).closers = (closersOf.get(n) ?? []).sort((a, b) => a.number - b.number).slice(0, 10);
+      // The closers of each open found issue this build knows, for a build that does not.
+      for (const [n, m] of foundMeta) {
+        if (m.state !== 'open' || !Array.isArray(m.closers)) continue;
+        if (JSON.stringify(known[`open:${n}`]?.prs) !== JSON.stringify(m.closers)) { known[`open:${n}`] = { prs: m.closers }; dirty = true; }
+      }
     }
+    for (const [n, why] of unknown) if (!foundMeta.has(n)) foundMeta.set(n, { state_unknown_reason: why });
+    if (dirty) { try { mkdirSync(outDir, { recursive: true }); writeFileSync(`${CLOSERS}.tmp`, JSON.stringify(known)); renameSync(`${CLOSERS}.tmp`, CLOSERS); } catch { notes.push('work/catalog/closers.json cannot be written'); } }
   }
 }
 // An issue the listing does not have — the QA label is on the pull request that closes it, not on the
@@ -949,7 +994,7 @@ const found = rows(join(work, 'FOUND.md')).filter(([ref, issue, url]) => ref && 
 const foundAt = new Map(found.map((f) => [f.ref, f.utc ?? '']));
 // A draft's research (skills/create-issue → Research, scripts/issue-draft.mjs): the fields of its shape only,
 // each string cut, each list capped; anything else in draft.json stays off the page. null without one.
-const DECISIONS = ['clear', 'duplicate', 'reappeared', 'in_progress', 'deliberate', 'not_reproduced'];
+const DECISIONS = ['clear', 'duplicate', 'reappeared', 'in_progress', 'deliberate', 'not_reproduced', 'unsearched'];
 const httpsOr = (u) => (typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) ? u.slice(0, 300) : null);
 const intOr = (n) => (Number.isInteger(n) && n >= 0 ? n : null);
 const listOf = (xs, f, n = 10) => (Array.isArray(xs) ? xs : []).filter((x) => x && typeof x === 'object').map(f).filter(Boolean).slice(0, n);
@@ -959,7 +1004,7 @@ function researchOf(r) {
   if (!r || typeof r !== 'object' || Array.isArray(r) || !DECISIONS.includes(r.decision)) return null;
   const rp = r.repro && typeof r.repro === 'object' ? r.repro : null;
   return {
-    utc: typeof r.utc === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(r.utc) ? r.utc : null, searched: intOr(r.searched),
+    utc: typeof r.utc === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(r.utc) ? r.utc : null, searched: intOr(r.searched), truncated: r.truncated === true,
     words: (Array.isArray(r.words) ? r.words : []).map((w) => txt(w, 40)).filter(Boolean).slice(0, 20),
     duplicates: listOf(r.duplicates, issueHit), related: listOf(r.related, issueHit),
     in_progress: listOf(r.in_progress, (x) => (['pr', 'assignee'].includes(x.kind) && intOr(x.number) ? { kind: x.kind, number: x.number,
@@ -1352,7 +1397,9 @@ const product = (() => { try {
 } catch { return null; } })();
 const host = target.split('/').length === 3 ? target.split('/')[0] : 'github.com';
 // The problems' numbers (lib/problems.mjs): a key keeps its F-<k> for good, work/catalog/problem-ids.json.
-const problemIdsNow = (() => { try { return numberProblems(runs, join(outDir, 'problem-ids.json')); } catch { notes.push('problem numbers not kept (work/catalog/problem-ids.json cannot be written)'); return Object.fromEntries(problemIds(runs).map((p) => [p.key, p.id])); } })();
+// Not written: the numbers the file keeps still hold; a new key gets the next one, for this build only.
+const problemIdsNow = (() => { try { return numberProblems(runs, join(outDir, 'problem-ids.json')); } catch { notes.push('problem numbers not kept (work/catalog/problem-ids.json cannot be written)');
+  return Object.fromEntries(problemIds(runs, readJson(join(outDir, 'problem-ids.json'))?.ids ?? null).map((p) => [p.key, p.id])); } })();
 // A test ref as its item key: #42 AC-1 → issue-42/AC-1, S-7 → scenario-7, P-x AC-1 → profile-x/AC-1; else null.
 const refKey = (ref) => {
   const m = /^(?:#(\d{1,7})|S-(\d{1,6})|P-([a-z0-9][a-z0-9-]{0,40}))(?: ((?:AC|IN|EX)-\d{1,3}))?$/.exec(String(ref ?? ''));

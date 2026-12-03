@@ -183,7 +183,7 @@ assert_eq "a viewer's dismissal of a module finding: refused" 403 "$(code "${VW[
 assert "a developer's dismissal of a validation case: its role and note on the data at once" '.ok == true and (.data.findings.validation.cases[0] | .triage == "dismissed" and .status == "dismissed"
   and .dismiss_reason == "false-positive" and .dismissed_by == "developer" and .dismiss_note == "The form refuses it later.")' \
   "$(call "${DV[@]}" -X POST -d '{"command":"dismiss VAL-3 as false-positive","note":"The form refuses it later."}' "$U/api/act")"
-grep -q '^| VAL-3 | .* | false-positive | developer | The form refuses it later. |$' "$W/findings/DISMISSED.md"; assert_eq "its row in work/findings/DISMISSED.md" 0 "$?"
+grep -q '^| VAL-3 | .* | false-positive | developer | The form refuses it later. | [0-9a-f]\{16\} |$' "$W/findings/DISMISSED.md"; assert_eq "its row in work/findings/DISMISSED.md" 0 "$?"
 assert "a stress check dismissed: its result stays" '(.data.findings.stress.checks[0] | .status == "fail" and .triage == "dismissed" and .dismissed_by == "admin" and .dismiss_note == null)
   and (.data.findings.property.properties[0] | .triage == "open" and .status == "open")' "$(call "${OP[@]}" -X POST -d '{"command":"dismiss STRESS-API-2"}' "$U/api/act")"
 assert "dismissed again: nothing new" '(.done | fromjson | .dismissed) == false' "$(call "${OP[@]}" -X POST -d '{"command":"dismiss VAL-3"}' "$U/api/act")"
@@ -191,6 +191,24 @@ assert_eq "a finding the page does not show: refused" 400 "$(code "${OP[@]}" -X 
 assert_eq "a reopening with a reason: not a command" 400 "$(code "${OP[@]}" -X POST -d '{"command":"reopen VAL-3 as wont-fix"}' "$U/api/act")"
 assert "the developer reopens it: open again" '(.done | fromjson | .reopened) == true and (.data.findings.validation.cases[0] | .triage == "open" and .dismissed_by == null)' \
   "$(call "${DV[@]}" -X POST -d '{"command":"reopen VAL-3"}' "$U/api/act")"
+# A dismissal holds for its finding only (lib/dismissals.mjs → fingerprintOf): the row keeps the finding's
+# fingerprint; a new form moves the ids, and VAL-3 is then another case, which the dismissal does not hide.
+call "${DV[@]}" -X POST -d '{"command":"dismiss VAL-3"}' "$U/api/act" >/dev/null
+grep -qE '^\| VAL-3 \| .* \| [0-9a-f]{16} \|$' "$W/findings/DISMISSED.md"; assert_eq "the row keeps the finding's fingerprint" 0 "$?"
+grep -q '^| id | dismissed_utc | reason | by | note | fingerprint |$' "$W/findings/DISMISSED.md"; assert_eq "the six-column header" 0 "$?"
+cp "$W/catalog/data.json" "$W/data.keep"
+jq '.findings.validation.cases[0] += {page:"/new", form:"Invite", field:"Email", kind:"html"}' "$W/data.keep" > "$W/catalog/data.json"; touch -d "@$(( $(date +%s) + 2 ))" "$W/findings/DISMISSED.md"
+assert "VAL-3 is another case now: open" '.data.findings.validation.cases[0] | .triage == "open" and .status == "open" and .dismissed_by == null' "$(call "${OP[@]}" "$U/api/catalog")"
+assert "the new case is dismissed on its own, its row replaced" '(.done | fromjson | .dismissed) == true and (.data.findings.validation.cases[0].triage == "dismissed")' \
+  "$(call "${DV[@]}" -X POST -d '{"command":"dismiss VAL-3"}' "$U/api/act")"
+assert_eq "one row an id" 1 "$(grep -c '^| VAL-3 |' "$W/findings/DISMISSED.md")"
+# A row without a fingerprint (an earlier version) hides no finding; a dismissal then writes one.
+printf '| PROP-1 | 2026-11-01T00:00:00Z | - | admin | - |\n' >> "$W/findings/DISMISSED.md"
+assert "a row without a fingerprint: the property stays open" '.data.findings.property.properties[0].triage == "open"' "$(call "${OP[@]}" "$U/api/catalog")"
+assert "the property dismissed again: a row with its fingerprint" '(.done | fromjson | .dismissed) == true and .data.findings.property.properties[0].triage == "dismissed"' \
+  "$(call "${OP[@]}" -X POST -d '{"command":"dismiss PROP-1"}' "$U/api/act")"
+grep -qE '^\| PROP-1 \| .* \| [0-9a-f]{16} \|$' "$W/findings/DISMISSED.md"; assert_eq "the old row is replaced" 0 "$?"
+mv "$W/data.keep" "$W/catalog/data.json"
 WORK_DIR="$W" node "$SCRIPTS/problems.mjs" dismiss F-1 >/dev/null 2>&1
 assert_eq "outside the direct session problems.mjs writes nothing" 2 "$?"
 assert_eq "a test's deletion is work for the agent, no direct action" 400 "$(code "${OP[@]}" -X POST -d '{"command":"delete #42 AC-1"}' "$U/api/act")"
@@ -227,10 +245,10 @@ call "${OP[@]}" -X POST -d '{"email":"dev@example.com","role":"developer"}' "$U/
 # (work/catalog/bugs.json, lib/bugs.mjs); read one, then all.
 NOWU="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 jq -nc --arg t "$NOWU" '{stages:{"5301":{stage:"closed-completed",seq:2}}, events:[{issue:5301,seq:1,from:"open",to:"assigned",pr:null,item:"F-2",utc:"2020-01-01T00:00:00Z"},
-  {issue:5301,seq:2,from:"fix-merged",to:"closed-completed",pr:null,item:"F-2",utc:$t},{issue:5302,seq:1,from:"open",to:"bogus",utc:$t}]}' > "$W/catalog/bugs.json"
+  {issue:5301,seq:2,from:"fix-merged",to:"closed-completed",pr:null,item:"F-2",utc:$t,closed_utc:"2026-01-02T03:04:05Z"},{issue:5302,seq:1,from:"open",to:"bogus",utc:$t}]}' > "$W/catalog/bugs.json"
 r="$(call "${DV[@]}" "$U/api/notifications")"
 assert "a bug issue that moved: for everyone, its words, its problem and issue; an old one and an unknown stage are not" '[.notifications[] | select(.kind == "bug") | del(.unread)] == [{"id":"bug:5301-2","utc":"'"$NOWU"'","kind":"bug","mine":true,
-  "title":"Bug issue #5301 is closed","text":"Bug issue #5301 is closed as completed. Run its tests again on a build with the fix.","who":null,"item":"F-2","issue":5301,"stage":"closed-completed","pr":null,"ref":"#5301"}]' "$r"
+  "title":"Bug issue #5301 is closed","text":"Bug issue #5301 is closed as completed. Run its tests again on a build with the fix.","who":null,"item":"F-2","issue":5301,"stage":"closed-completed","pr":null,"ref":"#5301","closed_utc":"2026-01-02T03:04:05Z"}]' "$r"
 call "${DV[@]}" -X POST -d '{"id":"bug:5301-2"}' "$U/api/notifications/read" >/dev/null
 assert "a bug notification is read like any other" '(.notifications | map(select(.id == "bug:5301-2"))[0].unread) == false' "$(call "${DV[@]}" "$U/api/notifications")"
 assert "and stays unread for another person" '(.notifications | map(select(.id == "bug:5301-2"))[0].unread) == true' "$(call "${VW[@]}" "$U/api/notifications")"
