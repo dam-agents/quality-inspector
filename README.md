@@ -145,7 +145,8 @@ triage sorts each non-trivial result into *re-learned*, *repaired*, *superseded*
 or **regression** — the default when the evidence is unclear ([docs/triage.md](docs/triage.md)).
 What the agent may not absorb alone becomes a **maintenance proposal** for the operator
 ([docs/maintenance.md](docs/maintenance.md)); the Change radar opens `predicted` proposals from
-pull request text before a build carries the change ([docs/radar.md](docs/radar.md)). Recurring
+pull request text before a build carries the change ([docs/radar.md](docs/radar.md)), and a pull request
+that states what its issue does not allow is named as a conflict ([docs/pr-alignment.md](docs/pr-alignment.md)). Recurring
 tests are grouped by **feature**, runnable by name ([docs/features.md](docs/features.md)).
 
 ## Configuration
@@ -171,7 +172,7 @@ defaults: [`ONBOARDING.md`](ONBOARDING.md) → Step 3. The testing modules' keys
   on the target about found problems ([`skills/create-issue`](skills/create-issue/SKILL.md));
   optionally Slack posts — request threads, `scenario_channel`'s weekly digest,
   `regression_channel`'s nightly summary and breach alert (and the blocker notices with
-  `blocker_alerts: enabled`), `slack_channel`'s ordered tests,
+  `blocker_alerts: enabled`, a pull request against its issue with `alignment_alerts: enabled`), `slack_channel`'s ordered tests,
   `design_desk_findings` to the Design Desk, one answer per escaped defect to the Incident Desk
   (`incident_desk: enabled`); with `work_repo`, pushes of the `work/` backup. The
   platform runtime's session state (`PLATFORM_RUNTIME_URL`) frees a dead run's environment lock

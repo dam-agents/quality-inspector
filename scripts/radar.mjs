@@ -45,9 +45,9 @@ import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { withMutex } from './lib/mutex.mjs';
-import { COLS, FILE, HEADER, M_RE, STATES, UTC_RE, holders, load, rawRows, save, text } from './lib/prscan.mjs';
+import { COLS, FILE, HEADER, M_RE, STATES, UTC_RE, hashOf, holders, load, rawRows, save, text } from './lib/prscan.mjs';
 import { matchPr } from './lib/radar-match.mjs';
-import { injectionLint, textHash } from './lib/scan-issues.mjs';
+import { injectionLint } from './lib/scan-issues.mjs';
 import { now, read, sh } from './lib/util.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -59,8 +59,6 @@ class Usage extends Error {}
 const die = (msg) => { throw new Usage(msg); };
 const out = (o) => console.log(JSON.stringify(o));
 const node = (script, args) => JSON.parse(execFileSync(process.execPath, [join(HERE, script), ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }));
-// The text the hash covers: title, body and labels — what the radar matches and the agent judges.
-export const hashOf = (pr) => textHash(`${pr.title ?? ''}\n${pr.body ?? ''}\n${[...(pr.labels ?? [])].sort().join(',')}`);
 
 // What the matching reads: the features, the tiers, the newest UI map, the recurring tests' sources.
 function context() {

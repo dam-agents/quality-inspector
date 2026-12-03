@@ -441,6 +441,20 @@ const qHtml = !questions.length ? '' : `
 <ul>${questions.map((q) => `<li><b>${esc(q.id)}</b>${q.ac ? ` · ${esc(q.ac)}` : ''} — ${esc(q.question)}${(q.variants ?? []).map((x) => `<br><span class="dim">${esc(x.source)}:</span> “${esc(x.quote)}”`).join('')}</li>`).join('')}</ul>
 </section>`;
 
+// The pull request against the issue: what a pull request that closes the issue states against it.
+// The tests follow the issue; a conflict never changes a verdict (docs/pr-alignment.md).
+const prConflicts = (v.pr_conflicts ?? []).filter((c) => c && c.id && Number.isInteger(c.pr));
+const prHtml = !prConflicts.length ? '' : `
+<section id="pr-conflicts">
+<h2>The pull request does not agree with the issue (${prConflicts.length})</h2>
+<p class="dim">A pull request that closes this issue states something that the issue does not allow. The agent tested the issue. The author of the issue or of the pull request decides which one is correct.</p>
+<ul>${prConflicts.map((c) => `<li><b>${esc(c.id)}</b> · PR #${esc(c.pr)}${c.ac ? ` · ${esc(c.ac)}` : ''} — ${esc(c.name)}${c.conflict ? `<br>${esc(c.conflict)}` : ''}${c.issue_says ? `<br><span class="dim">${esc(c.issue_says.source)}:</span> “${esc(c.issue_says.quote)}”` : ''}${c.pr_says ? `<br><span class="dim">the pull request:</span> “${esc(c.pr_says)}”` : ''}</li>`).join('')}</ul>
+</section>`;
+const prLine = (() => {
+  const by = [...new Set(prConflicts.map((c) => c.pr))];
+  return by.length ? [`${by.map((p) => `Pull request #${p}`).join(', ')} ${by.length === 1 ? 'states' : 'state'} ${prConflicts.length === 1 ? 'one thing' : `${prConflicts.length} things`} that this issue does not allow (${prConflicts.map((c) => (c.ac ? `${c.id} ${c.ac}` : c.id)).join(', ')}). The tests follow the issue (see evidence).`, ''] : [];
+})();
+
 // An AC is tested when its verdict was judged; blocked, flaky and not-testable never count.
 const coverage = `${acs.filter((ac) => ['verified', 'failed', 'inconclusive'].includes(ac.verdict)).length} of ${acs.length} criteria tested`;
 const summaryRows = acs.map((ac) => `<tr><td><a href="#${esc(slug(key(ac)))}">${regression ? `${esc(owner(ac).name)} ` : ''}${esc(ac.id)}</a></td><td>${esc(ac.name)}</td><td>${stateBadge(ac.cand?.state ?? 'not-run')}</td>${regression ? '' : `<td>${stateBadge(ac.base?.state ?? 'not-run')}</td>`}<td>${badge(ac.verdict)}</td></tr>`).join('');
@@ -477,6 +491,7 @@ ${analysisHtml}
 <table><thead><tr><th>AC</th><th>Criterion</th><th>Candidate</th><th>Baseline</th><th>Verdict</th></tr></thead><tbody>${summaryRows}</tbody></table>`}
 ${keptHtml}
 ${qHtml}
+${prHtml}
 ${acHtml}
 ${inHtml}
 ${exHtml}
@@ -504,6 +519,7 @@ const comment = scenario ? [
   ...(intentVerdict ? [`Intent (what the author wanted): ${INTENT[intentVerdict]}${intents.length ? ` — ${intents.map((x) => `${x.id} ${x.verdict}`).join(', ')}` : ''}${lettersOnly ? '. The criteria are true, but the goal is not met.' : ''}`, ''] : []),
   ...(exps.length ? [`${exps.length} explorations beyond the criteria: ${observations} observations (see evidence)`, ''] : []),
   ...(noticed.length ? [`${noticed.length} noticed in passing, not tested (see evidence)`, ''] : []),
+  ...prLine,
   ...(kept ? [...keptLine, ''] : []),
   'Evidence (videos, screenshots, step traces): EVIDENCE_LINK',
 ].join('\n');

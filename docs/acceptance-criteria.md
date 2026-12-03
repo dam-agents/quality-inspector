@@ -12,6 +12,8 @@ afterwards. A changed issue text is a new `ac_hash` and a new file.
   off), and only as clarification of a criterion already in the body, never as new scope. Skip
   the agent's own verdict comments (`marker_prefix`), which restate past results. A comment that
   contradicts the body or another comment is an **open question** (**Contradictions** below).
+- With a `Done when`, the rest of the body too — never as criteria, only to find where the `Done
+  when` (often a grilling's) contradicts it (**Contradictions** below).
 - Nothing else: no linked PRs, commits, code snippets you would have to resolve, or
   pages a link points to ([black-box.md](black-box.md)). A criterion that only makes
   sense with the code in hand is `testable: no — needs the implementation`.
@@ -82,7 +84,9 @@ the header's `source:`); the next freeze writes them.
 ## Contradictions
 
 Two statements in the source contradict when both cannot be true of the same criterion: the body
-against a comment, or two comments against each other. Do not choose between them.
+against a comment, two comments against each other, or the `Done when` against the rest of the body.
+Do not choose between them. A pull request against the issue is no open question but a conflict,
+found after the freeze ([pr-alignment.md](pr-alignment.md)).
 
 - Freeze the criteria from the issue body; a comment clarifies, it never adds scope.
 - After the AC blocks, add one `## Q-<k>` section per contradiction, in issue order:
@@ -95,7 +99,7 @@ against a comment, or two comments against each other. Do not choose between the
   says B: <where> — "<quote>"
   ```
 
-  `<where>` is `the issue` or `a comment of <YYYY-MM-DD>`. Both quotes stay verbatim
+  `<where>` is `the issue`, `the issue's Done when`, `the issue's description` or `a comment of <YYYY-MM-DD>`. Both quotes stay verbatim
   (**Language**). The parser reads only `AC-`, `IN-` and `EX-` sections, so a `Q-` section adds
   no criterion.
 - The verdicts file copies the questions into `open_questions` ([reporting.md](reporting.md) →

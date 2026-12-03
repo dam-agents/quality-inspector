@@ -34,7 +34,7 @@ console.log(JSON.stringify([
   { number: 7, title: "T".repeat(300), body: "word ".repeat(1000), state: "open", draft: true, labels: [], updated_at: "2026-10-25T10:00:00Z", pull_request: {}, user: { login: "bad login" } },
   { number: 8, title: "Closed", body: "", state: "closed", labels: [], updated_at: "2026-10-25T10:00:00Z", pull_request: { merged_at: null } }]));' > "$SANDBOX/listing.json"
 out="$(node "$SCRIPTS/lib/pr-text.mjs" < "$SANDBOX/listing.json")"
-assert "pull requests only, each with the ten fields alone" 'map(.number) == [5,7,8] and all(.[]; keys == ["assignees","author","body","draft","labels","merged_at","number","state","title","updated_at"])' "$out"
+assert "pull requests only, each with the twelve fields alone" 'map(.number) == [5,7,8] and all(.[]; keys == ["assignees","author","body","closes","criteria","draft","labels","merged_at","number","state","title","updated_at"])' "$out"
 assert "who implemented it: the author's login, the assignees' logins; no login is null" '.[0].author == "dev" and .[0].assignees == ["ann","bo[bot]"] and .[1].author == null and .[1].assignees == []' "$out"
 assert "states: merged, open, closed unmerged" 'map(.state) == ["merged","open","closed"] and .[0].merged_at == "2026-10-25T08:00:00Z" and .[1].draft' "$out"
 assert "the title: no inline code, path, URL or comment" '.[0].title == "Rename in — see"' "$out"
@@ -217,7 +217,7 @@ assert "radar: the session title names ids alone" '.title == "Scan PR #201"' "$o
 assert "radar: the body arrives sanitized" '.prs_due[0].body | contains("src/") | not' "$out"
 assert_eq "radar: no listing left in /tmp" "$n0" "$(left)"
 assert "radar: the pre-flight writes the row of a pull request with nothing to judge, and only that" '[.prs[] | .pr + ":" + .state] == ["202:open"]' "$(R list)"
-grep -qE '^[0-9T:Z-]+ since=[0-9T:Z-]+ due=1 new=1 plain=1 deferred=0 truncated=false$' "$W/RADAR.log" || { echo "  assertion failed: the RADAR.log line: $(tail -1 "$W/RADAR.log")"; FAILED=1; }
+grep -qE '^[0-9T:Z-]+ since=[0-9T:Z-]+ due=1 new=1 plain=1 deferred=0 truncated=false alignment=0$' "$W/RADAR.log" || { echo "  assertion failed: the RADAR.log line: $(tail -1 "$W/RADAR.log")"; FAILED=1; }
 since="$(grep -o 'since=[0-9T:Z-]*' "$STUB_DIR/gh.calls" | head -1 | cut -d= -f2)"
 [[ "$since" > "$(iso_ago 4321)" && "$since" < "$(iso_ago 4319)" ]] || { echo "  assertion failed: the listing starts 3 days back (radar_window_days), not at '$since'"; FAILED=1; }
 grep -q 'direction=desc' "$STUB_DIR/gh.calls" || { echo "  assertion failed: the listing is newest first"; FAILED=1; }
@@ -239,7 +239,7 @@ node -e 'const [f, t] = process.argv.slice(1); const items = JSON.parse(require(
 out="$(QI_PRS_PAGES=1 bash "$SCRIPTS/preflight.sh" radar)"
 assert "radar: a cut listing with nothing to judge — nothing to do, one line, no error" \
   '.nothing_to_do and .error == null and (.logs | any(test("^listing cut at its page limit"))) and (.logs | any(test("^97 pull request\\(s\\) with no candidate test and no proposal — ledger rows written \\(97\\)")))' "$out"
-grep -q 'plain=97 deferred=0 truncated=true$' "$W/RADAR.log" || { echo "  assertion failed: the RADAR.log line names the cut: $(tail -1 "$W/RADAR.log")"; FAILED=1; }
+grep -q 'plain=97 deferred=0 truncated=true alignment=0$' "$W/RADAR.log" || { echo "  assertion failed: the RADAR.log line names the cut: $(tail -1 "$W/RADAR.log")"; FAILED=1; }
 assert "check: the rows the pre-flight wrote are well-formed" '.ok' "$(R check)"
 out="$(STUB_GH_FAIL=1 bash "$SCRIPTS/preflight.sh" radar)"
 assert "radar: a failed listing is an error, never a quiet run; the first registers its blocker and tells no one" '(.error | test("pull requests")) and .nothing_to_do == true
@@ -250,6 +250,7 @@ assert "radar: the second failed listing in a row wakes the run for its blocker"
 assert_eq "radar: no listing left after a failure" "$n0" "$(left)"
 printf '| test | issue | tier | assert_hash | promoted_utc |\n| --- | --- | --- | --- | --- |\n| tests/issue-44.e2e.ts | 44 | retired | h | - |\n' > "$W/SUITE.md"
 : > "$STUB_DIR/gh.calls"
-assert "radar: no recurring test, nothing to do and no request" '.nothing_to_do == true and (.logs[0] | test("no recurring test"))' "$(bash "$SCRIPTS/preflight.sh" radar)"
-[ -s "$STUB_DIR/gh.calls" ] && { echo "  assertion failed: radar listed pull requests with no recurring test"; FAILED=1; }
+assert "radar: no recurring test — the listing is read for the alignment check alone; nothing closes an issue, nothing to do" \
+  '.nothing_to_do == true and (.logs | any(test("no recurring test in work/SUITE.md — the pull requests are read for the alignment check alone"))) and .alignment_due == []' "$(bash "$SCRIPTS/preflight.sh" radar)"
+grep -q 'direction=desc' "$STUB_DIR/gh.calls" || { echo "  assertion failed: radar with no recurring test did not list the pull requests"; FAILED=1; }
 exit $FAILED

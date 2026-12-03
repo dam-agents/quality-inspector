@@ -79,6 +79,7 @@ run type (`issues`, `regression`, `security`, `modules`, `radar`, `scenario`, `d
 | `artifact_viewer_handoff` | you | `artifact=<id> command=<first word>` — a shared dashboard's viewer sent a command of the page, handed to a fresh session ([persistence.md](persistence.md) → **Handoff**) |
 | `env_up` / `env_reset` / `env_failed` / `env_lock_takeover` / `env_resume` / `env_build_info` | `scripts/env.sh` | free text; `env_up` ends `took_s=<seconds>`; `env_build_info`: the profile's `bin/build-info` failed or answered nothing for the build, so its version and commit stay unknown; a failed `up` / `reset` / resume names its output, `work/env/last-<cmd>.log` (`last-resume.log`); `env_resume`: a resume after a VM restart started, ended, or was stopped ([nested-env.md](nested-env.md) → **After a VM restart**) |
 | `escape_received` / `escape_analysed` | you | `id=E-<k> ref=<ref> origin=<#n\|none> severity=<s>` / `id=E-<k> phase=<phase> risk=<R-k\|->` ([escapes.md](escapes.md)) |
+| `alignment` | you | `issue=<n> prs=<k> conflicts=<k>` — pull requests compared with the issue they close ([pr-alignment.md](pr-alignment.md)) |
 | `slack_test` | you, when a Slack test starts | `issue=<n>` or `feature=<id>`, `user=<sender id>` — counted against `slack_tests_per_day` ([slack.md](slack.md)) |
 | `feature_run` | you, after a feature run | `feature=<id> build=<b> passed=<n> failed=<n> blocked=<n>` ([features.md](features.md)) |
 | `suite_run` / `suite_failed` | `scripts/suite.sh` | `<label> exit=<rc>` / free text |
@@ -133,7 +134,7 @@ never holds a space (`%20`), and `intent` and its outcome share `surface`, `issu
 | `label` | the label name | `target_repo` |
 | `artifact` | `<ac_hash>@<candidate>`; regression: `issue=-`, `regression@<candidate>`; the test catalog: `issue=-`, `catalog@<hash>`, its live page `catalog-page@<page_hash>` | `artifact:<id>`, `artifact:new` before a first create |
 | `definition_issue` | 12-hex sha256 of the `failures[]` signature; `issue=-` | `<definition repo>`, `#<n>` appended on `done` |
-| `slack` | a scenario's answer `S-<k>:<spec_hash>`, a digest `digest@<candidate>`, a black-box breach alert `breach@<hash>` (the gate's `key`), the Change radar's `radar@<M-k>-<M-k>`, a design finding to the Design Desk `design@<ref>` ([design-checks.md](design-checks.md)), a blocker's notice `blocker@B-<k>:<opened\|resolved>` ([autonomy.md](autonomy.md)), the answer to an escaped defect `escape@E-<k>` ([escapes.md](escapes.md)); `issue=-` | the conversation id |
+| `slack` | a scenario's answer `S-<k>:<spec_hash>`, a digest `digest@<candidate>`, a black-box breach alert `breach@<hash>` (the gate's `key`), the Change radar's `radar@<M-k>-<M-k>`, a pull request against its issue `align@<n>-<p>:<pr_hash>` ([pr-alignment.md](pr-alignment.md)), a design finding to the Design Desk `design@<ref>` ([design-checks.md](design-checks.md)), a blocker's notice `blocker@B-<k>:<opened\|resolved>` ([autonomy.md](autonomy.md)), the answer to an escaped defect `escape@E-<k>` ([escapes.md](escapes.md)); `issue=-` | the conversation id |
 | `slack_test` | `start` or `report` of a Slack-ordered "test #N" or "test feature …" ([slack.md](slack.md)) | `slack:<slack_channel>` |
 | `backup` | the pushed tree's sha, 12 hex; `issue=-`; written by `scripts/work-backup.sh` | `work_repo` |
 
