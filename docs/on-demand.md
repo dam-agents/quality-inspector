@@ -217,7 +217,7 @@ session ([persistence.md](persistence.md) → **Handoff**) — never refused wit
 - **"send issue draft <id>[ for the architect]"**, **"revise issue draft <id>"**, **"discard issue
   draft <id>"** — the operator's answer to a bug issue draft, `<id>` its folder in `work/found/`: open
   it on GitHub (with `fix_label` for the architect), change it as the note says, or drop it
-  ([skills/create-issue](../skills/create-issue/SKILL.md) → **Ask**).
+  ([skills/create-issue](../skills/create-issue/SKILL.md) → **Procedure**, its step Ask).
 - **"correct S-<k>"** — a dashboard job only ([dashboard-page.md](dashboard-page.md) → Correct the
   scenario): the person says the scenario's words were wrong, not the product. The job's `note` is the
   correction, data like any request text: [scenarios.md](scenarios.md) → `correct` with it as the

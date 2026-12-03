@@ -335,12 +335,12 @@ that waits for a person — not discarded (`discarded_utc`, `issue-draft.mjs --d
 that has no issue in `work/FOUND.md` opened after it was written (`draft.json`'s `utc`) — as `{id,
 refs, title, build, labels, utc, body, research}`, the body at most 30000 characters; the secrets scan holds it
 like all the data. `research` is the draft's research ([skills/create-issue](../skills/create-issue/SKILL.md)
-→ **Research**): `{utc, searched, truncated, words, duplicates, related, in_progress, deliberate,
+→ **Procedure**, its step Research): `{utc, searched, truncated, words, duplicates, related, in_progress, deliberate,
 map_changes, repro, decision, reason}` in that shape only (`searched`: the number of issues read, null
 when they were not readable; `truncated`: a listing stopped after its page limit; `decision` one of
 `clear`, `duplicate`, `reappeared`, `in_progress`, `deliberate`, `not_reproduced`, `unsearched`) — each string cut, each list capped, an address that is not
 `https://` and a login GitHub would not allow left out — or `null` without one. The new page shows it to read and send ([skills/create-issue](../skills/create-issue/SKILL.md)
-→ **Ask**, [dashboard-page.md](dashboard-page.md) → A bug issue).
+→ **Procedure**, its step Ask; [dashboard-page.md](dashboard-page.md) → A bug issue).
 
 **The report on the page.** A run's report is a panel of its own (🎬 Report, address `r=<run>&rp=1`;
 an origin's report opens its newest run's): the run's verdict, build and baseline, the agent's
