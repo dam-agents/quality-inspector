@@ -6,6 +6,7 @@
 
 import { join } from 'node:path';
 import { writeAtomic } from './mutex.mjs';
+import { textHash } from './scan-issues.mjs';
 import { read, tableRows as cells } from './util.mjs';
 
 const work = process.env.WORK_DIR ?? join(process.env.HOME ?? '/home/agent', 'work');
@@ -16,6 +17,9 @@ export const COLS = ['pr', 'text_hash', 'state', 'merged_at', 'updated_at', 'pro
 export const STATES = ['open', 'merged', 'closed'];
 export const UTC_RE = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/;
 export const M_RE = /^M-\d{1,6}$/;
+// The hash of a pull request's sanitized text (lib/pr-text.mjs): title, body and labels — what the radar
+// matches and the agent judges — and its criteria section when it has one (docs/pr-alignment.md).
+export const hashOf = (pr) => textHash(`${pr.title ?? ''}\n${pr.body ?? ''}\n${[...(pr.labels ?? [])].sort().join(',')}${pr.criteria ? `\n${pr.criteria}` : ''}`);
 
 
 export const text = () => read(FILE);

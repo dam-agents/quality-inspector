@@ -7,6 +7,23 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 3.81.0 — 2026-12-03
+
+**Upgrade:**
+1. Nothing to run: **new**, the issues run compares each pull request that closes the issue with the
+   frozen criteria after the freeze, and names a conflict `C-<k>` in the report, the issue comment (ids
+   only) and the chat summary — never a criterion or a verdict change
+   ([docs/pr-alignment.md](docs/pr-alignment.md)). Its files: `work/issues/<n>/alignment-<ac_hash>.md` and
+   the ledger `work/ALIGNMENT.md` (`scripts/alignment.mjs`), created on first use; the audit checks it (`alignment`).
+2. **Behaviour change:** the freeze also reads the issue's description beside its `Done when` and opens a
+   `Q-<k>` where they contradict ([docs/acceptance-criteria.md](docs/acceptance-criteria.md) → Contradictions);
+   the `ac_hash` does not change.
+3. **Behaviour change:** the Change radar reads the pull requests also with no recurring test, and its
+   worklist adds `alignment_due[]` and `alignment_channel`. `github.sh prs` adds `closes` and `criteria`; a
+   pull request with a criteria section is due for the radar once more, as its text hash now covers it.
+4. Offer `alignment_alerts: enabled` (default `disabled`): one Slack message per pull request that states
+   what its issue does not allow, to `regression_channel`, else `slack_channel`.
+
 ## 3.80.0 — 2026-12-02
 
 **Upgrade:**

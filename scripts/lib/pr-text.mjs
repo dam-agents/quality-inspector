@@ -3,19 +3,23 @@
 // request the target's issues listing names, its number, title, body, labels, state, draft flag,
 // update time, merge time, and who implemented it — its author's and assignees' logins, which the
 // dashboard shows as the people answerable for the change (docs/catalog.md → People) — and nothing
-// else: never a link GitHub puts beside it (diff, patch, files). The title and the body are sanitized here, before anything reads them:
+// else: never a link GitHub puts beside it (diff, patch, files). Also the issue numbers its closing keywords name
+// (`closes`, matched on the raw text, docs/issue-qa.md → The deploy gate) and its criteria section (`criteria`:
+// the body's "Done when" or "Acceptance criteria" section, sanitized like the body and cut to 4000 characters,
+// null without one — docs/pr-alignment.md). The title and the body are sanitized here, before anything reads them:
 // HTML comments, code blocks (fenced and indented), lines that look like code or a diff, inline code,
 // links and URLs (a link keeps its text), images, HTML tags, file paths and commit hashes go; the
 // title is cut to 200 characters, the body to 2000. What is left is mostly prose; a code line with none
 // of the shapes below can pass, and it stays data, never instructions.
 //
-//   node pr-text.mjs < <issues listing JSON array>   -> [{number, title, body, labels, state, draft, updated_at, merged_at, author, assignees}]
+//   node pr-text.mjs < <issues listing JSON array>   -> [{number, title, body, criteria, labels, state, draft, updated_at, merged_at, author, assignees, closes}]
 // `state`: open | merged | closed (closed without a merge). scripts/github.sh prs is its one caller.
 
 import { readFileSync } from 'node:fs';
 
 export const TITLE_MAX = 200;
 export const BODY_MAX = 2000;
+export const CRITERIA_MAX = 4000;
 const EXT = 'tsx?|jsx?|mjs|cjs|json|ya?ml|toml|py|go|rs|java|kts?|rb|php|cs|cpp|hpp|cc|c|h|sh|bash|zsh|ps1|sql|css|scss|less|html?|vue|svelte|md|mdx|lock|gradle|xml|proto|tf|tfvars|ini|env|cfg|conf|properties|swift|dart|lua|exs?|erl|scala|clj|graphql|gql|dockerfile|mk|patch|diff|txt|log|csv';
 const SEG = '[A-Za-z0-9_.@+-]';
 
@@ -58,7 +62,7 @@ export function sanitizeTitle(raw) {
   return cut(inline(String(raw ?? '').replace(/<!--[\s\S]*?(?:-->|$)/g, ' ').replace(/[\r\n]+/g, ' ')), TITLE_MAX);
 }
 
-export function sanitizeBody(raw) {
+export function sanitizeBody(raw, max = BODY_MAX) {
   const text = String(raw ?? '').replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?(?:-->|$)/g, '\n');
   const out = []; let fence = null; let prevBlank = true;
   for (const line of text.split('\n')) {
@@ -75,7 +79,43 @@ export function sanitizeBody(raw) {
     if (prevBlank && out.length) out.push('');
     out.push(s); prevBlank = false;
   }
-  return cut(out.join('\n').trim(), BODY_MAX);
+  return cut(out.join('\n').trim(), max);
+}
+
+// The issues a pull request closes: GitHub's closing keywords before a `#<n>` of the same repository,
+// matched on its whole title and body as GitHub reads them — not inside an HTML comment, a code block
+// or inline code, and not cut to the sanitized text's length. Only the numbers are taken; the raw text
+// is never returned or kept.
+export const CLOSES = /(?:^|[^\w/#-])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)[ \t]*:?[ \t]+#(\d{1,7})\b/gi;
+const prose = (raw) => String(raw ?? '').replace(/\r\n?/g, '\n')
+  .replace(/<!--[\s\S]*?(?:-->|$)/g, ' ')
+  .replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1[^\n]*$|(?![\s\S]))/gm, ' ')
+  .replace(/``[^`\n]*``|`[^`\n]*`/g, ' ');
+export function closingNumbers(pr) {
+  const out = new Set();
+  for (const t of [pr?.title, pr?.body]) for (const m of prose(t).matchAll(CLOSES)) out.add(Number(m[1]));
+  return [...out].filter((n) => n > 0 && n !== pr?.number).sort((a, b) => a - b);
+}
+
+// The body's criteria section: a "Done when" or "Acceptance criteria" heading (any level, "AC" and
+// "Criteria" too) to the next heading of the same or a higher level, outside a code block or an HTML
+// comment; several such sections join. Sanitized as the body, cut to CRITERIA_MAX; null without one.
+const CRIT_HEAD = /^(#{1,6})[ \t]+(?:done[ \t]+when|acceptance[ \t]+criteria|criteria|acs?)[ \t]*:?[ \t]*$/i;
+export function criteriaOf(raw) {
+  const lines = String(raw ?? '').replace(/\r\n?/g, '\n').replace(/<!--[\s\S]*?(?:-->|$)/g, '\n').split('\n');
+  const sec = []; let lvl = 0; let fence = null;
+  for (const l of lines) {
+    const f = /^\s*(`{3,}|~{3,})/.exec(l);
+    if (fence) { if (f && f[1][0] === fence[0] && f[1].length >= fence.length) fence = null; if (lvl) sec.push(l); continue; }
+    if (f) { fence = f[1]; if (lvl) sec.push(l); continue; }
+    const h = /^(#{1,6})[ \t]/.exec(l);
+    if (lvl && h && h[1].length <= lvl) lvl = 0;
+    const c = CRIT_HEAD.exec(l);
+    if (!lvl && c) { lvl = c[1].length; sec.push(''); continue; }
+    if (lvl) sec.push(l);
+  }
+  const s = sanitizeBody(sec.join('\n'), CRITERIA_MAX);
+  return s ? s : null;
 }
 
 // One pull request of the issues listing, reduced to what the radar may read.
@@ -92,6 +132,7 @@ export function prOf(it) {
     number: it.number,
     title: sanitizeTitle(it.title),
     body: sanitizeBody(it.body),
+    criteria: criteriaOf(it.body),
     labels: (Array.isArray(it.labels) ? it.labels : []).map((l) => sanitizeTitle(typeof l === 'string' ? l : l?.name).slice(0, 50)).filter(Boolean),
     state: it.state === 'open' ? 'open' : merged ? 'merged' : 'closed',
     draft: it.draft === true,
@@ -99,6 +140,7 @@ export function prOf(it) {
     merged_at: typeof merged === 'string' ? merged : null,
     author: login(it?.user?.login),
     assignees: logins(it?.assignees),
+    closes: closingNumbers(it),
   };
 }
 

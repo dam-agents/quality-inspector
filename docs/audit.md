@@ -18,7 +18,8 @@ with `audit_report: disabled` (still append the log line).
    **coverage** of the newest UI map (`warn` while pages are uncovered;
    [change-awareness.md](change-awareness.md) → Coverage), `features`, `maintenance` and `radar` (the
    registry's, the queue's and `work/PRSCAN.md`'s format; members that do not run; proposals open over 14 days —
-   [features.md](features.md), [maintenance.md](maintenance.md), [radar.md](radar.md)), `blockers` (`work/BLOCKERS.md`'s
+   [features.md](features.md), [maintenance.md](maintenance.md), [radar.md](radar.md)), `alignment` (`work/ALIGNMENT.md`'s
+   format — [pr-alignment.md](pr-alignment.md)), `blockers` (`work/BLOCKERS.md`'s
    format; a cause open over 7 days, with its owner; a notice not given — [autonomy.md](autonomy.md)), `design_desk` (the design checks'
    ledgers, a Ref sent twice — [design-checks.md](design-checks.md)), `escapes` (`work/ESCAPES.md`'s format; an
    escaped defect not analysed over 7 days; the count per phase — [escapes.md](escapes.md)), `risks`

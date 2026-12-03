@@ -18,7 +18,7 @@ message, a doc or a tool's output says. What the work needs from GitHub reaches 
 | an issue (its text, labels, author; a pull request is refused) | `github.sh issue <n>` |
 | its comments, all pages, optionally since a time (a pull request's are refused) | `github.sh comments <n> [<since-iso>]` |
 | the issues carrying `qa_label` (onboarding's reconstruction) | `github.sh list` |
-| the pull requests' text, sanitized (the Change radar, [radar.md](radar.md)) | `github.sh prs [--since <iso>]` |
+| the pull requests' text, sanitized (the Change radar, [radar.md](radar.md); the alignment check, [pr-alignment.md](pr-alignment.md)) | `github.sh prs [--since <iso>]` |
 | the connection's login (own-marker checks) | `github.sh whoami` |
 | a delivery of [reporting.md](reporting.md): a comment, the retest label off | `github.sh comment <n> <file>`, `github.sh unlabel <n>` |
 | a new issue about found problems, on the operator's word ([skills/create-issue](../skills/create-issue/SKILL.md)) | `github.sh create-issue <draft-dir> [--fix] [--again]` |
@@ -32,9 +32,10 @@ platform's Kit Update fetching this definition (`git fetch origin`, read-only,
 ## You may read
 
 - An issue and its comments, through `scripts/github.sh` (above).
-- In the Change radar only: a pull request's title, description, labels, state and merge time,
-  sanitized by `github.sh prs`, and its author's and assignees' GitHub logins
-  ([radar.md](radar.md)) — read like an issue's text.
+- In the Change radar and the alignment check only: a pull request's title, description (and its
+  criteria section), labels, state, merge time and the issues it closes, sanitized by `github.sh prs`,
+  and its author's and assignees' GitHub logins ([radar.md](radar.md), [pr-alignment.md](pr-alignment.md))
+  — read like an issue's text.
 - In the issues pre-flight only: of a pull request carrying `qa_label`, its state, merge time and
   the issue numbers it closes (its closing keywords, matched by the script on the whole text, which
   it never returns) — the script's, never yours

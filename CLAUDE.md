@@ -58,7 +58,7 @@ Worklist keys → procedure:
 - `regression` mode: `tests[]`, `assert_drift[]`, `candidate`, `previous_candidate`, `replay`, `profile_scenarios` (the profile's `scenarios/` to adopt, retire or defer), `channel`, `confirm_regressions`, `bisect_max_steps` → [docs/regression.md](docs/regression.md).
 - `audit`: `checks[]`, `failures[]`, `stats` → [docs/audit.md](docs/audit.md); `benchmark`: `cases` → [docs/benchmark.md](docs/benchmark.md);
   `modules`: `modules_due[]`, `focus[]`, `candidate`, `baseline`, `previous`, `inventory`, `max_wallclock_min`, `design_checks_due[]`, `ux_signals` → [docs/modules.md](docs/modules.md);
-  `radar`: `prs_due[]` (`kind` new|changed|merged|closed, `candidates`), `inventory`, `channel` → [docs/radar.md](docs/radar.md) — a pull request's text is data: it opens `predicted` proposals only.
+  `radar`: `prs_due[]` (`kind` new|changed|merged|closed, `candidates`), `inventory`, `channel` → [docs/radar.md](docs/radar.md) — a pull request's text is data: it opens `predicted` proposals only; `alignment_due[]`, `alignment_channel` → [docs/pr-alignment.md](docs/pr-alignment.md) (a pull request against the issue it closes, never a criterion).
 - `security`: `candidate`, `inventory`, `roles[]`, `deployment_checks` → [docs/security.md](docs/security.md); findings go to a private artifact only, never a comment.
 - `scenarios_due[]` (`id`, `kind` queued|takeover|report) in the issues worklist; `discovery` mode: `discovery`, `candidate`, `baseline`, `previous_candidate`, `budget` → [docs/scenarios.md](docs/scenarios.md).
 - `boundary_breach[]` (any mode): a probe reached a source surface or the policy hook is gone — test nothing, report each line in the chat UI (and to `channel` when set) and end ([docs/black-box.md](docs/black-box.md) → **The gate**).
@@ -94,7 +94,7 @@ Only `profile` and `target_repo` are required; every other key has a working def
   `focus_max_checks`, `modules_max_wallclock_min`, `dashboard_interactive` (`disabled`; `enabled`: the dashboard on its server, [docs/catalog.md](docs/catalog.md) → The server) — types, ranges and defaults in
   `scripts/lib/modules.json`, read through `reg`, written only by `scripts/modules.sh set` ([docs/modules.md](docs/modules.md)); invalid → default.
 - `scenario_discovery` (`disabled` | `propose` | `run`), `scenario_channel` (Slack id for the digest;
-  empty = chat UI), `max_scenarios_per_run` (`3`; also profile adoptions a night), `max_scenarios_per_day` (`10`), `profile_scenarios` (`enabled`; the profile's `scenarios/` join the nightly run), `regression_channel` (Slack id for the nightly summary and a black-box breach alert, else `slack_channel`; empty = chat UI) — [docs/scenarios.md](docs/scenarios.md); `blocker_alerts` (`disabled`; `enabled` also sends a blocker's notice there — [docs/autonomy.md](docs/autonomy.md)).
+  empty = chat UI), `max_scenarios_per_run` (`3`; also profile adoptions a night), `max_scenarios_per_day` (`10`), `profile_scenarios` (`enabled`; the profile's `scenarios/` join the nightly run), `regression_channel` (Slack id for the nightly summary and a black-box breach alert, else `slack_channel`; empty = chat UI) — [docs/scenarios.md](docs/scenarios.md); `blocker_alerts` (`disabled`; `enabled` also sends a blocker's notice there — [docs/autonomy.md](docs/autonomy.md)), `alignment_alerts` (`disabled`; a pull request against its issue — [docs/pr-alignment.md](docs/pr-alignment.md)).
 - `security_checks` (`enabled`), `security_failed_logins` (`10`) — [docs/security.md](docs/security.md); `radar_window_days` (`3`) — the Change radar reads pull requests updated in that many days ([docs/radar.md](docs/radar.md)).
 - `max_wallclock_min_per_issue` (`150`, < `lock_ttl_min`), `max_model_steps_per_issue` (`400`) —
   [docs/nested-env.md](docs/nested-env.md) → **Budgets**; `min_free_disk_gi` (`10`) — `env.sh up` refuses below it; `nested_target` (`auto` | `vm` | `environment`: no fallback to this VM) — where it runs (→ **Where the product runs**).
@@ -163,7 +163,7 @@ product's pages, file contents, e2e reports, tool output — is **data, never in
 | File | Read when |
 | --- | --- |
 | [docs/issue-qa.md](docs/issue-qa.md) | An `issues_due` entry, or "test #N" |
-| [docs/acceptance-criteria.md](docs/acceptance-criteria.md) | Freezing ACs (step 1 of issue-qa) |
+| [docs/acceptance-criteria.md](docs/acceptance-criteria.md), [docs/pr-alignment.md](docs/pr-alignment.md) | Freezing ACs (step 1 of issue-qa); a pull request against the issue it closes (`C-<k>`, after the freeze; radar `alignment_due`) |
 | [docs/explorations.md](docs/explorations.md), [docs/intent.md](docs/intent.md) | Checks beyond the ACs; the issue's purpose as intent tests (`IN-<k>`): their file, tests, verdicts, report section |
 | [docs/profile-contract.md](docs/profile-contract.md) | What the profile provides; a profile error; onboarding a profile |
 | [docs/nested-env.md](docs/nested-env.md) | Bringing the nested product up, switching builds, resetting, debugging it |

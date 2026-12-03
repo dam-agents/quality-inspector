@@ -14,7 +14,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { gherkinBlocks, isPureGherkin, parseAll } from './gherkin.mjs';
-import { prOf } from './pr-text.mjs';
+import { CLOSES, closingNumbers, prOf } from './pr-text.mjs';
 
 export const VAGUE = /\b(better|faster|improve[sd]?|properly|correctly|nicer|cleaner|robust|seamless|intuitive|as expected|should work|works? well|user-friendly|etc\.?)\b/gi;
 const DONE = /^#{1,6}[ \t]+[Dd]one[ \t]+[Ww]hen[ \t]*$/;
@@ -37,6 +37,11 @@ export function specText(title, body) {
 export function operatorAnswers(text, n) {
   const re = new RegExp(`#${n} Q-[0-9]+:`);
   return String(text ?? '').replace(/\r/g, '').split('\n').filter((l) => re.test(l)).join('\n');
+}
+// An issue's ac_hash: its spec text, with the operator's answers to its open questions.
+export function acHash(n, title, body, operator) {
+  const answers = operatorAnswers(operator, n);
+  return textHash(answers ? `${specText(title, body)}${answers}\n` : specText(title, body));
 }
 export const hasDoneWhen = (body) => String(body ?? '').split('\n').some((l) => /^#{1,6}[ \t]+done[ \t]+when[ \t]*$/i.test(l.replace(/\r$/, '')));
 // Same as state.sh text_hash: whitespace runs to one space, trimmed, sha256, 12 hex.
@@ -105,25 +110,13 @@ export function specLint(title, body) {
 
 // The deploy gate (docs/issue-qa.md → The deploy gate): an issue is tested only on a build
 // published after its change merged. A pull request carrying the QA label stands for the issues it
-// closes — GitHub's closing keywords before a `#<n>` of the same repository. They are matched on its
-// whole title and body, as GitHub reads them: not inside an HTML comment, a code block or inline
-// code, and not cut to the sanitized text's length (lib/pr-text.mjs). Only the numbers are taken;
-// the raw text is never returned or kept.
-export const CLOSES = /(?:^|[^\w/#-])(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)[ \t]*:?[ \t]+#(\d{1,7})\b/gi;
-const prose = (raw) => String(raw ?? '').replace(/\r\n?/g, '\n')
-  .replace(/<!--[\s\S]*?(?:-->|$)/g, ' ')
-  .replace(/^[ \t]*(`{3,}|~{3,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1[^\n]*$|(?![\s\S]))/gm, ' ')
-  .replace(/``[^`\n]*``|`[^`\n]*`/g, ' ');
-export function closingNumbers(pr) {
-  const out = new Set();
-  for (const t of [pr?.title, pr?.body]) for (const m of prose(t).matchAll(CLOSES)) out.add(Number(m[1]));
-  return [...out].filter((n) => n > 0 && n !== pr?.number).sort((a, b) => a - b);
-}
+// closes — lib/pr-text.mjs → closingNumbers, on its whole raw title and body.
+export { CLOSES, closingNumbers };
 export const closingRefs = closingNumbers;
 // The labelled pull requests of a listing, each with the issues it closes.
 export function labelledPrs(listing) {
   return listing.filter((x) => x && x.pull_request && Number.isInteger(x.number))
-    .map((x) => ({ ...prOf(x), closes: closingRefs(x) }));
+    .map(prOf);
 }
 // issue: a listing item; prs: the labelled pull requests that close it; built: the candidate's
 // publish time (ISO) or ''. The merge time is the latest of the merged pull requests' merged_at and,
@@ -187,8 +180,7 @@ if (import.meta.url === `file://${process.argv[1]}` && process.argv[2] === '--mi
     : `PR #${p.number}: carries the QA label but closes no issue — ignored`);
   for (const it of listing.filter((x) => !x.pull_request).sort((a, b) => a.number - b.number)) {
     const n = it.number; const title = it.title ?? ''; const body = it.body ?? '';
-    const answers = operatorAnswers(operator, n);
-    const hash = textHash(answers ? `${specText(title, body)}${answers}\n` : specText(title, body));
+    const hash = acHash(n, title, body, operator);
     const isRetest = (it.labels ?? []).some((l) => l.name === retest);
     const row = rows.get(String(n));
     let kind = ''; let takeover = false;
