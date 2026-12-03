@@ -74,8 +74,9 @@ updates `work/design/findings.json` and renders a crop with the finding marked
   every merge (`merge --noticed-only` without a sweep, before every catalog build); never
   resolved automatically.
 - **Dismissed** — "dismiss D-`<k>` [as <reason>]" adds a row to `work/design/DISMISSED.md`
-  (`| id | dismissed_utc | reason |`; a two-column file reads the same), "reopen D-`<k>`" removes
-  it ([modules.md](modules.md) → Control).
+  (`| id | dismissed_utc | reason | by | note |`: the role of who dismissed it and their note, from a
+  press on the dashboard; a two- or three-column file of an earlier version reads the same —
+  [catalog.md](catalog.md) → **Dismissals**), "reopen D-`<k>`" removes it ([modules.md](modules.md) → Control).
 
 ## 4. Triage — the operator's, from the dashboard's Design view
 

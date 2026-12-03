@@ -4,26 +4,60 @@
 // a stress check — written up for the people who fix them: what is wrong, how it should work and
 // where that comes from (the original issue's criterion), how to reproduce it step by step, the
 // evidence (the screenshots, the video, the crop), and a "Done when" section an issue run can test
-// once it is fixed. Reads work/ only; writes work/found/<slug>/ only. Never posts anything.
+// once it is fixed. Reads work/ and, through scripts/github.sh (GET only), the target's issues and pull
+// requests' text; writes work/found/<slug>/ only. Never posts anything.
 //
-//   node issue-draft.mjs <ref>[, <ref>…] [--fix]
+//   node issue-draft.mjs <ref>[, <ref>…] [--fix] [--again]
 //     <ref>: `#42 AC-2`, `#42 EX-1`, `S-7 AC-1`, `P-sign-in AC-1`, `D-12`, `VAL-3`, `PROP-4`, `STRESS-API-2`
-//     -> {"dir", "refs", "build", "title", "labels", "images", "video", "missing", "already", "notes"}
+//     -> {"dir", "drafted", "refs", "build", "title", "labels", "images", "video", "missing", "already", "research", "notes"}
+//     The research runs first (below); a decision of duplicate, in_progress, deliberate or not_reproduced
+//     writes no draft (`drafted: false`, `dir: null`) unless --again — the operator's word after they saw it.
+//     A draft that waits for the same problems (the same directory, or a draft of the same refs, not discarded)
+//     then gets this research in its draft.json (`research_updated`: their ids): create-issue refuses it, and the
+//     dashboard shows the new decision. A decision of unsearched writes the draft; create-issue refuses it
+//     without --again.
+//   node issue-draft.mjs --research <ref>[, <ref>…]
+//     -> {"refs", "missing", "research", "notes"} — the research alone; writes nothing
 //   node issue-draft.mjs --discard <slug>
 //     -> {"dir", "discarded_utc"} — a person's "discard issue draft <slug>": the draft stays in
 //        work/found/<slug>/ but leaves the dashboard (draft.json gets `discarded_utc`); exit 2 = no such draft
 //
 // The draft: title.txt (one line), body.md (Markdown with the hidden marker
 // `<!-- <marker_prefix>-found refs="<ref>; <ref>" build=<b> -->` and the literal EVIDENCE_LINK where the
-// evidence page's link goes), draft.json ({refs, build, labels, problems}), and evidence/ — an
+// evidence page's link goes), draft.json ({refs, build, labels, title, utc, problems, research}), and evidence/ — an
 // index.html with media/ beside it; report-media.mjs makes the one file that is published. Several refs are one
 // issue: one section per problem, one "Done when" for all. A ref the work/ state does not know is
 // named in `missing` and left out (exit 2 when none is left); one already in work/FOUND.md is named
 // in `already`. What it copies is data the agent judged — an issue's criteria, a test's steps, the
 // product's screens — never a verdict's notes, a triage explanation, LESSONS.md or work/env/.
+//
+// The research (skills/create-issue → Research), like a developer's before a change: draft.json `research` =
+// {utc, searched, truncated, words, duplicates: [{number, title, state, state_reason, url, why}], related: [same],
+//  in_progress: [{kind: pr|assignee, number, state, url, who}], deliberate: [{kind: knowledge|issue|maintenance,
+//  ref, text}], map_changes: [{page, change}], repro: {runs, failed, baseline} | null, decision, reason}:
+// - the target's issues, open and closed (github.sh issues-all), against the problems' words and the agent's own
+//   found-marker (lib/issue-match.mjs): duplicates and related issues; the issue a criterion comes from is related;
+// - the pull requests' text (github.sh prs): an open one that closes the source issue or a duplicate, or whose
+//   text matches strongly, and the assignees of an open duplicate — work in progress;
+// - work/KNOWLEDGE.md: a test that checks a rule a newer requirement superseded (lib/knowledge.mjs → status);
+//   work/MAINTENANCE.md: an open rework, predicted, outdated or intervention proposal of the test; a duplicate
+//   closed as not planned — a deliberate behaviour;
+// - the UI-map diff (ui-diff.mjs) between the build where the test passed last and the bad build, on the pages
+//   the test opens, when both maps are in work/inventory/;
+// - the runs by hand of the test after its bad result (work/reruns/, "run <ref>", rerun.mjs): `repro` — how many
+//   passed or failed, and the result on the baseline build; null when there are none.
+// The decision: lib/issue-match.mjs → decide. `searched`: the number of issues read, null when they were not
+// readable; `truncated`: true when a listing stopped after its page limit (github.sh issues-all, prs). The issues
+// or the pull requests not read, or not all of them: the decision is unsearched (when no decision before it holds),
+// and a note. body.md gets the section "Before this issue was written": links and counts only, and what was not read.
 
+import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs';
-import { basename, extname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { decide, matchIssues, scoreOf, STRONG, wordsOf } from './lib/issue-match.mjs';
+import { load as loadKnowledge, status as knowledgeStatus } from './lib/knowledge.mjs';
+import { pageRe } from './lib/match.mjs';
 import { VIEWER_CSS, VIEWER_HTML } from './lib/media-viewer.mjs';
 import { AGENT_RGB, agentBoxes, drawMarks, splitMark } from './lib/shot-mark.mjs';
 import { escHtml as esc, mtime, read, readJson, tableRows } from './lib/util.mjs';
@@ -61,10 +95,12 @@ if (process.argv[2] === '--discard') {
 // ------------------------------------------------------------------ arguments
 const args = process.argv.slice(2);
 const fix = args.includes('--fix');
+const again = args.includes('--again');
+const researchOnly = args.includes('--research');
 const REF_RE = /^(#\d{1,7} (?:AC|IN|EX)-\d{1,3}|S-\d{1,6} AC-\d{1,3}|P-[a-z0-9][a-z0-9-]{0,40} AC-\d{1,3}|D-\d{1,6}|VAL-\d{1,6}|PROP-\d{1,4}|STRESS-[A-Z]{1,20}-\d{1,3})$/;
-const refs = [...new Set(args.filter((a) => a !== '--fix').join(' ').split(',').map((s) => s.trim().replace(/\s+/g, ' ')).filter(Boolean))];
+const refs = [...new Set(args.filter((a) => !['--fix', '--again', '--research'].includes(a)).join(' ').split(',').map((s) => s.trim().replace(/\s+/g, ' ')).filter(Boolean))];
 if (!refs.length || refs.length > MAX_REFS || refs.some((r) => !REF_RE.test(r))) {
-  console.error(`usage: issue-draft.mjs <ref>[, <ref>…] [--fix] — 1 to ${MAX_REFS} refs: #42 AC-2, #42 EX-1, S-7 AC-1, P-<slug> AC-1, D-12, VAL-3, PROP-4, STRESS-API-2`);
+  console.error(`usage: issue-draft.mjs [--research] <ref>[, <ref>…] [--fix] [--again] — 1 to ${MAX_REFS} refs: #42 AC-2, #42 EX-1, S-7 AC-1, P-<slug> AC-1, D-12, VAL-3, PROP-4, STRESS-API-2`);
   process.exit(2);
 }
 const notes = [];
@@ -235,6 +271,8 @@ function testProblem(ref) {
     repro, lastOk: lastOk ? `The test passed last on build \`${lastOk.build}\` (${lastOk.run}, ${String(lastOk.utc).slice(0, 10)}).` : null,
     meta: [`test \`${file}\``, bad?.label ? `run \`${bad.label}\`` : null, existsSync(join(dir, 'artifact.id')) ? 'the full report is the agent\'s private artifact of this issue run' : null].filter(Boolean),
     shots: (ev?.shots ?? []).map((s) => ({ path: s.path, caption: s.caption, mark: s.mark ?? null })), video: ev?.video ?? null,
+    _t: { src: read(join(work, 'suite', file)), okBuild: lastOk?.build ?? null, badBuild: bad?.build ?? null, results,
+      pages: (t?.steps ?? []).filter((s) => s.kind === 'app.open').map((s) => s.text), source: isIssue ? +num : null },
   };
 }
 
@@ -362,13 +400,137 @@ for (const ref of refs) {
 if (!problems.length) { console.log(JSON.stringify({ error: 'none of the refs is known to work/', missing })); process.exit(2); }
 const already = problems.filter((p) => found.some((f) => f.ref === p.ref)).map((p) => ({ ref: p.ref, ...found.filter((f) => f.ref === p.ref).at(-1) }));
 
-// ------------------------------------------------------------------ the draft
-const build = problems.map((p) => p.build).filter((b) => /^[A-Za-z0-9._+-]{1,80}$/.test(String(b ?? ''))).at(0) ?? '-';
+// ------------------------------------------------------------------ the research
+const scriptDir = dirname(fileURLToPath(import.meta.url));
 const prefix = cfg('marker_prefix') || 'quality-inspector';
-const labels = [cfg('found_label') || 'qa:found', ...(fix && cfg('fix_label') ? [cfg('fix_label')] : [])];
-if (fix && !cfg('fix_label')) notes.push('--fix: fix_label is not set in work/CONFIG.md — no label for the architect');
+const target = process.env.QI_TARGET_REPO ?? cfg('target_repo');
+const tParts = String(target ?? '').split('/');
+const pullUrl = (n) => (tParts.length >= 2 ? `https://${tParts.length === 3 ? tParts[0] : 'github.com'}/${tParts.slice(-2).join('/')}/pull/${n}` : null);
+const githubJson = (sub) => {
+  try {
+    return JSON.parse(execFileSync('bash', [join(scriptDir, 'github.sh'), sub], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 180000, maxBuffer: 64 << 20 }));
+  } catch { return null; }
+};
+const SING = { headings: 'heading', nav: 'nav item', buttons: 'button', tabs: 'tab', inputs: 'field', links: 'link' };
+function mapChanges(p) {
+  const t = p._t;
+  if (!t?.src || !t.okBuild || !t.badBuild || t.okBuild === t.badBuild || ![t.okBuild, t.badBuild].every((b) => /^[A-Za-z0-9._+-]{1,80}$/.test(b))) return [];
+  const [a, b] = [t.okBuild, t.badBuild].map((x) => join(work, 'inventory', x, 'inventory.json'));
+  if (!existsSync(a) || !existsSync(b)) return [];
+  let d;
+  try { d = JSON.parse(execFileSync('node', [join(scriptDir, 'ui-diff.mjs'), a, b], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000 })); } catch { return []; }
+  const opens = (route) => { try { return pageRe(route).test(t.src); } catch { return false; } };
+  const out = [];
+  const add = (routes, change) => { for (const page of routes ?? []) if (opens(page)) out.push({ page, change: one(change, 200) }); };
+  add(d.pages_removed, 'the page is gone');
+  for (const r of d.renamed ?? []) add(r.routes, `${SING[r.kind] ?? r.kind} "${r.from}" is now "${r.to}"`);
+  for (const m of d.moved ?? []) add(m.from, `${SING[m.kind] ?? m.kind} "${m.name}" moved to ${(m.to ?? []).join(', ')}`);
+  for (const x of d.removed ?? []) add(x.routes, `${SING[x.kind] ?? x.kind} "${x.name}" is gone`);
+  for (const x of d.added ?? []) add(x.routes, `${SING[x.kind] ?? x.kind} "${x.name}" is new`);
+  for (const c of d.console_errors_new ?? []) add([c.route], `${(c.errors ?? []).length} new console error(s)`);
+  for (const c of d.failed_requests_new ?? []) for (const q of c.requests ?? []) add([c.route], `${q.method} ${q.path} answers ${q.status}`);
+  return out;
+}
+// The runs by hand of a test after its newest bad result of an issue, scenario or night run (all of them when
+// there is none): how many passed or failed, and apart the newest one on that result's baseline build.
+function reproOf(p) {
+  const rs = p._t?.results ?? [];
+  const run = rs.filter((r) => r.run !== 'manual run' && BAD.has(r.value)).at(-1);
+  const base = run?.baseline ?? null;
+  const manual = rs.filter((r) => r.run === 'manual run' && String(r.utc) > String(run?.utc ?? ''));
+  const onBase = base ? manual.filter((r) => r.build === base).at(-1)?.value ?? null : null;
+  const own = manual.filter((r) => !base || r.build !== base);
+  return { runs: own.filter((r) => r.value === 'passed' || r.value === 'failed').length, failed: own.filter((r) => r.value === 'failed').length,
+    blocked: own.filter((r) => r.value === 'blocked').length, baseline: ['passed', 'failed', 'blocked'].includes(onBase) ? onBase : null };
+}
+const seen = { issues: 'none', prs: 'none' }; // what the research read: all, part or none (the body says it)
+function research() {
+  const iAll = githubJson('issues-all'), pAll = githubJson('prs');
+  const issues = Array.isArray(iAll?.issues) ? iAll.issues : null;
+  const prs = Array.isArray(pAll?.prs) ? pAll.prs : null;
+  // What was not read: the decision is unsearched (lib/issue-match.mjs → decide), never clear.
+  const unread = [];
+  seen.issues = !issues ? 'none' : iAll.truncated === true ? 'part' : 'all';
+  seen.prs = !prs ? 'none' : pAll.truncated === true ? 'part' : 'all';
+  if (!issues) unread.push('the issues were not readable');
+  else if (iAll.truncated === true) unread.push(`only the newest ${issues.length} issues were read`);
+  if (!prs) unread.push('the pull requests were not readable');
+  else if (pAll.truncated === true) unread.push('only the newest pull requests were read');
+  if (!issues) notes.push('research: the issues of the target repository were not readable (github.sh issues-all) — no issue was searched');
+  else if (iAll.truncated === true) notes.push('research: the issues listing stopped after its page limit (github.sh issues-all) — the older issues were not searched');
+  if (!prs) notes.push('research: the pull requests were not readable (github.sh prs) — none was searched');
+  else if (pAll.truncated === true) notes.push('research: the pull requests listing stopped after its page limit (github.sh prs) — the older ones were not searched');
+  const words = wordsOf(problems.flatMap((p) => [p.title, p.expected?.then, ...(p._t?.pages ?? [])]));
+  const sources = [...new Set(problems.map((p) => p._t?.source).filter((n) => Number.isInteger(n)))];
+  const m = matchIssues(issues ?? [], { words, refs: problems.map((p) => p.ref), prefix, exclude: sources });
+  const hit = (x) => ({ number: x.number, title: x.title, state: x.state, state_reason: x.state_reason, url: x.url, why: x.why });
+  const duplicates = m.strong.map(hit);
+  const related = [...sources.map((n) => (issues ?? []).find((i) => i?.number === n)).filter(Boolean)
+    .map((i) => ({ number: i.number, title: String(i.title ?? '').slice(0, 200), state: i.state === 'closed' ? 'closed' : 'open', state_reason: i.state_reason ?? null, url: i.url ?? null, why: 'the issue the criterion comes from' })),
+  ...m.related.map(hit)];
+  const in_progress = [];
+  const watch = new Set([...sources, ...m.strong.map((x) => x.number)]);
+  for (const pr of (prs ?? []).filter((x) => x?.state === 'open' && Number.isInteger(x.number))) {
+    const s = scoreOf(pr, words);
+    if ((pr.closes ?? []).some((n) => watch.has(n)) || (s.hits.length >= 2 && s.score >= STRONG)) {
+      in_progress.push({ kind: 'pr', number: pr.number, state: 'open', url: pullUrl(pr.number), who: pr.author ?? null });
+    }
+  }
+  for (const x of m.strong.filter((d) => d.state === 'open')) for (const who of x.assignees.slice(0, 3)) in_progress.push({ kind: 'assignee', number: x.number, state: 'open', url: x.url, who });
+  const deliberate = [];
+  const testRefs = problems.filter((p) => p._t).map((p) => p.ref);
+  try {
+    for (const o of knowledgeStatus(loadKnowledge()).outdated.filter((x) => testRefs.includes(x.test))) {
+      deliberate.push({ kind: 'knowledge', ref: o.rule, text: one(`${o.test} checks ${o.rule}; a newer requirement superseded it: ${o.by.join(', ')}${o.source.length ? ` (${o.source.join(', ')})` : ''}`, 300) });
+    }
+  } catch { notes.push('research: work/KNOWLEDGE.md was not readable'); }
+  for (const [id, test, kind, , basis, proposal, state] of rows(join(work, 'MAINTENANCE.md'))) {
+    if (state !== 'open' || !['rework', 'predicted', 'outdated', 'intervention'].includes(kind) || !/^M-\d+$/.test(id ?? '')) continue;
+    if (!testRefs.some((r) => r === test || r.startsWith(`${test} `))) continue;
+    deliberate.push({ kind: 'maintenance', ref: id, text: one(`${test}: ${kind} — ${basis ?? ''}${proposal ? ` (proposal: ${proposal})` : ''}`, 300) });
+  }
+  for (const x of m.strong.filter((d) => d.state === 'closed' && d.state_reason === 'not_planned')) {
+    deliberate.push({ kind: 'issue', ref: `#${x.number}`, text: one(`closed as not planned: ${x.title}`, 300) });
+  }
+  const map_changes = problems.flatMap(mapChanges).slice(0, 20);
+  const reps = problems.filter((p) => p._t).map(reproOf);
+  const repro = reps.some((r) => r.runs || r.blocked || r.baseline) ? { runs: reps.reduce((a, r) => a + r.runs, 0), failed: reps.reduce((a, r) => a + r.failed, 0),
+    baseline: reps.map((r) => r.baseline).find(Boolean) ?? null } : null;
+  const d = decide({ duplicates, in_progress, deliberate, repro, unread });
+  // A decision before unsearched (duplicate, in_progress, not_reproduced, deliberate) holds on what was read; its
+  // reason also says what was not read.
+  const gap = unread.length && d.decision !== 'unsearched' ? `; ${unread.join('; ')}` : '';
+  return { utc: iso(Date.now()), searched: issues ? issues.length : null, truncated: iAll?.truncated === true || pAll?.truncated === true, words, duplicates,
+    related: related.slice(0, 6), in_progress: in_progress.slice(0, 10), deliberate: deliberate.slice(0, 10), map_changes, repro, decision: d.decision, reason: `${d.reason}${gap}` };
+}
+const found_ = research();
+if (researchOnly) {
+  console.log(JSON.stringify({ refs: problems.map((p) => p.ref), missing, already, research: found_, notes }));
+  process.exit(0);
+}
+const build = problems.map((p) => p.build).filter((b) => /^[A-Za-z0-9._+-]{1,80}$/.test(String(b ?? ''))).at(0) ?? '-';
 const name = problems.length === 1 ? `${problems[0].ref}-${problems[0].build ?? 'x'}` : `${problems.length}-problems-${build}-${slug(refs.join(' ')).slice(0, 24)}`;
 const dir = join(work, 'found', slug(name));
+if (['duplicate', 'in_progress', 'deliberate', 'not_reproduced'].includes(found_.decision) && !again) {
+  // A draft that waits for the same problems (this draft's directory, or a draft of the same refs) gets this
+  // research: create-issue refuses it, and the dashboard shows the new decision. The draft stays for the operator.
+  const same = (xs) => Array.isArray(xs) && xs.length === problems.length && problems.every((p) => xs.includes(p.ref));
+  const research_updated = [];
+  for (const id of ls(join(work, 'found')).filter((x) => /^[a-z0-9][a-z0-9-]{0,59}$/.test(x))) {
+    const file = join(work, 'found', id, 'draft.json'), d = readJson(file);
+    if (!d || typeof d !== 'object' || Array.isArray(d) || d.discarded_utc || (join(work, 'found', id) !== dir && !same(d.refs))) continue;
+    try { writeFileSync(`${file}.tmp`, `${JSON.stringify({ ...d, research: found_ }, null, 2)}\n`); renameSync(`${file}.tmp`, file); research_updated.push(id); }
+    catch { notes.push(`research: the draft ${id} could not get the new research`); }
+  }
+  console.log(JSON.stringify({ dir: null, drafted: false, refs: problems.map((p) => p.ref), missing, already, research: found_, research_updated,
+    notes: [...notes, `research: ${found_.decision} — no draft; on the operator's word after they saw the research, --again writes it`,
+      ...(research_updated.length ? [`research: the waiting draft${research_updated.length > 1 ? 's' : ''} ${research_updated.join(', ')} now carr${research_updated.length > 1 ? 'y' : 'ies'} this research — create-issue refuses ${research_updated.length > 1 ? 'them' : 'it'} without --again`] : [])] }));
+  process.exit(0);
+}
+
+// ------------------------------------------------------------------ the draft
+const labels = [cfg('found_label') || 'qa:found', ...(fix && cfg('fix_label') ? [cfg('fix_label')] : [])];
+if (fix && !cfg('fix_label')) notes.push('--fix: fix_label is not set in work/CONFIG.md — no label for the architect');
 rmSync(dir, { recursive: true, force: true });
 mkdirSync(join(dir, 'evidence', 'media'), { recursive: true });
 
@@ -405,19 +567,44 @@ const section = (p, h) => [
   p.media.length ? `The evidence page shows: ${p.media.map((m) => m.caption).join(' · ')}. Link: EVIDENCE_LINK` : 'There is no screenshot for this problem. The measured values are above.',
   ...(p.meta.length ? ['', `<sub>${p.meta.join(' · ')}</sub>`] : []), '',
 ];
+// What Quality Inspector read before it wrote the issue — true in each case: all, a part, or nothing.
+function beforeRead(r) {
+  const day = r.utc.slice(0, 10);
+  const issues = { all: `On ${day}, Quality Inspector read ${r.searched} issues of this repository.`,
+    part: `On ${day}, Quality Inspector read only the newest ${r.searched} issues of this repository. It did not read the older issues.`,
+    none: 'Quality Inspector could not read the issues of this repository before it wrote this issue.' }[seen.issues];
+  const prs = { all: 'It read the open pull requests.', part: 'It read only the newest pull requests. It did not read the older pull requests.',
+    none: 'It could not read the pull requests.' }[seen.prs];
+  return [`${issues} ${prs}`];
+}
+const back = found_.decision === 'reappeared' ? found_.duplicates.find((x) => x.state === 'closed' && (x.state_reason ?? 'completed') === 'completed') : null;
+const nums = (xs) => xs.map((x) => `#${x.number}${x.state === 'closed' ? ` (closed${x.state_reason ? ` as ${x.state_reason.replace(/_/g, ' ')}` : ''})` : ' (open)'}`).join(', ');
+const before = [
+  '## Before this issue was written', '',
+  ...beforeRead(found_),
+  `- Issues about the same problem: ${found_.duplicates.length ? nums(found_.duplicates) : 'none'}.${back ? ` The problem came back after #${back.number}.` : ''}`,
+  `- Related issues: ${found_.related.length ? nums(found_.related) : 'none'}.`,
+  `- Work in progress: ${found_.in_progress.length ? [...new Set(found_.in_progress.map((x) => (x.kind === 'pr' ? `pull request #${x.number}` : `#${x.number} has an assignee`)))].join(', ') : 'none'}.`,
+  ...(found_.deliberate.length ? [`- Possible intended changes that the operator examined: ${found_.deliberate.length}.`] : []),
+  ...(found_.repro ? [`- Runs by hand after the failure: ${found_.repro.failed} of ${found_.repro.runs} failed.${found_.repro.baseline ? ` On the baseline build, the test ${found_.repro.baseline}.` : ''}`] : []),
+  ...(found_.map_changes.length ? [`- Changes of the UI map on the pages of the test since its last pass: ${found_.map_changes.length}.`] : []),
+  '',
+];
 const doneLines = problems.filter((p) => p.done).map((p) => `- ${[p.done.given ? `Given ${p.done.given}` : null, p.done.when ? `when ${p.done.when}` : null, `then ${p.done.then}`].filter(Boolean).join(', ')}${many ? ` (${p.ref})` : ''}`);
 const body = [
   `<!-- ${prefix}-found refs="${problems.map((p) => p.ref).join('; ')}" build=${build} -->`,
   many ? `Quality Inspector found ${problems.length} problems on build \`${build}\`. Each problem has a section with the problem, the correct function, the steps to reproduce it and the evidence.\n` : '',
+  back ? `This problem came back: #${back.number} was closed as completed.\n` : '',
   ...(many ? problems.flatMap((p) => section(p, '##')) : section(problems[0], '##')),
   '## Done when', '', ...(doneLines.length ? doneLines : ['- the problems above no longer occur']), '',
+  ...before,
   '---',
   `<sub>${cfg('display_name') || 'Quality Inspector'} found ${many ? 'these problems' : 'this problem'}. It tests the running product through its UI and does not read the source code. The evidence page has the screenshots${video ? ' and the video' : ''}.</sub>`, '',
 ].join('\n');
 writeFileSync(join(dir, 'title.txt'), `${title}\n`);
 writeFileSync(join(dir, 'body.md'), body);
 writeFileSync(join(dir, 'draft.json'), `${JSON.stringify({ refs: problems.map((p) => p.ref), build, labels, title, utc: iso(Date.now()),
-  problems: problems.map(({ shots: _s, video: _v, media, ...p }) => ({ ...p, media })) }, null, 2)}\n`);
+  problems: problems.map(({ shots: _s, video: _v, _t, media, ...p }) => ({ ...p, media })), research: found_ }, null, 2)}\n`);
 
 // The evidence page: self-contained, one section per problem, the media beside it.
 const page = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -439,4 +626,5 @@ ${p.media.map((m) => (m.kind === 'video' ? `<figure><video controls preload="met
 `;
 writeFileSync(join(dir, 'evidence', 'index.html'), page);
 
-console.log(JSON.stringify({ dir, refs: problems.map((p) => p.ref), build, title, labels, images, video, missing, already, notes }));
+console.log(JSON.stringify({ dir, drafted: true, refs: problems.map((p) => p.ref), build, title, labels, images, video, missing, already,
+  research: { decision: found_.decision, reason: found_.reason, searched: found_.searched }, notes }));

@@ -11,7 +11,14 @@
 #                                             the issues listing names, updated since <iso>, newest first —
 #                                             their text alone, sanitized (lib/pr-text.mjs; the Change radar,
 #                                             docs/radar.md); `truncated` past QI_PRS_PAGES (10) pages
-#   github.sh issue <n>                    -> the issue as JSON; a pull request is refused
+#   github.sh issues-all [--since <iso>]   -> {"issues": [...], "truncated"}: every issue, open and closed, updated
+#                                             since <iso>, newest first — [{number, title, body (cut to 4000), state,
+#                                             state_reason, labels, assignees, author, author_association, updated_at,
+#                                             closed_at, url, injection, injection_suspect}], pull requests dropped,
+#                                             each text with its injection lint (lib/scan-issues.mjs); `truncated`
+#                                             past QI_PRS_PAGES (10) pages; the research before a found issue
+#                                             (skills/create-issue)
+#   github.sh issue <n>                    -> the issue as JSON (with its assignees); a pull request is refused
 #   github.sh comments <n> [<since-iso>]   -> its comments as one JSON array (every page); a pull request is refused
 #   github.sh comment <n> <file>           -> posts the file as a comment, prints its URL; not on a pull request
 #   github.sh unlabel <n>                  -> removes retest_label from the issue; not from a pull request
@@ -20,14 +27,20 @@
 #                                             (work/found/<slug>/: draft.json, title.txt, body.md) about
 #                                             one or more problems, labelled found_label (and fix_label
 #                                             with --fix), one work/FOUND.md row per problem;
-#                                             {"refs","number","url","labels"}
+#                                             {"refs","number","url","labels"}. --again is the operator's
+#                                             word after they saw the research: it opens another issue for
+#                                             a problem that has one (work/FOUND.md), and one whose research
+#                                             decided duplicate, in_progress, deliberate, not_reproduced or
+#                                             unsearched
 #
 # A comment needs issue_comments or spec_feedback enabled; unlabel needs neither — a finished
 # report always takes the retest label off (docs/reporting.md → Delivery). create-issue is the
 # operator's alone (skills/create-issue): the direct session only (lib/config.sh →
 # direct_session), a draft under work/found/ that carries its marker, no EVIDENCE_LINK left, no
-# credential value or token in it (lib/secrets.mjs), and once per problem unless --again. Exit: 0
-# done, 1 failed, 2 usage, 3 refused.
+# credential value or token in it (lib/secrets.mjs), the research in draft.json (skills/create-issue →
+# Research; always — --again does not replace it) whose decision is clear or reappeared unless --again
+# (unsearched: the issues or pull requests were not read, or not all of them),
+# and once per problem unless --again. Exit: 0 done, 1 failed, 2 usage, 3 refused.
 
 set -u
 export LC_ALL=C
@@ -54,6 +67,28 @@ need_target() {
 }
 enabled() { [ "$(cfg "$1")" = enabled ]; }
 PRS_PAGES="${QI_PRS_PAGES:-10}"; case "$PRS_PAGES" in (''|*[!0-9]*|0) PRS_PAGES=10;; esac
+# The whole issues listing, newest update first, [--since <iso>] (the radar's prs, issues-all), in `all`
+# (one JSON array) with `truncated`. The issues listing names pull requests too; no /pulls endpoint is ever
+# requested. Explicit pages (GitHub's next links name /repositories/<id>/…, which the egress denies),
+# joined on stdin, never as an argument (one argument holds 128 KiB). Past PRS_PAGES pages the listing is cut.
+list_all() {
+  local since="" c page f
+  case "${1:-}" in
+    ('') ;;
+    (--since) since="${2:-}"; [[ "$since" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] && [ $# -eq 2 ] || usage ;;
+    (*) usage ;;
+  esac
+  f=(-f state=all -f sort=updated -f direction=desc -f per_page=100); [ -n "$since" ] && f+=(-f since="$since")
+  all=""; truncated=false
+  for page in $(seq 1 "$PRS_PAGES"); do
+    c="$(api -X GET "repos/$RP/issues" "${f[@]}" -f page="$page")" || exit 1
+    printf '%s' "$c" | jq -e 'type == "array"' >/dev/null 2>&1 || exit 1
+    all="$all$c"$'\n'
+    [ "$(jq length <<<"$c")" -lt 100 ] && break
+    [ "$page" = "$PRS_PAGES" ] && truncated=true
+  done
+  all="$(printf '%s' "$all" | jq -cs 'add // []')" || exit 1
+}
 # Of a pull request, nothing but the text `prs` reads: no comments, no write (docs/radar.md).
 not_pr() {
   local o; o="$(api "repos/$RP/issues/$1")" || exit 1
@@ -66,7 +101,7 @@ REF_RE='^(#[0-9]{1,7} (AC|IN|EX)-[0-9]{1,3}|S-[0-9]{1,6} AC-[0-9]{1,3}|P-[a-z0-9
 
 LABEL_RE='^[A-Za-z0-9][A-Za-z0-9:._/ -]{0,49}$'
 create_issue() { # <draft-dir> [--fix] [--again]
-  local dir="${1:-}" fix=0 again=0 a ref refs=() build title mp marker labels l fl prev out n url got now
+  local dir="${1:-}" fix=0 again=0 a ref refs=() build title mp marker labels l fl prev out n url got now decision why
   [ -n "$dir" ] || usage; shift
   for a in "$@"; do case "$a" in (--fix) fix=1;; (--again) again=1;; (*) usage;; esac; done
   need_target
@@ -87,6 +122,18 @@ create_issue() { # <draft-dir> [--fix] [--again]
   marker="<!-- ${mp:-quality-inspector}-found refs=\"$(IFS=';'; printf '%s' "${refs[*]}" | sed 's/;/; /g')\" build=$build -->"
   grep -qF -- "$marker" "$dir/body.md" || refuse "the body lacks its marker $marker"
   grep -q 'EVIDENCE_LINK' "$dir/body.md" && refuse "EVIDENCE_LINK is still in the body: put the evidence page's link there, or the line saying where the evidence is"
+  # The research before every found issue (skills/create-issue → Research, scripts/issue-draft.mjs):
+  # always there; a decision that says no issue is due needs the operator's --again.
+  jq -e '.research | type == "object"' "$dir/draft.json" >/dev/null 2>&1 \
+    || refuse "the draft has no research (skills/create-issue → Research: scripts/issue-draft.mjs writes it into draft.json)"
+  decision="$(jq -r '.research.decision // ""' "$dir/draft.json" 2>/dev/null)"
+  why="$(jq -r '.research.reason // "" | tostring | gsub("[[:cntrl:]]"; " ") | .[0:200]' "$dir/draft.json" 2>/dev/null)"
+  case "$decision" in
+    (clear|reappeared) ;;
+    (duplicate|in_progress|deliberate|not_reproduced|unsearched)
+      [ "$again" = 1 ] || refuse "the research decided $decision${why:+: $why} — the operator's --again opens it all the same" ;;
+    (*) refuse "the draft's research has no decision (clear, duplicate, reappeared, in_progress, deliberate, not_reproduced, unsearched)" ;;
+  esac
   node "$SCRIPT_DIR/lib/secrets.mjs" scan-all "$WORK/env/credentials.env" "$dir" 2>/dev/null \
     | jq -e '.files | length == 0' >/dev/null 2>&1 || refuse "a credential value or a token in the draft (lib/secrets.mjs scan-all)"
   if [ -f "$WORK/FOUND.md" ] && [ "$again" = 0 ]; then
@@ -127,28 +174,27 @@ case "$cmd" in
     out="$(api -X GET "repos/$RP/issues" -f labels="${l:-qa:ready}" -f state=all -f per_page=100)" || exit 1
     printf '%s' "$out" | jq -c '[.[] | select(has("pull_request") | not) | {number, title, state, labels: [.labels[]?.name]}]' ;;
   (prs)
-    need_target; since=""
-    case "${1:-}" in
-      ('') ;;
-      (--since) since="${2:-}"; [[ "$since" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$ ]] && [ $# -eq 2 ] || usage ;;
-      (*) usage ;;
-    esac
-    f=(-f state=all -f sort=updated -f direction=desc -f per_page=100); [ -n "$since" ] && f+=(-f since="$since")
-    # The issues listing names pull requests too; no /pulls endpoint is ever requested. Pages join
-    # on stdin, never as an argument (one argument holds 128 KiB). Past PRS_PAGES pages the listing
-    # is cut: `truncated`, and the update time of its last item, issue or pull request — the oldest listed.
-    all=""; truncated=false
-    for page in $(seq 1 "$PRS_PAGES"); do
-      c="$(api -X GET "repos/$RP/issues" "${f[@]}" -f page="$page")" || exit 1
-      printf '%s' "$c" | jq -e 'type == "array"' >/dev/null 2>&1 || exit 1
-      all="$all$c"$'\n'
-      [ "$(jq length <<<"$c")" -lt 100 ] && break
-      [ "$page" = "$PRS_PAGES" ] && truncated=true
-    done
-    all="$(printf '%s' "$all" | jq -cs 'add // []')" || exit 1
+    need_target; list_all "$@"
+    # Cut past PRS_PAGES pages: `truncated`, and the update time of its last item, issue or pull
+    # request — the oldest listed.
     last="$(jq -r '[.[].updated_at | strings] | last // ""' <<<"$all")"
     printf '%s' "$all" | node "$SCRIPT_DIR/lib/pr-text.mjs" \
       | jq -c --argjson t "$truncated" --arg l "$last" '{prs: ., truncated: $t, last_updated_at: (if $l == "" then null else $l end)}' \
+      || exit 1 ;;
+  (issues-all)
+    need_target; list_all "$@"
+    # The issues alone, each text with its injection lint (lib/scan-issues.mjs → injectionLint), as
+    # `comments` does; argv[1] is not the module's path, or the module would run its own CLI.
+    printf '%s' "$all" | jq -c '[.[] | select(has("pull_request") | not) | {number, title, body: ((.body // "") | .[0:4000]),
+        state, state_reason, labels: [.labels[]? | .name? // .], assignees: [.assignees[]?.login], author: .user.login,
+        author_association, updated_at, closed_at, url: .html_url}]' \
+      | node --input-type=module -e "
+        import { readFileSync } from 'node:fs';
+        import { pathToFileURL } from 'node:url';
+        const { injectionLint } = await import(pathToFileURL(process.argv[2]).href);
+        const xs = JSON.parse(readFileSync(0, 'utf8'));
+        console.log(JSON.stringify(xs.map((x) => ({ ...x, ...injectionLint(\`\${x.title ?? ''}\n\${x.body ?? ''}\`) }))));" - "$SCRIPT_DIR/lib/scan-issues.mjs" \
+      | jq -c --argjson t "$truncated" '{issues: ., truncated: $t}' \
       || exit 1 ;;
   (issue)
     need_target; num "${1:-}"
@@ -156,7 +202,7 @@ case "$cmd" in
     printf '%s' "$out" | jq -e 'has("pull_request") | not' >/dev/null 2>&1 \
       || refuse "#$1 is a pull request, not an issue"
     printf '%s' "$out" | jq -c '{number, title, body, state, state_reason, author_association,
-      user: .user.login, labels: [.labels[]?.name], created_at, updated_at, closed_at}' ;;
+      user: .user.login, labels: [.labels[]?.name], assignees: [.assignees[]?.login], created_at, updated_at, closed_at}' ;;
   (comments)
     need_target; num "${1:-}"; not_pr "$1"
     f=(-f per_page=100); [ -n "${2:-}" ] && f+=(-f since="$2")

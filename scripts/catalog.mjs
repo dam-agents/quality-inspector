@@ -38,6 +38,12 @@
 // docs/maintenance.md); a feature run (work/reruns/feature-<id>/) is a run of type `feature`.
 // `knowledge` is work/KNOWLEDGE.md (docs/knowledge.md): the rules by topic with their versions, and the
 // warnings — a conflict, an outdated test, an old behaviour still there, a behaviour nobody asked for.
+// `problem_ids` numbers each problem of the runs F-<k> for good (work/catalog/problem-ids.json, lib/problems.mjs);
+// `found` rows that moved on GitHub since the last build are events of work/catalog/bugs.json (lib/bugs.mjs),
+// the dashboard's notifications. `alignment` lists the conflicts C-<k> of a pull request with the issue it
+// closes (work/ALIGNMENT.md and its files, docs/pr-alignment.md): ids, numbers and the agent's own sentence only.
+// The dismissals of the design findings and of the testing modules' findings (work/design/DISMISSED.md,
+// work/findings/DISMISSED.md, lib/dismissals.mjs) travel with their findings: when, why, the role, the note.
 // `blockers` are the open rows of work/BLOCKERS.md (`blockers.mjs list --open`, docs/autonomy.md): what
 // stops the agent's work, its scope, owner, since, hits and retry time, the signature as the agent's own
 // text — never a row's notes file (work/blockers/), which holds the evidence and the diagnosis.
@@ -57,6 +63,10 @@ import { login, logins, prOf } from './lib/pr-text.mjs';
 import { closingNumbers } from './lib/scan-issues.mjs';
 import { deskRef } from './lib/ux-field.mjs';
 import { mtime, read, readJson, tableRows } from './lib/util.mjs';
+import { designDismissal, dismissals, withFindingDismissals } from './lib/dismissals.mjs';
+import { numberProblems, problemIds } from './lib/problems.mjs';
+import { track as trackBugs } from './lib/bugs.mjs';
+import { parse as parseAlignment } from './alignment.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const work = process.env.WORK_DIR ?? join(process.env.HOME ?? '/home/agent', 'work');
@@ -542,6 +552,8 @@ runs.splice(RUNS_MAX);
 // ------------------------------------------------------------------------ issues
 // One paginated GET of the labelled issues for labels, state and title (best effort).
 const issueMeta = new Map();
+let qaListed = []; // the QA listing's items, issues and pull requests: its pull requests may close a found issue too
+const foundMeta = new Map(); // a found issue's number -> what became of it on GitHub (below)
 const prsOf = new Map(); // issue number -> the labelled pull requests that close it: [{number, state, author, assignees}]
 let issuesListed = false;
 const target = process.env.QI_TARGET_REPO ?? cfg('target_repo');
@@ -554,7 +566,8 @@ if (target && process.env.QI_CATALOG_OFFLINE !== '1') {
       // GitHub lists pull requests among the issues: a labelled one names who implemented the issue it
       // closes (its author and assignees, lib/pr-text.mjs); its body is read only for "Closes #N".
       '--jq', '.[] | {number, title, state, closed_at, labels: [.labels[]? | .name? // .], "user": {login: .user.login}, assignees: [.assignees[]? | {login}],'
-        + ' pull_request: (if has("pull_request") then {merged_at: .pull_request.merged_at} else null end), body: (if has("pull_request") then .body else null end)} | tojson'],
+        + ' pull_request: (if has("pull_request") then {merged_at: .pull_request.merged_at} else null end), body: (if has("pull_request") then .body else null end),'
+        + ' draft: (.draft == true), html_url: (if has("pull_request") then .html_url else null end)} | tojson'],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000 });
     const listed = [];
     for (const line of out.split('\n').filter(Boolean)) {
@@ -574,6 +587,7 @@ if (target && process.env.QI_CATALOG_OFFLINE !== '1') {
       if (!list.some((x) => x.number === p.number)) list.push({ number: p.number, state: p.state, author: p.author, assignees: p.assignees });
     } };
     closers(listed);
+    qaListed = listed;
     issuesListed = true;
     // A pull request that closes a tested issue need not carry the QA label. For a closed tested issue
     // with no labelled closer: one page of the listing, the items updated from just before the issue
@@ -603,6 +617,126 @@ if (target && process.env.QI_CATALOG_OFFLINE !== '1') {
     }
     if (asked) { mkdirSync(outDir, { recursive: true }); writeFileSync(`${CLOSERS}.tmp`, JSON.stringify(known)); renameSync(`${CLOSERS}.tmp`, CLOSERS); }
   } catch { notes.push('issue labels and state unavailable (the issues listing failed)'); }
+  // What became of the issues opened from the problems (work/FOUND.md, skills/create-issue): one paginated GET
+  // of the issues carrying found_label, open and closed — each one's state, why it closed and when, its
+  // assignees, its labels now — and the pull requests that close it ("Closes #N", lib/scan-issues.mjs), found
+  // the way the closers of a tested issue are: a labelled pull request of this listing or the QA listing; for a
+  // closed found issue with none, one page of the items updated from just before it closed (work/catalog/
+  // closers.json, key `found:<n>`, asked once per close time); for an open one, one page of the open items,
+  // newest update first, asked on each build. Only a pull request's number, state, draft flag and address are
+  // kept. Data that is missing leaves its fields out; it never fails the build.
+  const foundNums = new Set(rows(join(work, 'FOUND.md')).map(([, issue]) => (/^#(\d{1,7})$/.exec(issue ?? '') ?? [])[1]).filter(Boolean));
+  if (foundNums.size) {
+    const gh = (args) => {
+      const out = execFileSync('gh', ['api', ...(host ? ['--hostname', host] : []), ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 60000 });
+      const xs = [];
+      for (const line of out.split('\n').filter(Boolean)) { let x; try { x = JSON.parse(line); } catch { continue; } for (const i of [x].flat()) if (i?.number != null) xs.push(i); }
+      return xs;
+    };
+    const JQ = '.[] | {number, title, state, state_reason, closed_at, labels: [.labels[]? | .name? // .], assignees: [.assignees[]? | {login}],'
+      + ' pull_request: (if has("pull_request") then {merged_at: .pull_request.merged_at} else null end), body: (if has("pull_request") then .body else null end),'
+      + ' draft: (.draft == true), html_url: (if has("pull_request") then .html_url else null end)} | tojson';
+    const pullUrl = (x) => (typeof x.html_url === 'string' && /^https:\/\/[^\s"'<>]+$/.test(x.html_url) ? x.html_url : `https://${host ?? 'github.com'}/${repo}/pull/${x.number}`);
+    const closerOf = (x) => ({ number: x.number, state: x.state === 'open' ? 'open' : 'closed', merged: !!x.pull_request?.merged_at, draft: x.draft === true, url: pullUrl(x) });
+    const closersOf = new Map();
+    const addClosers = (xs, only = null) => { for (const x of xs.filter((i) => i?.pull_request && Number.isInteger(i.number))) for (const n of closingNumbers(x)) {
+      const k = String(n);
+      if (!foundNums.has(k) || (only && !only.has(k))) continue;
+      const list = closersOf.get(k) ?? closersOf.set(k, []).get(k);
+      if (!list.some((p) => p.number === x.number)) list.push(closerOf(x));
+    } };
+    let listedFound = null;
+    try {
+      listedFound = gh(['--paginate', '-X', 'GET', `repos/${repo}/issues`, '-f', `labels=${cfg('found_label') || 'qa:found'}`, '-f', 'state=all', '-f', 'per_page=100', '--jq', JQ]);
+    } catch { notes.push('what became of the found issues is not known (the found issues listing failed)'); }
+    const metaOfIssue = (i) => ({ state: i.state === 'closed' ? 'closed' : 'open', state_reason: typeof i.state_reason === 'string' ? i.state_reason.slice(0, 40) : null,
+      closed_utc: i.state === 'closed' && typeof i.closed_at === 'string' ? i.closed_at : null, assignees: logins(i.assignees),
+      labels_now: (i.labels ?? []).map((l) => (typeof l === 'string' ? l : l?.name)).filter((l) => typeof l === 'string' && l).map((l) => l.slice(0, 50)).slice(0, 20) });
+    const CLOSERS = join(outDir, 'closers.json'), FOUND_ASKS = 10, ISSUE_ASKS = 10;
+    const known = (() => { const c = readJson(CLOSERS); return c && typeof c === 'object' && !Array.isArray(c) ? c : {}; })();
+    let dirty = false;
+    // Why a found issue has no state (the page says it): a short reason, on its row as `state_unknown_reason`.
+    const unknown = new Map();
+    if (!listedFound) for (const n of foundNums) unknown.set(n, 'the found issues listing failed');
+    if (listedFound) {
+      for (const i of listedFound.filter((x) => !x.pull_request && foundNums.has(String(x.number)))) foundMeta.set(String(i.number), metaOfIssue(i));
+      // A found issue the listing does not have (its label removed, moved to another repository, deleted): the
+      // issue itself, `GET repos/<target>/issues/<n>`, at most ISSUE_ASKS a build, those asked longest ago first;
+      // the answer kept in closers.json (`issue:<n>`) for the builds that do not ask it.
+      const missing = [...foundNums].filter((n) => !foundMeta.has(n))
+        .sort((a, b) => String(known[`issue:${a}`]?.asked_utc ?? '').localeCompare(String(known[`issue:${b}`]?.asked_utc ?? '')) || +a - +b);
+      let issueAsks = 0, issueFailed = false;
+      for (const n of missing) {
+        const key = `issue:${n}`;
+        if (issueAsks < ISSUE_ASKS && !issueFailed) {
+          issueAsks++;
+          let i = null;
+          try { i = gh(['-X', 'GET', `repos/${repo}/issues/${n}`, '--jq', JQ.replace(/^\.\[\] \| /, '')])[0] ?? null; } catch { i = null; }
+          const ok_ = i && String(i.number) === n && !i.pull_request && ['open', 'closed'].includes(i.state);
+          known[key] = { asked_utc: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), meta: ok_ ? metaOfIssue(i) : null,
+            why: ok_ ? null : i?.pull_request ? 'the number is a pull request' : 'GitHub did not give the issue (moved, deleted or not readable)' };
+          dirty = true;
+        }
+        const k = known[key];
+        if (k?.meta && ['open', 'closed'].includes(k.meta.state)) foundMeta.set(n, { ...k.meta, assignees: logins(k.meta.assignees), labels_now: Array.isArray(k.meta.labels_now) ? k.meta.labels_now.filter((l) => typeof l === 'string').slice(0, 20) : [] });
+        else unknown.set(n, `not in the found issues listing; ${k?.why ?? 'a later build reads the issue itself'}`.slice(0, 120));
+      }
+      addClosers(listedFound); addClosers(qaListed);
+      const ok = new Set(); // the found issues whose closers are known
+      for (const n of foundMeta.keys()) if (closersOf.has(n)) ok.add(n);
+      const open = [...foundMeta].filter(([n, m]) => m.state === 'open' && !ok.has(n)).map(([n]) => n);
+      if (open.length) {
+        try {
+          const page = gh(['-X', 'GET', `repos/${repo}/issues`, '-f', 'state=open', '-f', 'sort=updated', '-f', 'direction=desc', '-f', 'per_page=100', '--jq', JQ]);
+          addClosers(page, new Set(open));
+          // A page of fewer than 100 items holds every open item: an issue without a closer there has none. A full
+          // page does not: only an issue with a closer there is known.
+          for (const n of open) if (page.length < 100 || closersOf.has(n)) ok.add(n);
+        } catch { notes.push('the pull requests of some open found issues are not known (the listing failed)'); }
+      }
+      // An open found issue whose closers are not known this build: the closers of the last build that knew them
+      // (closers.json, `open:<n>`), else none known — its stage stays as it was (lib/bugs.mjs → stageOf).
+      for (const n of open.filter((x) => !ok.has(x))) {
+        const prs = known[`open:${n}`]?.prs;
+        if (!Array.isArray(prs)) continue;
+        for (const p of prs) {
+          if (!Number.isInteger(p?.number) || typeof p.url !== 'string' || !/^https:\/\/\S+$/.test(p.url)) continue;
+          const list = closersOf.get(n) ?? closersOf.set(n, []).get(n);
+          if (!list.some((x) => x.number === p.number)) list.push({ number: p.number, state: p.state === 'open' ? 'open' : 'closed', merged: p.merged === true, draft: p.draft === true, url: p.url });
+        }
+        ok.add(n);
+      }
+      let asked = 0, failed = false;
+      for (const [n, m] of [...foundMeta].filter(([x, y]) => y.state === 'closed' && y.closed_utc && !ok.has(x))) {
+        const key = `found:${n}`;
+        if (known[key]?.closed_at !== m.closed_utc) {
+          if (asked >= FOUND_ASKS || failed) continue;
+          asked++;
+          try {
+            const since = new Date(Date.parse(m.closed_utc) - 120000).toISOString().replace(/\.\d+Z$/, 'Z');
+            const before = closersOf.get(n)?.length ?? 0;
+            addClosers(gh(['-X', 'GET', `repos/${repo}/issues`, '-f', 'state=closed', '-f', `since=${since}`, '-f', 'sort=updated', '-f', 'direction=asc', '-f', 'per_page=100', '--jq', JQ]), new Set([n]));
+            known[key] = { closed_at: m.closed_utc, prs: (closersOf.get(n) ?? []).slice(before) }; dirty = true;
+          } catch { failed = true; notes.push('the pull requests of some closed found issues are not known (the listing failed)'); continue; }
+        } else {
+          for (const p of Array.isArray(known[key]?.prs) ? known[key].prs : []) {
+            if (!Number.isInteger(p?.number) || typeof p.url !== 'string' || !/^https:\/\/\S+$/.test(p.url)) continue;
+            const list = closersOf.get(n) ?? closersOf.set(n, []).get(n);
+            if (!list.some((x) => x.number === p.number)) list.push({ number: p.number, state: p.state === 'open' ? 'open' : 'closed', merged: p.merged === true, draft: p.draft === true, url: p.url });
+          }
+        }
+        ok.add(n);
+      }
+      for (const n of ok) foundMeta.get(n).closers = (closersOf.get(n) ?? []).sort((a, b) => a.number - b.number).slice(0, 10);
+      // The closers of each open found issue this build knows, for a build that does not.
+      for (const [n, m] of foundMeta) {
+        if (m.state !== 'open' || !Array.isArray(m.closers)) continue;
+        if (JSON.stringify(known[`open:${n}`]?.prs) !== JSON.stringify(m.closers)) { known[`open:${n}`] = { prs: m.closers }; dirty = true; }
+      }
+    }
+    for (const [n, why] of unknown) if (!foundMeta.has(n)) foundMeta.set(n, { state_unknown_reason: why });
+    if (dirty) { try { mkdirSync(outDir, { recursive: true }); writeFileSync(`${CLOSERS}.tmp`, JSON.stringify(known)); renameSync(`${CLOSERS}.tmp`, CLOSERS); } catch { notes.push('work/catalog/closers.json cannot be written'); } }
+  }
 }
 // An issue the listing does not have — the QA label is on the pull request that closes it, not on the
 // issue (docs/issue-qa.md), or the listing failed: its title, state, labels and author from the copy the
@@ -750,6 +884,9 @@ if (newestMap) {
     const cov = JSON.parse(execFileSync(process.execPath, [join(HERE, 'coverage.mjs'), join(newestMap, 'inventory.json'), join(work, 'SUITE.md'),
       ...testFiles.map((f) => join(work, 'suite', 'tests', f))], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
     const inv = readJson(join(newestMap, 'inventory.json'));
+    const BUILD_OK = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,127}$/;
+    const mapBuild = BUILD_OK.test(String(inv?.build ?? '')) ? inv.build : BUILD_OK.test(maps.at(-1)) ? maps.at(-1) : null;
+    const mapUtc = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(String(inv?.generated_utc ?? '')) ? inv.generated_utc : null;
     const rootNav = Object.entries(inv?.routes?.['/']?.navigates ?? {});
     const noGolden = new Set((cov.nav_without_golden_path ?? []).map((n) => n.target));
     uncoveredNav = (cov.nav_without_golden_path ?? []).map((n) => n.item);
@@ -795,6 +932,8 @@ if (newestMap) {
         items: reachOf.get(p.pattern) ?? [],
         shot: null, golden_path: !noGolden.has(p.pattern), _shot: inv?.routes?.[p.pattern]?.shot ?? null,
         viewport: inv?.routes?.[p.pattern]?.viewport ?? null, hotspots: hotspots(p.pattern),
+        // Where the map comes from: the build and the time of the crawl that took this screen.
+        map_build: mapBuild, map_utc: mapUtc,
       };
     });
   } catch { notes.push(`coverage unavailable (coverage.mjs failed on ${maps.at(-1)})`); }
@@ -829,7 +968,7 @@ const DESIGN_KEYS = ['id', 'source', 'check', 'severity', 'suspect', 'pattern', 
 // The operator's triage of the findings (docs/ui-sweep.md → Triage): a category, a dismissal's reason.
 const CATEGORY_RE = /^[a-z0-9][a-z0-9-]{0,29}$/;
 const categoryOf = new Map(rows(join(work, 'design', 'CATEGORIES.md')).filter(([id, c]) => /^D-\d+$/.test(id) && CATEGORY_RE.test(c ?? '')).map(([id, c]) => [id, c]));
-const dismissWhy = new Map(rows(join(work, 'design', 'DISMISSED.md')).filter(([id, , why]) => /^D-\d+$/.test(id) && /^(false-positive|wont-fix|duplicate|by-design)$/.test(why ?? '')).map(([id, , why]) => [id, why]));
+const dismissRows = new Map(dismissals(join(work, 'design', 'DISMISSED.md')).filter((x) => /^D-\d+$/.test(x.id)).map((x) => [x.id, x]));
 // A field finding's numbers and class (docs/ux-signals.md), and its Ref's row in the Design Desk
 // outbox's ledger (work/design-checks/SENT.md): sent, or held back.
 const deskRows = rows(join(work, 'design-checks', 'SENT.md')).filter(([ref, status, , , build, , utc]) => ref && /^(sent|held)$/.test(status ?? '') && build && utc);
@@ -838,19 +977,44 @@ const fieldOf = (x) => (x && typeof x === 'object' ? { class: x.class ?? null, s
   period: x.period ? { from: x.period.from ?? null, to: x.period.to ?? null } : null, judged: x.judge ? x.judge.agree === true : null } : null);
 const design = (readJson(join(work, 'design', 'findings.json'))?.findings ?? []).filter((f) => f && /^D-\d+$/.test(String(f.id)))
   .map((f) => ({ ...Object.fromEntries(DESIGN_KEYS.map((k) => [k, f[k] ?? null])), category: categoryOf.get(f.id) ?? null,
-    dismiss_reason: f.status === 'dismissed' ? dismissWhy.get(f.id) ?? null : null, crop: null, _crop: join(work, 'design', 'crops', `${f.id}.jpg`),
+    ...designDismissal(f.status === 'dismissed' ? dismissRows.get(f.id) : null), crop: null, _crop: join(work, 'design', 'crops', `${f.id}.jpg`),
     field: f.source === 'field' ? fieldOf(f.field) : null, desk: f.fingerprint ? deskRows.filter(([ref]) => ref === deskRef(f)).map(([, status, , , build, , utc]) => ({ status, build, utc })) : [] }));
 // The issues opened from the dashboard's problems (skills/create-issue, work/FOUND.md): per problem
-// its issue's number and address — one issue may stand for several problems.
+// its issue's number and address — one issue may stand for several problems — and, when the found issues
+// listing answered (above), what became of it on GitHub: `state` (open | closed), `state_reason`,
+// `closed_utc`, `assignees`, `labels_now` and `closers` [{number, state, merged, draft, url}].
 const found = rows(join(work, 'FOUND.md')).filter(([ref, issue, url]) => ref && /^#\d+$/.test(issue ?? '') && /^https:\/\/\S+$/.test(url ?? ''))
   .map(([ref, issue, url, build, labels, utc, title]) => ({ ref, issue: +issue.slice(1), url, build: build && build !== '-' ? build : null,
     labels: String(labels ?? '').split(',').map((x) => x.trim()).filter((x) => x && x !== '-'), utc: utc || null,
-    title: title && title !== '-' ? title.slice(0, 200) : null }));
+    title: title && title !== '-' ? title.slice(0, 200) : null, ...(foundMeta.get(issue.slice(1)) ?? {}) }));
 // The drafts of bug issues that wait for a person (skills/create-issue → Ask): each work/found/<slug>/
 // with draft.json, title.txt and body.md, not discarded, whose refs have no issue opened since it was
 // written. The page shows its title, labels and text to read; a person opens it, sends it to developers,
 // asks for changes or discards it.
 const foundAt = new Map(found.map((f) => [f.ref, f.utc ?? '']));
+// A draft's research (skills/create-issue → Research, scripts/issue-draft.mjs): the fields of its shape only,
+// each string cut, each list capped; anything else in draft.json stays off the page. null without one.
+const DECISIONS = ['clear', 'duplicate', 'reappeared', 'in_progress', 'deliberate', 'not_reproduced', 'unsearched'];
+const httpsOr = (u) => (typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) ? u.slice(0, 300) : null);
+const intOr = (n) => (Number.isInteger(n) && n >= 0 ? n : null);
+const listOf = (xs, f, n = 10) => (Array.isArray(xs) ? xs : []).filter((x) => x && typeof x === 'object').map(f).filter(Boolean).slice(0, n);
+const issueHit = (x) => (intOr(x.number) ? { number: x.number, title: txt(x.title, 200), state: x.state === 'closed' ? 'closed' : x.state === 'open' ? 'open' : null,
+  state_reason: txt(x.state_reason, 40), url: httpsOr(x.url), why: txt(x.why, 200) } : null);
+function researchOf(r) {
+  if (!r || typeof r !== 'object' || Array.isArray(r) || !DECISIONS.includes(r.decision)) return null;
+  const rp = r.repro && typeof r.repro === 'object' ? r.repro : null;
+  return {
+    utc: typeof r.utc === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(r.utc) ? r.utc : null, searched: intOr(r.searched), truncated: r.truncated === true,
+    words: (Array.isArray(r.words) ? r.words : []).map((w) => txt(w, 40)).filter(Boolean).slice(0, 20),
+    duplicates: listOf(r.duplicates, issueHit), related: listOf(r.related, issueHit),
+    in_progress: listOf(r.in_progress, (x) => (['pr', 'assignee'].includes(x.kind) && intOr(x.number) ? { kind: x.kind, number: x.number,
+      state: ['open', 'closed', 'merged'].includes(x.state) ? x.state : null, url: httpsOr(x.url), who: login(x.who) } : null)),
+    deliberate: listOf(r.deliberate, (x) => (['knowledge', 'issue', 'maintenance'].includes(x.kind) ? { kind: x.kind, ref: txt(x.ref, 20), text: txt(x.text, 300) } : null)),
+    map_changes: listOf(r.map_changes, (x) => (txt(x.page, 200) && txt(x.change, 200) ? { page: txt(x.page, 200), change: txt(x.change, 200) } : null), 20),
+    repro: rp ? { runs: intOr(rp.runs) ?? 0, failed: intOr(rp.failed) ?? 0, baseline: ['passed', 'failed', 'blocked'].includes(rp.baseline) ? rp.baseline : null } : null,
+    decision: r.decision, reason: txt(r.reason, 400),
+  };
+}
 const drafts = (existsSync(join(work, 'found')) ? readdirSync(join(work, 'found'), { withFileTypes: true }) : []).filter((e) => e.isDirectory() && /^[a-z0-9][a-z0-9-]{0,59}$/.test(e.name)).map((e) => {
   const dir = join(work, 'found', e.name), d = readJson(join(dir, 'draft.json')), body = read(join(dir, 'body.md')), title = (read(join(dir, 'title.txt')) ?? '').trim();
   if (!d || typeof d !== 'object' || d.discarded_utc || !body || !title) return null;
@@ -858,7 +1022,7 @@ const drafts = (existsSync(join(work, 'found')) ? readdirSync(join(work, 'found'
   const utc = typeof d.utc === 'string' ? d.utc : new Date(mtime(join(dir, 'draft.json'))).toISOString().replace(/\.\d+Z$/, 'Z');
   if (!refs.length || refs.every((r) => foundAt.has(r) && String(foundAt.get(r)) >= utc)) return null;
   return { id: e.name, refs, title: title.slice(0, 200), build: typeof d.build === 'string' ? d.build.slice(0, 80) : null,
-    labels: (Array.isArray(d.labels) ? d.labels : []).map((l) => txt(l, 50)).filter(Boolean).slice(0, 6), utc, body: body.slice(0, 30000) };
+    labels: (Array.isArray(d.labels) ? d.labels : []).map((l) => txt(l, 50)).filter(Boolean).slice(0, 6), utc, body: body.slice(0, 30000), research: researchOf(d.research) };
 }).filter(Boolean).sort((a, b) => b.utc.localeCompare(a.utc));
 const valFile = newestOf('validation', 'results.json');
 const val = valFile ? readJson(valFile) : null;
@@ -898,7 +1062,7 @@ try {
   }
 } catch { notes.push('profile scenario queue unavailable (scenarios.sh queue failed)'); }
 const sweepFile = newestOf('design', 'sweep.json');
-const findings = {
+const findings = withFindingDismissals({
   requests,
   profile_queue: profileQueue,
   focus,
@@ -912,7 +1076,7 @@ const findings = {
   stress: stress ? { build: stress.build ?? null, utc: stress.generated_utc ?? null, config: stress.config ?? null, counts: stress.counts ?? null,
     checks: (stress.checks ?? []).map((c) => ({ id: c.id, target: c.target, status: c.status, severity: c.severity, evidence: c.evidence ?? null, reason: c.reason ?? null })) } : null,
   security: sec ? { candidate: sec.candidate ?? null, utc: sec.generated_utc ?? null, counts: sec.counts ?? null, report: artRef(dirname(secFile), { link: false }) } : null,
-};
+}, dismissals(join(work, 'findings', 'DISMISSED.md')));
 // What the agent does now, what waits, and when it runs (Home → Activity): the lock's holder
 // and since (never its session), the rows in progress or awaiting delivery, the labelled open
 // issues with no row yet, the queued scenario requests, and the schedules' name, switch and cron.
@@ -1232,6 +1396,51 @@ const product = (() => { try {
   return readJson(join(dir, 'profile.json'))?.product ?? null;
 } catch { return null; } })();
 const host = target.split('/').length === 3 ? target.split('/')[0] : 'github.com';
+// The problems' numbers (lib/problems.mjs): a key keeps its F-<k> for good, work/catalog/problem-ids.json.
+// Not written: the numbers the file keeps still hold; a new key gets the next one, for this build only.
+const problemIdsNow = (() => { try { return numberProblems(runs, join(outDir, 'problem-ids.json')); } catch { notes.push('problem numbers not kept (work/catalog/problem-ids.json cannot be written)');
+  return Object.fromEntries(problemIds(runs, readJson(join(outDir, 'problem-ids.json'))?.ids ?? null).map((p) => [p.key, p.id])); } })();
+// A test ref as its item key: #42 AC-1 → issue-42/AC-1, S-7 → scenario-7, P-x AC-1 → profile-x/AC-1; else null.
+const refKey = (ref) => {
+  const m = /^(?:#(\d{1,7})|S-(\d{1,6})|P-([a-z0-9][a-z0-9-]{0,40}))(?: ((?:AC|IN|EX)-\d{1,3}))?$/.exec(String(ref ?? ''));
+  if (!m) return null;
+  const o = m[1] ? `issue-${m[1]}` : m[2] ? `scenario-${m[2]}` : `profile-${m[3]}`;
+  return m[4] ? `${o}/${m[4]}` : o;
+};
+// A bug issue that moved on GitHub since the last build (lib/bugs.mjs): an event of work/catalog/bugs.json,
+// which the dashboard shows every person. Its item: the problem's F-<k> (a problem whose checks name the
+// issue's ref), else the ref's test key, else the ref (a design or module finding).
+const problemList = problemIds(runs, problemIdsNow);
+const bugItem = (n) => {
+  const refs = found.filter((f) => f.issue === n).map((f) => f.ref);
+  const p = problemList.find((x) => refs.some((r) => x.about.includes(r) || x.about.includes(String(r).split(' ')[0])));
+  return p ? p.id : refs.length ? refKey(refs[0]) ?? refs[0] : null;
+};
+try { trackBugs(join(outDir, 'bugs.json'), found, bugItem, new Date().toISOString().replace(/\.\d+Z$/, 'Z')); } catch { notes.push('bug issue stages not kept (work/catalog/bugs.json cannot be written)'); }
+// The conflicts of a pull request with the issue it closes (docs/pr-alignment.md): the ledger's rows with a
+// conflict, each C-<k> from the pair's alignment file — its criterion and the agent's own sentence, never a
+// quote of the issue or the pull request. Its build: the issue's tested build when the row's ac_hash is the
+// issue row's (work/QA.md), else null.
+const qaBuild = new Map(rows(join(work, 'QA.md')).filter(([n, h, c]) => /^\d+$/.test(n ?? '') && h && c && c !== '-').map(([n, h, c]) => [n, { h, c }]));
+const alignment = rows(join(work, 'ALIGNMENT.md')).filter(([i, pr, h, , cs]) => /^[1-9]\d{0,6}$/.test(i ?? '') && /^[1-9]\d{0,6}$/.test(pr ?? '')
+  && /^[0-9a-f]{12}$/.test(h ?? '') && cs && cs !== '-').flatMap(([i, pr, h, , cs, checked]) => {
+  const file = join(work, 'issues', i, `alignment-${h}.md`), a = parseAlignment(read(file) ?? '', file);
+  if (a.issue !== +i || a.ac_hash !== h) return [];
+  const ids = cs.split(',').map((x) => x.trim());
+  return a.conflicts.filter((c) => c.pr === +pr && ids.includes(c.id) && said(c.conflict, 300)).map((c) => ({ id: c.id, issue: +i, pr: +pr,
+    criterion: /^(?:AC|IN)-\d{1,3}$/.test(c.ac ?? '') ? c.ac : null, text: said(c.conflict, 300), utc: utcOr(checked),
+    build: qaBuild.get(i)?.h === h ? qaBuild.get(i).c : null }));
+}).sort((a, b) => String(b.utc).localeCompare(String(a.utc)) || a.issue - b.issue || a.pr - b.pr).slice(0, 200);
+// The run that opened a maintenance proposal: a run of its build within 12 hours of its opened_utc, one that
+// ran its test first, the nearest in time; else one that ran its test then. null when none is kept.
+for (const m of maintenance) {
+  const t = epoch(m.opened_utc), k = refKey(m.test);
+  const runsTest = (r) => !!k && (r.entries ?? []).some((e) => e.key === k || String(e.key).startsWith(`${k}/`));
+  const fit = (r) => (r.build === m.build ? 2 : 0) + (runsTest(r) ? 1 : 0);
+  const near = t == null ? [] : runs.filter((r) => epoch(r.utc) != null && Math.abs(epoch(r.utc) - t) <= 12 * 3600 && fit(r) > 0)
+    .sort((x, y) => fit(y) - fit(x) || Math.abs(epoch(x.utc) - t) - Math.abs(epoch(y.utc) - t));
+  m.run = near[0]?.id ?? null;
+}
 const data = {
   schema: 'qi-catalog/v1',
   agent: { display_name: cfg('display_name') || 'Quality Inspector', version: (read(join(HERE, '..', 'VERSION')) ?? '').trim() || null },
@@ -1240,7 +1449,7 @@ const data = {
   // A build's commit as a link for people (the agent never opens it: docs/black-box.md).
   commit_url: target ? `https://${host}/${target.split('/').slice(-2).join('/')}/commit/{sha}` : null,
   builds, collections, features, knowledge, maintenance, preparation, blockers, items, suites, pages, uncovered_nav: uncoveredNav, nights, runs,
-  modules, design, findings, activity, areas, found, drafts,
+  modules, design, findings, activity, areas, found, drafts, problem_ids: problemIdsNow, alignment,
   // The labels a new issue gets: found_label always, fix_label (the software architect's) on request.
   issue_labels: { found: cfg('found_label') || 'qa:found', fix: cfg('fix_label') || null },
   interactive: modules?.global?.dashboard_interactive?.value === 'enabled', images,

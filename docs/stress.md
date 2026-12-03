@@ -38,3 +38,10 @@ check (same id and target) that failed in the first file and passes now is `flak
 finding, not in `counts`' severities; one that fails again stays `fail`. Other settings
 than the first run's are a note; another build is refused. Then `modules.sh ran stress <c> critical=<n> high=<n> medium=<n>` from the final
 `counts`. The run's closing `env.sh reset` clears what the load left.
+
+On the dashboard a person who may dismiss findings marks a failed check "not a defect" ("dismiss
+STRESS-`<…>`", "reopen STRESS-`<…>`"): a row of `work/findings/DISMISSED.md` by the check's id, with the
+fingerprint of the targets where it did not pass. The row holds for every target of that id while
+those targets stay the same; a new failing target opens the check again ([catalog.md](catalog.md) →
+**Dismissals**). The check keeps its
+`status` in `stress.json` and in the data.

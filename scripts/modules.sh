@@ -240,11 +240,12 @@ cmd_dismiss() {
   finding_id "$id"
   [[ "$why" =~ ^($DISMISS_REASONS|-)$ ]] || die 2 "modules.sh: '$why' is not a reason (${DISMISS_REASONS//|/, })"
   mkdir -p "$WORK/design" || die 1 "modules.sh: cannot create work/design"
-  [ -f "$f" ] || printf '%s\n| --- | --- | --- |\n' "$DISMISSED_HEADER" > "$f" || die 1 "modules.sh: cannot write $f"
+  [ -f "$f" ] || printf '%s\n| --- | --- | --- | --- | --- |\n' "$DISMISSED_HEADER" > "$f" || die 1 "modules.sh: cannot write $f"
   if table_rows "$f" | while IFS= read -r r; do [ "$(cell "$r" 1)" = "$id" ] && exit 3; done; [ $? = 3 ]; then
     jq -nc --arg id "$id" '{id:$id, dismissed:false, reason:"already dismissed"}'; return
   fi
-  printf '| %s | %s | %s |\n' "$id" "$NOW_ISO" "$why" >> "$f" || die 1 "modules.sh: cannot write $f"
+  # by: admin — the direct session is the operator's; no note (lib/dismissals.mjs → the rows' shape).
+  printf '| %s | %s | %s | admin | - |\n' "$id" "$NOW_ISO" "$why" >> "$f" || die 1 "modules.sh: cannot write $f"
   logev info module_set "module=ui-sweep key=dismiss old=- new=$id:$why"
   jq -nc --arg id "$id" --arg w "$why" '{id:$id, dismissed:true, why:(if $w == "-" then null else $w end)}'
 }

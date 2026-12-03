@@ -486,6 +486,15 @@ echo '{"label":"rerun-scenario-7-c3-1200","ref":"S-7 AC-1","build":"c3","utc":"2
 printf '| ref | issue | url | build | labels | created_utc |\n| --- | --- | --- | --- | --- | --- |\n| S-7 AC-1 | #101 | https://github.com/acme/widgets/issues/101 | c3 | qa:found,architect:fix | 2026-10-14T13:00:00Z | The upload / never ends |\n| D-1 | #101 | https://github.com/acme/widgets/issues/101 | c3 | qa:found,architect:fix | 2026-10-14T13:00:00Z |\n| D-9 | #x | javascript:alert(1) | c3 | - | - |\n' > "$W/FOUND.md"
 printf '| id | category | updated_utc |\n| --- | --- | --- |\n| D-1 | layout | 2026-10-14T13:00:00Z |\n| D-2 | Not A Slug | 2026-10-14T13:00:00Z |\n' > "$W/design/CATEGORIES.md"
 printf '| id | dismissed_utc | reason |\n| --- | --- | --- |\n| D-2 | 2026-10-14T13:00:00Z | duplicate |\n' > "$W/design/DISMISSED.md"
+# The dismissed findings of the testing modules (lib/dismissals.mjs): who (a role) and why, the note's pipe escaped.
+mkdir -p "$W/findings"
+# A row holds only with the finding's fingerprint (lib/dismissals.mjs → fingerprintOf): VAL-2's row was written for
+# another case (a new form moved the ids), so VAL-2 stays open.
+fp() { node --input-type=module -e 'const { fingerprintOf } = await import(process.argv[1]); console.log(fingerprintOf(JSON.parse(process.argv[2]), process.argv[3]))' "$SCRIPTS/lib/dismissals.mjs" "$1" "$2"; }
+FP1="$(fp '{"validation":{"cases":[{"id":"VAL-1","page":"/projects","form":"New project","field":"Name","kind":"html"}]}}' VAL-1)"
+FP2="$(fp '{"validation":{"cases":[{"id":"VAL-2","page":"/invite","form":"Invite","field":"Email","kind":"unicode"}]}}' VAL-2)"
+FPS="$(fp '{"stress":{"checks":[{"id":"STRESS-API-2","target":"GET /api/projects","status":"fail"}]}}' STRESS-API-2)"
+printf '# Dismissed findings\n\n| id | dismissed_utc | reason | by | note | fingerprint |\n| --- | --- | --- | --- | --- | --- |\n| VAL-1 | 2026-10-14T14:00:00Z | by-design | developer | The field keeps HTML \\p on purpose. | %s |\n| VAL-2 | 2026-10-14T14:01:00Z | wont-fix | developer | - | %s |\n| STRESS-API-2 | 2026-10-14T14:05:00Z | - | owner | - | %s |\n' "$FP1" "$FP2" "$FPS" > "$W/findings/DISMISSED.md"
 printf -- '- fix_label: architect:fix\n' >> "$W/CONFIG.md"
 # Bug issue drafts that wait for a person (skills/create-issue → Ask): one written after the last issue of
 # its ref shows; one whose ref got an issue after it, one discarded and one without its text do not.
@@ -504,8 +513,104 @@ assert "a run by hand: in the history and the runs, its raw result only" '(.item
 assert "found issues: a row per problem, a non-https address dropped" '[.found[] | .ref + ":" + (.issue|tostring)] == ["S-7 AC-1:101","D-1:101"] and .found[0].labels == ["qa:found","architect:fix"] and .found[0].title == "The upload / never ends" and .found[1].title == null' "$data"
 assert "design triage: a category, a dismissal reason, a malformed category dropped" '(.design[] | select(.id == "D-1") | .category == "layout" and .dismiss_reason == null)
   and (.design[] | select(.id == "D-2") | .category == null)' "$data"
+assert "design dismissal: when and why; a row of an earlier version has no role and no note" '(.design[] | select(.id == "D-2") | .dismiss_reason == "duplicate"
+  and .dismissed_utc == "2026-10-14T13:00:00Z" and .dismissed_by == null and .dismiss_note == null) and (.design[] | select(.id == "D-1") | .dismissed_utc == null)' "$data"
+assert "module findings: a dismissed case with its role and note, an open one (its row is another case's); a stress check keeps its result" '(.findings.validation.cases[] | select(.id == "VAL-1")
+  | .triage == "dismissed" and .status == "dismissed" and .dismiss_reason == "by-design" and .dismissed_utc == "2026-10-14T14:00:00Z" and .dismissed_by == "developer"
+  and .dismiss_note == "The field keeps HTML | on purpose.") and (.findings.validation.cases[] | select(.id == "VAL-2") | .triage == "open" and .status == "open" and .dismissed_by == null)
+  and (.findings.stress.checks[0] | .status == "fail" and .triage == "dismissed" and .dismiss_reason == null and .dismissed_by == null)' "$data"
 assert "the labels a new issue gets" '.issue_labels == {"found":"qa:found","fix":"architect:fix"}' "$data"
-assert "bug issue drafts: only the one that waits, with its text" '.drafts == [{"id":"waits","refs":["#42 AC-1"],"title":"A title","build":"c3","labels":["qa:found"],"utc":"2026-10-15T09:00:00Z","body":"<!-- m -->\nThe body.\n"}]' "$data"
+assert "bug issue drafts: only the one that waits, with its text" '.drafts == [{"id":"waits","refs":["#42 AC-1"],"title":"A title","build":"c3","labels":["qa:found"],"utc":"2026-10-15T09:00:00Z","body":"<!-- m -->\nThe body.\n","research":null}]' "$data"
+assert "found issues: no found issues listing in the stub, no GitHub fields" '.found[0] | has("state") or has("closers") | not' "$data"
+# A draft's research (skills/create-issue → Research): its shape only — a field outside it, a non-https
+# address, a login GitHub would not allow and a decision outside the set do not travel.
+jq -c '. + {research: {utc: "2026-10-15T08:59:00Z", searched: 140, words: ["rename", "project"], secret: "RESEARCH-SECRET",
+  duplicates: [{number: 12, title: "Rename loses tasks", state: "closed", state_reason: "completed", url: "https://github.com/acme/widgets/issues/12", why: "QI opened it", extra: 1}],
+  related: [{number: 13, title: "t", state: "open", state_reason: null, url: "javascript:alert(1)", why: "2 of 2 words"}],
+  in_progress: [{kind: "pr", number: 77, state: "open", url: "https://github.com/acme/widgets/pull/77", who: "<b>x</b>"}, {kind: "bogus", number: 1}],
+  deliberate: [{kind: "knowledge", ref: "K-3", text: "superseded"}], map_changes: [{page: "/projects", change: "button \"Rename\" is gone"}],
+  repro: {runs: 2, failed: 2, baseline: "passed"}, decision: "reappeared", reason: "#12 was closed as completed"}}' "$W/found/waits/draft.json" > "$W/d.tmp" && mv "$W/d.tmp" "$W/found/waits/draft.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null
+r="$(page_data)"
+assert "a draft's research travels in its shape" '.drafts[0].research == {"utc":"2026-10-15T08:59:00Z","searched":140,"words":["rename","project"],
+  "duplicates":[{"number":12,"title":"Rename loses tasks","state":"closed","state_reason":"completed","url":"https://github.com/acme/widgets/issues/12","why":"QI opened it"}],
+  "related":[{"number":13,"title":"t","state":"open","state_reason":null,"url":null,"why":"2 of 2 words"}],
+  "in_progress":[{"kind":"pr","number":77,"state":"open","url":"https://github.com/acme/widgets/pull/77","who":null}],
+  "deliberate":[{"kind":"knowledge","ref":"K-3","text":"superseded"}],"map_changes":[{"page":"/projects","change":"button \"Rename\" is gone"}],
+  "repro":{"runs":2,"failed":2,"baseline":"passed"},"decision":"reappeared","reason":"#12 was closed as completed","truncated":false}' "$r"
+case "$(cat "$W/catalog/index.html")" in (*RESEARCH-SECRET*) echo "  a field outside the research's shape reached the page"; FAILED=1;; esac
+jq -c '.research += {decision: "unsearched", searched: null, truncated: true}' "$W/found/waits/draft.json" > "$W/d.tmp" && mv "$W/d.tmp" "$W/found/waits/draft.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null
+assert "a research that could not read everything: unsearched, searched null, truncated" '.drafts[0].research | .decision == "unsearched" and .searched == null and .truncated == true' "$(page_data)"
+jq -c '.research.decision = "maybe"' "$W/found/waits/draft.json" > "$W/d.tmp" && mv "$W/d.tmp" "$W/found/waits/draft.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null
+assert "a research with a decision outside the set is none" '.drafts[0].research == null' "$(page_data)"
+# What became of a found issue on GitHub (docs/catalog.md): the found_label listing's state, why it closed and
+# when, its assignees and labels now, and the pull requests that close it — a labelled one (#101), an open one of
+# the open items (#102), one of the items updated since it closed (#103, asked once per close time).
+cp "$W/FOUND.md" "$W/FOUND.keep"
+printf '| VAL-1 | #102 | https://github.com/acme/widgets/issues/102 | c3 | qa:found | 2026-10-14T13:00:00Z | Open one |\n| D-5 | #103 | https://github.com/acme/widgets/issues/103 | c3 | qa:found | 2026-10-14T13:00:00Z | Closed one |\n| D-6 | #104 | https://github.com/acme/widgets/issues/104 | c3 | qa:found | 2026-10-14T13:00:00Z | Not listed |\n| D-8 | #105 | https://github.com/acme/widgets/issues/105 | c3 | qa:found | 2026-10-14T13:00:00Z | Label removed |\n' >> "$W/FOUND.md"
+# #105 lost its label: not in the listing, read by itself (GET repos/<target>/issues/105). #104 GitHub does not give.
+echo '{"number":105,"title":"Label removed","state":"open","state_reason":null,"labels":[],"assignees":[{"login":"dev-bo"}]}' > "$STUB_DIR/issue-105.json"
+# One line, as gh --jq prints it (the stub ignores --jq).
+jq -c . > "$STUB_DIR/issues-label-qa_found.json" <<'J'
+[{"number":101,"title":"The upload never ends","state":"closed","state_reason":"completed","closed_at":"2026-10-20T10:00:00Z","labels":[{"name":"qa:found"},{"name":"in review"}],"assignees":[{"login":"dev-ann"},{"login":"<b>no</b>"}]},
+ {"number":102,"title":"Open one","state":"open","state_reason":null,"labels":[{"name":"qa:found"}],"assignees":[]},
+ {"number":103,"title":"Closed one","state":"closed","state_reason":"not_planned","closed_at":"2026-10-21T10:00:00Z","labels":[{"name":"qa:found"}],"assignees":[]},
+ {"number":120,"title":"Fix the upload","state":"closed","labels":[{"name":"qa:found"}],"pull_request":{"merged_at":"2026-10-20T09:59:00Z"},"draft":false,"html_url":"https://github.com/acme/widgets/pull/120","body":"Fixes #101","user":{"login":"dev-ann"}}]
+J
+echo '[{"number":130,"title":"WIP","state":"open","pull_request":{"merged_at":null},"draft":true,"html_url":"javascript:x","body":"Closes #102"},{"number":131,"title":"Other","state":"open","pull_request":{},"body":"Closes #57"}]' > "$STUB_DIR/issues-open.json"
+echo '[{"number":140,"title":"Revert","state":"closed","pull_request":{"merged_at":null},"html_url":"https://github.com/acme/widgets/pull/140","body":"Resolves #103"}]' > "$STUB_DIR/issues-closed.json"
+: > "$STUB_DIR/gh.calls"
+node "$SCRIPTS/catalog.mjs" >/dev/null; f="$(page_data)"
+assert "a found issue closed as completed: when, by whom, its labels now, its merged pull request" '.found[] | select(.issue == 101) | .state == "closed" and .state_reason == "completed"
+  and .closed_utc == "2026-10-20T10:00:00Z" and .assignees == ["dev-ann"] and .labels_now == ["qa:found","in review"] and .labels == ["qa:found","architect:fix"]
+  and .closers == [{"number":120,"state":"closed","merged":true,"draft":false,"url":"https://github.com/acme/widgets/pull/120"}]' "$f"
+assert "an open found issue: its open draft pull request, its address made from the target" '.found[] | select(.issue == 102) | .state == "open" and .state_reason == null and .closed_utc == null
+  and .assignees == [] and .closers == [{"number":130,"state":"open","merged":false,"draft":true,"url":"https://github.com/acme/widgets/pull/130"}]' "$f"
+assert "a found issue closed as not planned: the pull request of the items since it closed" '.found[] | select(.issue == 103) | .state == "closed" and .state_reason == "not_planned"
+  and .closers == [{"number":140,"state":"closed","merged":false,"draft":false,"url":"https://github.com/acme/widgets/pull/140"}]' "$f"
+assert "a found issue GitHub does not give: no GitHub fields, the reason why" '.found[] | select(.issue == 104) | ((has("state") or has("closers")) | not)
+  and (.state_unknown_reason | test("^not in the found issues listing; GitHub did not give the issue"))' "$f"
+assert "a found issue without its label: read by itself, its state and assignee" '.found[] | select(.issue == 105) | .state == "open" and .assignees == ["dev-bo"] and .labels_now == [] and .closers == []
+  and (has("state_unknown_reason") | not)' "$f"
+assert_eq "each found issue the listing lacks is asked by itself, once" "1 1" "$(grep -c -- '-X GET repos/acme/widgets/issues/104 ' "$STUB_DIR/gh.calls") $(grep -c -- '-X GET repos/acme/widgets/issues/105 ' "$STUB_DIR/gh.calls")"
+assert_eq "the closed found issue is asked for once" 1 "$(grep -c 'state=closed' "$STUB_DIR/gh.calls")"
+node "$SCRIPTS/catalog.mjs" >/dev/null
+assert_eq "its pull requests come from closers.json the next time" 1 "$(grep -c 'state=closed' "$STUB_DIR/gh.calls")"
+assert "closers.json keeps it under found:<n>" '.["found:103"].prs[0].number == 140' "$(cat "$W/catalog/closers.json")"
+assert "the second build has the same closers" '.found[] | select(.issue == 103) | .closers[0].number == 140' "$(page_data)"
+# A full page of open items (100) does not name every closer: #102 keeps the closers the last build knew
+# (closers.json, open:102), and without them it has none known — its stage stays fix-open, no event.
+cp "$STUB_DIR/issues-open.json" "$W/open.keep"
+jq -nc '[range(0; 100) as $k | {number: (2000 + $k), title: "Other", state: "open", pull_request: {}, body: "Closes #57"}]' > "$STUB_DIR/issues-open.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null
+assert "a full page without its closer: the closers of the last build" '.found[] | select(.issue == 102) | .closers == [{"number":130,"state":"open","merged":false,"draft":true,"url":"https://github.com/acme/widgets/pull/130"}]' "$(page_data)"
+jq 'del(.["open:102"])' "$W/catalog/closers.json" > "$W/c.tmp" && mv "$W/c.tmp" "$W/catalog/closers.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null
+assert "none kept: no closers known" '.found[] | select(.issue == 102) | .state == "open" and (has("closers") | not)' "$(page_data)"
+assert "its stage stays fix-open, no event" '.stages["102"].stage == "fix-open" and .events == []' "$(cat "$W/catalog/bugs.json")"
+mv "$W/open.keep" "$STUB_DIR/issues-open.json"
+# A bug issue that moves (lib/bugs.mjs): the first stage seen is no event; a move is one event, its words in
+# the server's notifications. #102 closes as completed (its close time), #101 opens again with its fix merged.
+assert "bugs.json: each found issue's stage, no event at first" '.events == [] and .stages["101"].stage == "closed-completed" and .stages["102"].stage == "fix-open"
+  and .stages["103"].stage == "closed-not-planned" and (.stages | has("104") | not)' "$(cat "$W/catalog/bugs.json")"
+jq -c 'map(if .number == 102 then . + {state: "closed", state_reason: "completed", closed_at: "2026-10-25T10:00:00Z"} elif .number == 101 then . + {state: "open", state_reason: "reopened", closed_at: null} else . end)' \
+  "$STUB_DIR/issues-label-qa_found.json" > "$W/l.tmp" && mv "$W/l.tmp" "$STUB_DIR/issues-label-qa_found.json"
+export T0="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+node "$SCRIPTS/catalog.mjs" >/dev/null
+assert "bugs.json: one event a move, its item the ref's test key or the finding" '([.events[] | {issue, seq, from, to, pr, item}] | sort_by(.issue)) == [
+  {"issue":101,"seq":1,"from":"closed-completed","to":"fix-merged","pr":120,"item":"scenario-7/AC-1"},
+  {"issue":102,"seq":1,"from":"fix-open","to":"closed-completed","pr":null,"item":"VAL-1"}]
+  and (.events[] | select(.issue == 102) | .closed_utc == "2026-10-25T10:00:00Z" and .utc >= env.T0)
+  and (.events[] | select(.issue == 101) | .closed_utc == null and .utc >= env.T0)' "$(cat "$W/catalog/bugs.json")"
+node "$SCRIPTS/catalog.mjs" >/dev/null
+assert_eq "the same stages again: no new event" 2 "$(jq '.events | length' "$W/catalog/bugs.json")"
+STUB_GH_FAIL=1 node "$SCRIPTS/catalog.mjs" >/dev/null 2>&1
+assert "offline: the found rows stay, without GitHub fields, with the reason" '([.found[] | select(has("state") or has("closers"))] | length == 0) and ([.found[].issue] | index(102)) != null
+  and ([.found[].state_unknown_reason] | unique) == ["the found issues listing failed"]' "$(page_data)"
+mv "$W/FOUND.keep" "$W/FOUND.md"; rm -f "$STUB_DIR/issues-label-qa_found.json" "$STUB_DIR/issues-open.json" "$STUB_DIR/issues-closed.json" "$STUB_DIR/issue-105.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null
 case "$(cat "$W/catalog/index.html")" in (*RERUN-ERROR-SECRET*) echo "  a run by hand's error message reached the page"; FAILED=1;; esac
 cmd="$(node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8");const re=eval(s.match(/^const CMD_RE = (\/.*\/);$/m)[1]);
 const t=["run #42", "run #42 AC-1", "run S-7 AC-1", "run P-sign-in", "create issue for #42 AC-1", "create issue for #42 AC-1, D-3, VAL-2, STRESS-API-2, S-7 AC-1 for the architect",
@@ -559,7 +664,7 @@ assert_eq "discuss with a question: printable, one line, at most 1000 characters
 # docs/maintenance.md): a malformed feature id and a closed proposal stay out; a feature run joins the
 # runs and the history with its criteria's raw results, a malformed key dropped.
 printf '# Features\n\n| feature | name | aliases | members | updated_utc |\n| --- | --- | --- | --- | --- |\n| renaming | Renaming projects | Přejmenování | #42 AC-1, S-7 | 2026-10-20T00:00:00Z |\n| Bad Id | x | - | #42 | - |\n' > "$W/FEATURES.md"
-printf '# Maintenance\n\n| id | test | kind | build | basis | proposal | state | opened_utc | closed_utc |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| M-1 | #42 AC-1 | needs-review | c3 | ui-map: tab moved | heal | open | 2026-10-20T00:00:00Z | - |\n| M-2 | S-7 | drift | c3 | x | re-promote | kept | 2026-10-20T00:00:00Z | 2026-10-21T00:00:00Z |\n| M-3 | #42 AC-2 | rework | c3 | no specification: the Export button is gone | rewrite | open | 2026-10-20T00:00:00Z | - |\n| M-4 | S-7 AC-1 | rework | c3 | #9 | rewrite | open | 2026-10-20T00:00:00Z | - |\n| M-5 | #42 IN-1 | rework | c3 | x | rewrite | open | 2026-10-20T00:00:00Z | - |\n| M-6 | #42 AC-1 | intervention | c3 | setup: connect a provider | prepare | applied | 2026-10-20T00:00:00Z | 2026-10-20T01:00:00Z |\n| M-7 | #42 AC-2 | intervention | c3 | setup: a tour | prepare | removed | 2026-10-20T00:00:00Z | 2026-10-21T00:00:00Z |\n| M-8 | #42 AC-2 | intervention | c3 | flow: a dialog | rewrite | accepted | 2026-10-20T00:00:00Z | 2026-10-21T00:00:00Z |\n' > "$W/MAINTENANCE.md"
+printf '# Maintenance\n\n| id | test | kind | build | basis | proposal | state | opened_utc | closed_utc |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| M-1 | #42 AC-1 | needs-review | c3 | ui-map: tab moved | heal | open | 2026-10-20T00:00:00Z | - |\n| M-2 | S-7 | drift | c3 | x | re-promote | kept | 2026-10-20T00:00:00Z | 2026-10-21T00:00:00Z |\n| M-3 | #42 AC-2 | rework | c3 | no specification: the Export button is gone | rewrite | open | 2026-10-20T00:00:00Z | - |\n| M-4 | S-7 AC-1 | rework | c3 | #9 | rewrite | open | 2026-10-20T00:00:00Z | - |\n| M-7 | #42 AC-1 | drift | c3 | x | re-promote | open | 2026-10-14T13:30:00Z | - |\n| M-5 | #42 IN-1 | rework | c3 | x | rewrite | open | 2026-10-20T00:00:00Z | - |\n| M-6 | #42 AC-1 | intervention | c3 | setup: connect a provider | prepare | applied | 2026-10-20T00:00:00Z | 2026-10-20T01:00:00Z |\n| M-7 | #42 AC-2 | intervention | c3 | setup: a tour | prepare | removed | 2026-10-20T00:00:00Z | 2026-10-21T00:00:00Z |\n| M-8 | #42 AC-2 | intervention | c3 | flow: a dialog | rewrite | accepted | 2026-10-20T00:00:00Z | 2026-10-21T00:00:00Z |\n' > "$W/MAINTENANCE.md"
 # A rework's details (docs/maintenance.md → The proposal's details): spec false keeps no reason; a reason
 # without a number is dropped, and spec true with none left reads as false; a file of another shape is out.
 mkdir -p "$W/maintenance"
@@ -570,14 +675,19 @@ echo '{"spec":"yes"}' > "$W/maintenance/M-5.json"
 echo '{"step_in":"setup","saw":"The page asks to connect a provider.","did":"Connected CurveBender.","step":"If the page asks to connect a model provider: connect CurveBender with {CB_KEY}.","stopped":["#42 AC-1"]}' > "$W/maintenance/M-6.json"
 mkdir -p "$W/reruns/feature-renaming"
 echo '{"label":"feature-renaming-c3-1300","feature":"renaming","build":"c3","utc":"2026-10-14T13:00:00Z","results":{"issue-42/AC-1":{"status":"passed","error":null},"../x/AC-1":{"status":"failed"}}}' > "$W/reruns/feature-renaming/feature-renaming-c3-1300.json"
+# Where the map comes from (docs/catalog.md → pages): the crawl's build and time.
+jq '. + {build: "c3+1", generated_utc: "2026-10-13T03:10:00Z"}' "$W/inventory/c3/inventory.json" > "$W/i.tmp" && mv "$W/i.tmp" "$W/inventory/c3/inventory.json"
 node "$SCRIPTS/catalog.mjs" >/dev/null; assert_eq "a build with features, maintenance and a feature run" 0 "$?"
 data="$(page_data)"
 assert "features: the well-formed rows" '.features == [{"id":"renaming","name":"Renaming projects","aliases":["Přejmenování"],"members":["#42 AC-1","S-7"]}]' "$data"
-assert "maintenance: the open proposals only" '[.maintenance[] | .id + ":" + .test + ":" + .kind + ":" + .proposal] == ["M-1:#42 AC-1:needs-review:heal","M-3:#42 AC-2:rework:rewrite","M-4:S-7 AC-1:rework:rewrite","M-5:#42 IN-1:rework:rewrite"]
+assert "maintenance: the open proposals only" '[.maintenance[] | .id + ":" + .test + ":" + .kind + ":" + .proposal] == ["M-1:#42 AC-1:needs-review:heal","M-3:#42 AC-2:rework:rewrite","M-4:S-7 AC-1:rework:rewrite","M-7:#42 AC-1:drift:re-promote","M-5:#42 IN-1:rework:rewrite"]
   and .maintenance[0].basis == "ui-map: tab moved" and (.maintenance[0] | has("spec") or has("diff") | not)' "$data"
 assert "a rework's details: no specification, its steps, its diff; a reason with a number only; another shape left out" '(.maintenance[1] | .spec == false and .because == [] and .before == ["Open /projects","Click Export"] and .after == ["Open /projects","Click Share"] and .found == "The share menu." and (.diff | contains("+  await click(\"Share\")")))
   and (.maintenance[2] | .spec == true and .because == [{"pr":12,"quote":"The export becomes a share link."}] and .found == null and (has("diff") | not))
-  and (.maintenance[3] | has("spec") | not)' "$data"
+  and (.maintenance[4] | has("spec") | not)' "$data"
+assert "maintenance: the run that opened a proposal — of its build, near its time, one that ran its test; none near, null" '(.runs[] | select(.type == "feature") | .id) as $f
+  | (.maintenance[] | select(.id == "M-7") | .run == $f) and (.maintenance[] | select(.id == "M-1") | .run == null)' "$data"
+assert "pages: the build and time of the map" '[.pages[] | .map_build + "@" + .map_utc] | unique == ["c3+1@2026-10-13T03:10:00Z"]' "$data"
 # The preparation (docs/stepping-in.md → The preparation): a step-in's prepare row the agent applied or a
 # person accepted, with its words; a removed one and a flow step are not in it.
 assert "preparation: the applied and accepted prepare steps only, with their words" '[.preparation[] | .id + ":" + .state] == ["M-6:applied"]
@@ -763,4 +873,47 @@ assert "expected and wrong reach the page for a regression" '([.runs[] | .entrie
 assert "a step-in reaches the page, on a pass too; an unknown class does not" '([.runs[] | select(.type == "issue" and .ref == "#42") | .entries[] | select(.key == "issue-42/AC-1" and .value == "verified")][0].intervened
     == {kind: "setup", at: 2, saw: "The page asks to connect a provider.", did: "Connected the lent model in Settings."})
   and ([.runs[] | .entries[]? | select(.intervened.kind == "bogus")] | length == 0)' "$data"
+
+# Stable problem numbers (lib/problems.mjs): kept in work/catalog/problem-ids.json; a key keeps the number
+# it got, a key the file lacks gets the highest + 1.
+p="$(jq -c '.problem_ids' <<<"$data")"
+assert "problem_ids: every problem of the runs, as F-<k>" '(.problem_ids | length) >= 2 and ([.problem_ids[]] | all(test("^F-[0-9]+$"))) and ([.problem_ids[]] | unique | length) == (.problem_ids | length)' "$data"
+assert "problem-ids.json keeps the same numbers" "(($p | to_entries) - (.ids | to_entries)) == []" "$(cat "$W/catalog/problem-ids.json")"
+export K1="$(jq -r 'keys[0]' <<<"$p")" K2="$(jq -r 'keys[1]' <<<"$p")"
+jq '.ids[env.K1] = "F-40" | del(.ids[env.K2])' "$W/catalog/problem-ids.json" > "$W/p.tmp" && mv "$W/p.tmp" "$W/catalog/problem-ids.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null
+assert "a kept number stays, a new key gets the highest + 1" '.problem_ids[env.K1] == "F-40" and .problem_ids[env.K2] == "F-41"' "$(page_data)"
+assert "the new key is kept too" '.ids[env.K2] == "F-41"' "$(cat "$W/catalog/problem-ids.json")"
+# problem-ids.json cannot be written (its temporary file is a directory): the numbers it keeps still hold.
+jq 'del(.ids[env.K2])' "$W/catalog/problem-ids.json" > "$W/p.tmp" && mv "$W/p.tmp" "$W/catalog/problem-ids.json"
+mkdir "$W/catalog/problem-ids.json.tmp"
+out="$(node "$SCRIPTS/catalog.mjs")"
+assert "not written: a note" '.notes | any(test("problem numbers not kept"))' "$out"
+assert "not written: a kept number stays, a new key gets the highest + 1" '.problem_ids[env.K1] == "F-40" and .problem_ids[env.K2] == "F-41"' "$(page_data)"
+rmdir "$W/catalog/problem-ids.json.tmp"
+
+# A pull request against the issue it closes (docs/pr-alignment.md): each conflict C-<k> of the ledger with its
+# criterion, the agent's sentence, when, and the issue's tested build of the same ac_hash — never a quote.
+printf '| 77 | 3f9a0c12b7de | c4 | b1 | verified | reported | 2026-10-23T10:00:00Z |\n' >> "$W/QA.md"
+mkdir -p "$W/issues/77"
+cat > "$W/issues/77/alignment-3f9a0c12b7de.md" <<'A'
+# #77 — pull requests against the issue
+ac_hash: 3f9a0c12b7de        checked_utc: 2026-10-23T10:00:00Z
+
+## PR #812
+pr_hash: 1a2b3c4d5e6f        state: open        against: criteria
+result: conflicts
+
+## C-1 — the size limit of an upload
+pr: 812
+about: AC-2
+conflict: The issue refuses an upload over 10 MB. The pull request accepts an upload of 20 MB.
+issue says: the issue's Done when — "ISSUE-QUOTE-SECRET over 10 MB is refused"
+pr says: "PR-QUOTE-SECRET up to 20 MB"
+A
+printf '# Pull requests against the issues they close (docs/pr-alignment.md)\n\n| issue | pr | ac_hash | pr_hash | conflicts | checked_utc | alerted_utc |\n| --- | --- | --- | --- | --- | --- | --- |\n| 77 | 812 | 3f9a0c12b7de | 1a2b3c4d5e6f | C-1 | 2026-10-23T10:00:00Z | - |\n| 77 | 813 | 3f9a0c12b7de | 1a2b3c4d5e6f | - | 2026-10-23T10:00:00Z | - |\n| 78 | 9 | 3f9a0c12b7de | 1a2b3c4d5e6f | C-1 | 2026-10-23T10:00:00Z | - |\n' > "$W/ALIGNMENT.md"
+node "$SCRIPTS/catalog.mjs" >/dev/null
+assert "alignment: the conflict, its criterion, the agent's sentence, its build; a pair without its file is left out" '.alignment == [{"id":"C-1","issue":77,"pr":812,"criterion":"AC-2",
+  "text":"The issue refuses an upload over 10 MB. The pull request accepts an upload of 20 MB.","utc":"2026-10-23T10:00:00Z","build":"c4"}]' "$(page_data)"
+case "$(cat "$W/catalog/index.html" "$W/catalog/data.json")" in (*QUOTE-SECRET*) echo "  a quote of an alignment file reached the page"; FAILED=1;; esac
 exit $FAILED

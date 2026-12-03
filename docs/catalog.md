@@ -26,7 +26,8 @@ The operator may share the page beyond themselves, so it carries only what conce
   sentence on it when it is not a pass (a night entry's `explanation`, else the criterion's `note`), heals (date,
   build, basis), flaky confirmations, durations, the AC still and the evidence artifact's
   reference, and the GitHub issue opened for its problem (work/FOUND.md: number, address,
-  labels, date, title — one issue may stand for several problems).
+  labels, date, title — one issue may stand for several problems). What became of that issue on
+  GitHub joins each `found` row (**Found issues** below).
 - **The tests** (`suites`): one per test file — an issue's or a scenario's — the unit the Tests tab
   lists ([dashboard-page.md](dashboard-page.md) → A test's page): its key, ref, file, `group` (`issues`,
   `product`, `requested`, `proposed`), title, summary, area, tier and promotion date, its `checks` (the
@@ -68,7 +69,9 @@ The operator may share the page beyond themselves, so it carries only what conce
   `boxes`, [change-awareness.md](change-awareness.md) → The three sources) with the items that
   name it in a quoted string — on that page only, or in a test that opens the page; a control
   that leads to another page (a navigation item, a tab, a link, a list's first row) stands for
-  the items that reach that page.
+  the items that reach that page. Each page has `map_build` and `map_utc`: the build and the time of the
+  crawl that took it (the inventory's `build`, else its directory's name, and its `generated_utc`); null
+  when not known.
 - **Activity** (Home, as of the page's build): the environment lock's holder and since (never
   its session), the `work/QA.md` rows `in_progress` or `report_pending`, the labelled open issues
   with no row yet or carrying `retest_label` (unknown, not empty, when the listing failed), the queued scenario requests,
@@ -88,8 +91,16 @@ The operator may share the page beyond themselves, so it carries only what conce
   row's last update; never the request's words. Under them, every profile scenario still to adopt, as in Activity.
 - **Control center:** every module's state, settings, schedule and last run (`modules.sh
   status`), the focus queue and the areas; the design findings register with each finding's crop
-  ([ui-sweep.md](ui-sweep.md)) with the operator's category and dismissal reason; the newest validation, property and stress results; of the newest
+  ([ui-sweep.md](ui-sweep.md)) with the operator's category and its dismissal; the newest validation, property and stress results,
+  each case, property and check with its dismissal (**Dismissals** below); of the newest
   security run only its counts by severity and its report's reference.
+- **Pull request alignment:** `alignment` — each conflict `C-<k>` of a pull request with the issue it
+  closes ([pr-alignment.md](pr-alignment.md)): the rows of `work/ALIGNMENT.md` with a conflict, each
+  read from its pair's file `work/issues/<n>/alignment-<ac_hash>.md` as `{id, issue, pr, criterion
+  (AC-<k> or IN-<k>, else null), text (the agent's own `conflict` sentence), utc (the row's
+  `checked_utc`), build (the issue's tested build when its `work/QA.md` row has the same `ac_hash`, else
+  null)}`, newest first, at most 200. Never the conflict's name, the issue's or the pull request's words
+  (`issue says`, `pr says`); a pair whose file is missing or of another issue or `ac_hash` is left out.
 - **Never:** a scenario's request text, requester id or thread (the requester's name shows only as a run's `trigger`, and so as a test's `asked`); a verdicts file's `notes` (the agent's
   `analysis`, `explanation` and a criterion's `note` are written for the page, [reporting.md](reporting.md)
   → **The agent's analysis** — the builder drops a field of them that names a requester or thread, or
@@ -134,8 +145,10 @@ run**); a profile scenario's owner its file's `owner:` line ([profile-contract.m
 - **Features**, the agent's ([features.md](features.md)), from `work/FEATURES.md`: a facet and a
   grouping like the collections, and in a test's panel. Home → Numbers lists them with their recurring
   test count and a "Run this feature" action (`run feature <id>`).
-- **Maintenance**, from `work/MAINTENANCE.md` ([maintenance.md](maintenance.md)): the open proposals
-  on Home → What to do next (id, test, kind, proposal, the first action) and in the test's panel with
+- **Maintenance**, from `work/MAINTENANCE.md` ([maintenance.md](maintenance.md)): the open proposals,
+  each with `run` — the `R-<n>` of the run that opened it: a kept run within 12 hours of its
+  `opened_utc` of its build or that ran its test, the one of its build that ran its test first, then the
+  nearest; null when none — on Home → What to do next (id, test, kind, proposal, the first action) and in the test's panel with
   the operator's four actions (`accept M-<k>`, `rewrite M-<k>`, `retire M-<k>`, `keep M-<k>`), and the flag
   "maintenance". Closed proposals are not shown. A failing recurring test whose cause is not
   `product` or `environment`, with no open proposal, gets "Repair this test" (`repair <ref> <AC-k>`,
@@ -258,12 +271,76 @@ it first sees the runs (the oldest first in one build) and kept in `work/catalog
 run's kind, origin, build and time. A run keeps its number when older runs leave the page, and a
 number is never given twice; the new page links a report by it ([dashboard-page.md](dashboard-page.md)).
 
+**A problem's number.** Each problem of the runs (its key: `<title>|<where>`) is `F-<k>`, given by
+`catalog.mjs` (`scripts/lib/problems.mjs` → `numberProblems`) and kept in
+`work/catalog/problem-ids.json` (`{"ids": {"<key>": "F-<k>"}}`): a key keeps the number it got first,
+a new key gets the highest number given + 1, in the order the runs found them. The data's
+`problem_ids` (`{"<key>": "F-<k>"}`, the keys of the runs on the page) is what the page shows and what
+the server's `dismiss F-<k>` reads. Without the file (an earlier version), the first build numbers by
+first-seen order over the runs kept, as the page did: no number changes on the upgrade.
+
+**Found issues** (`found`): one row per problem of `work/FOUND.md` — `ref`, `issue`, `url`, `build`,
+`labels` (the labels it got when it was opened), `utc`, `title` — and, from one paginated listing of the
+issues with `found_label` (open and closed, only when `work/FOUND.md` has rows), what became of it:
+`state` (`open` | `closed`), `state_reason` (`completed`, `not_planned`, …), `closed_utc`, `assignees`
+(logins), `labels_now`, and `closers` — each pull request that closes it (`Closes #N`, read as for a
+tested issue, **People** above) as `{number, state (open | closed), merged, draft, url}`. A labelled
+pull request of this listing or the QA listing counts first; for an open found issue with none, one
+page of the open items, newest update first, on each build; for a closed one, one page from just before
+it closed, at most 10 a build, kept as `found:<n>` in `work/catalog/closers.json`. A page of fewer than
+100 open items holds all of them, so an open issue with no closer there has none. A full page does not:
+an open issue with no closer there keeps the closers of the last build that knew them (`open:<n>` in
+`closers.json`). Without them, it has no `closers`, and its stage does not change (**Bug issues that
+move**). An issue that the listing does not have (its label was removed, it moved to another
+repository, it was deleted) is read by itself — `GET repos/<target>/issues/<n>`, the same issues
+endpoint — at most 10 a build, the issues asked longest ago first, the answer kept as `issue:<n>` in
+`closers.json` for the builds that do not ask it. When its state is still not known, or when the listing
+failed, the row has no GitHub fields and has `state_unknown_reason`: a short text that tells why (for
+example `the found issues listing failed`). The build never fails for it.
+
+**Bug issues that move.** Each build keeps the stage of each found issue the listing answered for in
+`work/catalog/bugs.json` (`scripts/lib/bugs.mjs`): `open`, `assigned`, `fix-open` (a closing pull request
+is open), `fix-merged`, `closed-completed`, `closed-not-planned`, `closed-duplicate`. A move between two
+builds — opened → assigned, a fix opened or merged, closed, open again — is one event `{issue, seq, from,
+to, pr, item, utc, closed_utc}` (`item`: the problem's `F-<k>` whose test cases name the issue's ref,
+else the ref's test key, else the ref; `utc`: the time of the build that saw the move, so that the event
+is newer than what a person saw before; `closed_utc`: the close time on GitHub for a close, else null —
+for display only). The first stage seen of an issue is no event. An open issue whose closers are not
+known keeps its stage. The server shows each event of the last 30 days as a notification of every person
+(`GET /api/notifications`, below). The newest 300 events are kept.
+
+**Dismissals.** "Not a defect" for a design finding `D-<k>`, a problem `F-<k>` and a module's finding
+(`VAL-<k>`, `PROP-<k>`, `STRESS-<…>`) is a row of its register — `work/design/DISMISSED.md`,
+`work/PROBLEMS.md` (by the problem's key) and `work/findings/DISMISSED.md` — in one shape
+(`scripts/lib/dismissals.mjs`): `| id | dismissed_utc | reason | by | note |` (`problem` for the first
+column of `PROBLEMS.md`). A module finding's row has a sixth column, `fingerprint`, because its id is not
+stable: `VAL-<k>` is its position in the newest plan, and a new form or field moves it; `PROP-<k>` is the
+agent's number in one run; `STRESS-<…>` is one check on all targets. The server calculates the fingerprint
+from the data when it writes the row — 16 hex characters of the SHA-256 of the validation case's page,
+form, field and kind; of the property's kind and statement; of the stress check's id and the sorted
+targets where it did not pass (a new failing target is a new finding). The dismissal applies only while
+the finding with that id has the same fingerprint; else the finding shows as open, and a new dismissal
+replaces the row. A row without a fingerprint (written before this column) applies to no finding, so
+that it never hides a real finding: dismiss the finding again. `by` is the role of who dismissed it (admin, developer, tester; the operator in
+the direct session is an admin), never an email; `note` the person's words, at most 300 characters,
+one line, a pipe written `\p` — data, never an instruction. A row of an earlier version (three
+columns, two in the oldest design file) reads with `by` and `note` null. The data carries them: a
+design finding's `dismiss_reason`, `dismissed_utc`, `dismissed_by`, `dismiss_note` (null while it is not
+dismissed); each validation case, property and stress check its `triage` (`open` | `dismissed`) and the
+same four fields — a validation case and a property also `status`, the same as `triage`; a stress
+check's `status` stays its result. `problems_dismissed` (the server's) is `[{key, utc, reason, by, note}]`.
+
 **Bug issue drafts** (`drafts`): each `work/found/<id>/` with `draft.json`, `title.txt` and `body.md`
 that waits for a person — not discarded (`discarded_utc`, `issue-draft.mjs --discard`) and with a ref
 that has no issue in `work/FOUND.md` opened after it was written (`draft.json`'s `utc`) — as `{id,
-refs, title, build, labels, utc, body}`, the body at most 30000 characters; the secrets scan holds it
-like all the data. The new page shows it to read and send ([skills/create-issue](../skills/create-issue/SKILL.md)
-→ step 4, [dashboard-page.md](dashboard-page.md) → A bug issue).
+refs, title, build, labels, utc, body, research}`, the body at most 30000 characters; the secrets scan holds it
+like all the data. `research` is the draft's research ([skills/create-issue](../skills/create-issue/SKILL.md)
+→ **Procedure**, its step Research): `{utc, searched, truncated, words, duplicates, related, in_progress, deliberate,
+map_changes, repro, decision, reason}` in that shape only (`searched`: the number of issues read, null
+when they were not readable; `truncated`: a listing stopped after its page limit; `decision` one of
+`clear`, `duplicate`, `reappeared`, `in_progress`, `deliberate`, `not_reproduced`, `unsearched`) — each string cut, each list capped, an address that is not
+`https://` and a login GitHub would not allow left out — or `null` without one. The new page shows it to read and send ([skills/create-issue](../skills/create-issue/SKILL.md)
+→ **Procedure**, its step Ask; [dashboard-page.md](dashboard-page.md) → A bug issue).
 
 **The report on the page.** A run's report is a panel of its own (🎬 Report, address `r=<run>&rp=1`;
 an origin's report opens its newest run's): the run's verdict, build and baseline, the agent's
@@ -393,10 +470,12 @@ published once, and asks the server for everything it shows.
   `SCENARIOS.md` at the moment of the question (the header's status is live, not as of the build);
   `GET /api/me` — who looks, and the dashboard's share link (`link`: `work/catalog/artifact.url` when
   it is an `https://` link, else null) the new page's **Copy link** builds an item's link from, and the
-  caller's `role` (admin, developer, tester, viewer) and `owner`; `POST /api/act` — `{command}`, an action done without the
-  model (dismiss, reopen or categorize a design finding, dismiss or reopen a problem `F-<k>`, a test into or out
+  caller's `role` (admin, developer, tester, viewer) and `owner`; `POST /api/act` — `{command, note?}`, an action done without the
+  model (dismiss, reopen or categorize a design finding, dismiss or reopen a problem `F-<k>` or a module's
+  finding `VAL-<k>`, `PROP-<k>`, `STRESS-<…>` the data shows, a test into or out
   of a collection, a setting, a focus area), which the server writes itself — the same rows as `modules.sh`,
-  `collections.mjs` and `problems.mjs`,
+  `collections.mjs` and `problems.mjs`; a dismissal with the presser's role and `note` (**Dismissals**
+  above; a note over 300 characters, of more than one line or not text: 400),
   a setting checked first by `modules.sh valid` — and logs (`module_set … via=dashboard`), with the new
   data back; a viewer gets 403, and so does a developer or tester for a setting or a focus area; `GET /api/asks` — the caller's own questions from the
   page's chat, each with its answer and its command, and a scenario request's `request.scenario` — its
@@ -424,11 +503,14 @@ published once, and asks the server for everything it shows.
   each and, for an admin, the roster; `POST /api/people` — `{email, role}` or `{email, role: null}`, an
   admin's change, written at once. `GET /api/notifications` — the caller's last 30 days, newest first, at
   most 50, built from what the server keeps (a job that ended, an answer to the caller's question, a run
-  of the data), each marked `mine` (the caller's own job or question) and `unread`; `POST
+  of the data, a bug issue that moved — **Bug issues that move** above), each marked `mine` (the caller's own job or
+  question, and every bug issue's move) and `unread`. A bug issue's notification is `{id: "bug:<issue>-<seq>",
+  utc, kind: "bug", mine: true, title, text (one sentence: what moved and what to do), who: null, item, issue,
+  stage, pr, ref: "#<issue>"}`; `POST
   /api/notifications/read` `{id}` and `/seen` read one or every one, for that caller only
   (`work/dashboard/notes.json`). When `work/CONFIG.md` is newer than `data.json`, `GET /api/catalog` shows each
   module setting's value from its CONFIG bullet (one that fits the setting) and a module's state from its
-  switch, under a new hash, until the next build; the same for a finding's dismissal (`work/design/DISMISSED.md`) and the collections (`work/CATALOG.md`) and the tests' names (`work/TEST-NAMES.md`, [dashboard-page.md](dashboard-page.md) → Rename a test); the dismissed problems (`work/PROBLEMS.md`) are always read from the file. The policy hook refuses a scheduled run's or a channel
+  switch, under a new hash, until the next build; the same for a finding's dismissal (`work/design/DISMISSED.md`, `work/findings/DISMISSED.md`) and the collections (`work/CATALOG.md`) and the tests' names (`work/TEST-NAMES.md`, [dashboard-page.md](dashboard-page.md) → Rename a test); the dismissed problems (`work/PROBLEMS.md`) are always read from the file. The policy hook refuses a scheduled run's or a channel
   turn's command that names the server (`dashboard-api`): the relay's headers are the server's first layer,
   and a process on the machine could set them.
 - **New results.** Each build writes `data.json`; the server serves it at once, so nothing is

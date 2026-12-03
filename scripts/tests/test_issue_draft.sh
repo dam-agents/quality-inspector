@@ -176,4 +176,95 @@ jq -e '.discarded_utc | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$")' "$dir/d
 jq -e '.utc | test("^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9:]{8}Z$")' "$dir/draft.json" >/dev/null || { echo "  a draft has no time it was written"; FAILED=1; }
 node "$D" --discard ../x 2>/dev/null; assert_eq "a path is no draft" 2 "$?"
 node "$D" --discard no-such-draft 2>/dev/null; assert_eq "an unknown draft is refused" 2 "$?"
+
+# The research before the draft (skills/create-issue → Research, lib/issue-match.mjs): GitHub not readable is
+# a note and no search, never a failure — and never clear: unsearched, which create-issue refuses without --again.
+out="$(node "$D" '#42 AC-1')"
+assert "no GitHub: the draft, its research says nothing was searched" '.drafted == true and .research.decision == "unsearched" and .research.searched == null
+  and (.research.reason | test("the issues were not readable; the pull requests were not readable")) and (.notes | any(test("were not readable")))' "$out"
+dir="$(jq -r .dir <<<"$out")"
+assert "draft.json: the research in its shape, no internal field" '.research | (keys == ["decision","deliberate","duplicates","in_progress","map_changes","reason","related","repro","searched","truncated","utc","words"])
+  and (.words | index("renamed")) != null' "$(cat "$dir/draft.json")"
+jq -e '[.problems[] | has("_t")] | any | not' "$dir/draft.json" >/dev/null || { echo "  an internal field reached draft.json"; FAILED=1; }
+grep -q '^## Before this issue was written$' "$dir/body.md" && grep -q 'could not read the issues of this repository before it wrote this issue\. It could not read the pull requests\.$' "$dir/body.md" \
+  || { echo "  the body lacks its research section"; FAILED=1; }
+grep -q 'read 0 issues' "$dir/body.md" && { echo "  the body says it read issues it could not read"; FAILED=1; }
+# The source issue is related; an open pull request that closes it is work in progress: no draft without --again.
+cat > "$STUB_DIR/issues.json" <<'J'
+[{"number":42,"title":"Rename projects","body":"## Done when\n- x","state":"closed","state_reason":"completed","labels":[],"user":{"login":"ann"},"html_url":"https://github.com/acme/widgets/issues/42"},
+ {"number":61,"title":"Dark mode","body":"Add a dark theme","state":"open","labels":[],"user":{"login":"bo"},"html_url":"https://github.com/acme/widgets/issues/61"},
+ {"number":60,"title":"Keep tasks","body":"Closes #42","state":"open","labels":[],"user":{"login":"dev"},"pull_request":{"url":"x"}}]
+J
+before="$(ls "$W/found" | wc -l | tr -d ' ')"
+out="$(node "$D" --research '#42 AC-1')"
+assert "research alone: the source issue related, the pull request in progress" '.research.searched == 2 and .research.decision == "in_progress"
+  and .research.related[0] == {"number":42,"title":"Rename projects","state":"closed","state_reason":"completed","url":"https://github.com/acme/widgets/issues/42","why":"the issue the criterion comes from"}
+  and .research.in_progress == [{"kind":"pr","number":60,"state":"open","url":"https://github.com/acme/widgets/pull/60","who":"dev"}] and .research.duplicates == []' "$out"
+assert_eq "research alone writes nothing" "$before" "$(ls "$W/found" | wc -l | tr -d ' ')"
+out="$(node "$D" '#42 AC-1')"
+assert "in progress: no draft; each waiting draft of the same problem gets the new research" '.drafted == false and .dir == null and .research.decision == "in_progress" and (.notes | any(test("--again")))
+  and (.research_updated | index("'"$(basename "$dir")"'")) != null' "$out"
+assert_eq "no draft written" "$before" "$(ls "$W/found" | wc -l | tr -d ' ')"
+assert "the waiting draft's research is the new one: create-issue refuses it, the page shows it" '.research.decision == "in_progress" and .research.searched == 2 and .refs == ["#42 AC-1"]' "$(cat "$dir/draft.json")"
+out="$(node "$D" '#42 AC-1' --again)"
+assert "--again: the draft all the same" '.drafted == true and .research.decision == "in_progress"' "$out"
+grep -q '^- Work in progress: pull request #60\.$' "$(jq -r .dir <<<"$out")/body.md" || { echo "  the body names the pull request in progress"; FAILED=1; }
+grep -q '^On [0-9-]*, Quality Inspector read 2 issues of this repository\. It read the open pull requests\.$' "$(jq -r .dir <<<"$out")/body.md" || { echo "  the body says what was read"; FAILED=1; }
+# A listing cut at its page limit: what was read stands, the rest is unsearched — never clear.
+cp "$STUB_DIR/issues.json" "$STUB_DIR/issues.full"
+jq -c '[range(0; 100) as $k | {number: (3000 + $k), title: "Other \($k)", body: "x", state: "open", labels: [], user: {login: "x"}}]' -n > "$STUB_DIR/issues.json"
+out="$(QI_PRS_PAGES=1 node "$D" '#42 AC-1')"
+assert "a cut listing: unsearched, truncated, the draft" '.drafted == true and .research.decision == "unsearched" and .research.searched == 100
+  and (.research.reason | test("only the newest 100 issues were read"))' "$out"
+assert "draft.json: truncated" '.research.truncated == true' "$(cat "$(jq -r .dir <<<"$out")/draft.json")"
+grep -q 'read only the newest 100 issues of this repository\. It did not read the older issues\. It read only the newest pull requests\.' "$(jq -r .dir <<<"$out")/body.md" \
+  || { echo "  the body says that it read only a part"; FAILED=1; }
+mv "$STUB_DIR/issues.full" "$STUB_DIR/issues.json"
+# The agent's own issue for the same ref: open — a duplicate with its assignee; closed as completed — it came
+# back; closed as not planned — deliberate.
+own() { jq -c --arg s "$1" --arg r "$2" '[.[] | select(.number != 60)] + [{"number":50,"title":"Renaming fails","body":"<!-- quality-inspector-found refs=\"#42 AC-1; D-1\" build=c3 -->\nThe text.",
+  "state":$s,"state_reason":(if $r == "" then null else $r end),"labels":[{"name":"qa:found"}],"assignees":[{"login":"kim"}],"html_url":"https://github.com/acme/widgets/issues/50","user":{"login":"qa-bot"}}]' "$STUB_DIR/issues.keep" > "$STUB_DIR/issues.json"; }
+cp "$STUB_DIR/issues.json" "$STUB_DIR/issues.keep"
+own open ""
+out="$(node "$D" --research '#42 AC-1')"
+assert "own open issue: a duplicate, its assignee in progress" '.research.decision == "duplicate" and .research.duplicates[0].number == 50 and (.research.duplicates[0].why | test("opened it for #42 AC-1"))
+  and .research.in_progress == [{"kind":"assignee","number":50,"state":"open","url":"https://github.com/acme/widgets/issues/50","who":"kim"}]' "$out"
+own closed completed
+out="$(node "$D" '#42 AC-1')"
+assert "own issue closed as completed: it came back, the draft is written" '.drafted == true and .research.decision == "reappeared"' "$out"
+grep -q '^This problem came back: #50 was closed as completed\.$' "$(jq -r .dir <<<"$out")/body.md" || { echo "  the body says the problem came back"; FAILED=1; }
+own closed not_planned
+assert "own issue closed as not planned: deliberate" '.research.decision == "deliberate" and .research.deliberate[0] == {"kind":"issue","ref":"#50","text":"closed as not planned: Renaming fails"}' "$(node "$D" --research '#42 AC-1')"
+# An issue in other words: the problem's words in its title and body.
+jq -c '. + [{"number":55,"title":"Renamed project loses its tasks","body":"After a rename of the projects page entry, the task list is empty and the old name shows.","state":"open","labels":[],"user":{"login":"cy"},"html_url":"https://github.com/acme/widgets/issues/55"}]' "$STUB_DIR/issues.keep" | jq -c '[.[] | select(.number != 60)]' > "$STUB_DIR/issues.json"
+out="$(node "$D" --research '#42 AC-1')"
+assert "an issue in the problem's words: a duplicate" '.research.decision == "duplicate" and .research.duplicates[0].number == 55 and (.research.duplicates[0].why | test("words"))' "$out"
+jq -c '[.[] | select(.number != 60)]' "$STUB_DIR/issues.keep" > "$STUB_DIR/issues.json"
+# Deliberate: an open maintenance proposal of the test; a newer requirement than the one the test checks.
+printf '| id | test | kind | build | basis | proposal | state | opened_utc | closed_utc |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| M-4 | #42 AC-1 | rework | c9 | tab "Rename" is gone | rewrite | open | 2026-10-20T03:00:00Z | - |\n| M-5 | #42 AC-1 | drift | c9 | x | heal | open | 2026-10-20T03:00:00Z | - |\n' > "$W/MAINTENANCE.md"
+assert "an open rework proposal: deliberate" '.research.decision == "deliberate" and .research.deliberate == [{"kind":"maintenance","ref":"M-4","text":"#42 AC-1: rework — tab \"Rename\" is gone (proposal: rewrite)"}]' "$(node "$D" --research '#42 AC-1')"
+rm "$W/MAINTENANCE.md"
+{ echo '# Product knowledge'; echo; echo '| id | topic | statement | why | source | quote | state | supersedes | reality | reality_build | reality_ref | reality_utc | tests | added_utc |'
+  echo '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |'
+  echo '| K-1 | Projects | A renamed project keeps its tasks. | - | #42 | - | superseded | - | matches | c2 | #42 AC-1 | 2026-10-02T14:00:00Z | #42 AC-1 | 2026-10-02T13:40:02Z |'
+  echo '| K-2 | Projects | A renamed project starts empty. | - | #70 | - | current | K-1 | unknown | - | - | - | - | 2026-10-15T10:00:00Z |'; } > "$W/KNOWLEDGE.md"
+assert "a newer requirement than the test checks: deliberate" '.research.decision == "deliberate" and .research.deliberate[0].kind == "knowledge" and .research.deliberate[0].ref == "K-1" and (.research.deliberate[0].text | test("K-2 \\(#70\\)"))' "$(node "$D" --research '#42 AC-1')"
+rm "$W/KNOWLEDGE.md"
+# The runs by hand after the failure: none failed — not reproduced; one on the baseline build is its own count.
+mkdir -p "$W/reruns/issue-42"
+for k in 1 2; do echo "{\"label\":\"rerun-issue-42-c9-$k\",\"ref\":\"#42 AC-1\",\"build\":\"c9\",\"utc\":\"2026-10-21T10:0$k:00Z\",\"results\":{\"AC-1\":{\"status\":\"passed\"}}}" > "$W/reruns/issue-42/rerun-issue-42-c9-$k.json"; done
+echo '{"label":"rerun-issue-42-b1-1","ref":"#42 AC-1","build":"b1","utc":"2026-10-21T11:00:00Z","results":{"AC-1":{"status":"passed"}}}' > "$W/reruns/issue-42/rerun-issue-42-b1-1.json"
+out="$(node "$D" --research '#42 AC-1')"
+assert "two passed runs by hand: not reproduced" '.research.decision == "not_reproduced" and .research.repro == {"runs":2,"failed":0,"baseline":"passed"}' "$out"
+assert "not reproduced: no draft" '.drafted == false' "$(node "$D" '#42 AC-1')"
+echo '{"label":"rerun-issue-42-c9-3","ref":"#42 AC-1","build":"c9","utc":"2026-10-21T10:03:00Z","results":{"AC-1":{"status":"failed","error":"x"}}}' > "$W/reruns/issue-42/rerun-issue-42-c9-3.json"
+out="$(node "$D" '#42 AC-1')"
+assert "a run by hand failed again: reproduced, the draft" '.drafted == true and .research.decision == "clear"' "$out"
+grep -q '^- Runs by hand after the failure: 1 of 3 failed\. On the baseline build, the test passed\.$' "$(jq -r .dir <<<"$out")/body.md" || { echo "  the body counts the runs by hand"; FAILED=1; }
+rm -rf "$W/reruns/issue-42"
+# The UI map between the last pass (c2) and the bad build (c9), on the pages the test opens.
+mkdir -p "$W/inventory/c2" "$W/inventory/c9"
+echo '{"routes":{"/projects":{"title":"Projects","buttons":["Rename project"]},"/files":{"title":"Files","buttons":["Upload"]}}}' > "$W/inventory/c2/inventory.json"
+echo '{"routes":{"/projects":{"title":"Projects","buttons":["Rename the project"]},"/files":{"title":"Files","buttons":["Send"]}}}' > "$W/inventory/c9/inventory.json"
+assert "UI-map changes on the test's pages only" '.research.map_changes == [{"page":"/projects","change":"button \"Rename project\" is now \"Rename the project\""}]' "$(node "$D" --research '#42 AC-1')"
 exit $FAILED

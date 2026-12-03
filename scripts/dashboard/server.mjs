@@ -13,9 +13,11 @@
 //                             recorded with who asked; its ping the page sends to the agent — the page's
 //                             command as it is, or `answer dashboard question A-<n>` for a question — and
 //                             `ping_conversation`, the page's own session (`request: true`: the request's own)
-//   POST /api/act             {command}: an action done without the model — a setting, a focus area (an
-//                             admin's), dismiss, reopen or categorize D-<k>, dismiss or reopen a problem F-<k>,
-//                             add to or remove from a collection — written by this server itself (not a viewer)
+//   POST /api/act             {command, note?}: an action done without the model — a setting, a focus area (an
+//                             admin's), dismiss, reopen or categorize D-<k>, dismiss or reopen a problem F-<k> or a
+//                             module's finding VAL-<k>, PROP-<k>, STRESS-<…>, add to or remove from a collection —
+//                             written by this server itself (not a viewer); a dismissal keeps the presser's role
+//                             and `note`, their words (lib/dismissals.mjs)
 //   POST /api/settings        {module, key, value} or {focus}: an admin's change of a module's setting,
 //                             written at once through modules.sh; the new state back
 //   POST /api/jobs            {command, label?, item?, note?}: work for Quality Inspector, a job J-<n> recorded with
@@ -41,8 +43,10 @@ import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { changeCollection } from '../lib/collections.mjs';
 import { changeProblem, dismissedProblems, orderedRuns } from '../lib/problems.mjs';
+import { FINDING_RE, changeDismissal, designDismissal, dismissals, fingerprintOf, noteOf, withFindingDismissals } from '../lib/dismissals.mjs';
 import { jobs as jobsOf, queue as queueJob, ping as pingJob, lastSent, JOB_RE, STATES as JOB_STATES } from '../lib/jobs.mjs';
 import { may, people, roleOf, setRole, ROLES } from '../lib/people.mjs';
+import { bugNotes } from '../lib/bugs.mjs';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readFileSync, readdirSync, readSync, realpathSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, extname, join, resolve, sep } from 'node:path';
@@ -120,22 +124,27 @@ function withConfig(modules) {
   }) };
 }
 // The operator's actions on the page show at once too: a dismissal or a reopened finding from
-// work/design/DISMISSED.md, the collections from work/CATALOG.md, when the file is newer than the data.
-// The dismissed problems (work/PROBLEMS.md) are always the file's: the catalog build does not read it.
+// work/design/DISMISSED.md and work/findings/DISMISSED.md, the collections from work/CATALOG.md, when the
+// file is newer than the data. The dismissed problems (work/PROBLEMS.md) are always the file's: the catalog
+// build does not read it.
 const DISMISSED = join(WORK, 'design', 'DISMISSED.md'), COLLECTIONS = join(WORK, 'CATALOG.md'), PROBLEMS = join(WORK, 'PROBLEMS.md'), NAMES = join(WORK, 'TEST-NAMES.md');
+const FINDINGS_DISMISSED = join(WORK, 'findings', 'DISMISSED.md');
 const tableOf = (text) => (text ?? '').split('\n').filter((l) => l.startsWith('|')).slice(2).map((l) => l.split('|').slice(1, -1).map((x) => x.trim()));
 function catalog() {
-  const t = mtime(DATA), c = mtime(CONFIG), d = mtime(DISMISSED), k = mtime(COLLECTIONS), p = mtime(PROBLEMS), n = mtime(NAMES), key = `${t}|${c}|${d}|${k}|${p}|${n}`;
+  const t = mtime(DATA), c = mtime(CONFIG), d = mtime(DISMISSED), k = mtime(COLLECTIONS), p = mtime(PROBLEMS), n = mtime(NAMES), f = mtime(FINDINGS_DISMISSED);
+  const key = `${t}|${c}|${d}|${k}|${p}|${n}|${f}`;
   if (key !== cache.at) {
     let data = null;
     try { data = JSON.parse(readFileSync(DATA, 'utf8')); } catch { data = null; }
     data = data && typeof data === 'object' && !Array.isArray(data) ? data : null;
-    const newer = [c, d, k, p, n].filter((x) => data && x > t);
+    const newer = [c, d, k, p, n, f].filter((x) => data && x > t);
     if (data && c > t) data.modules = withConfig(data.modules);
     if (data && d > t && Array.isArray(data.design)) {
-      const off = new Map(tableOf(read(DISMISSED)).filter(([id]) => /^D-\d+$/.test(id ?? '')).map(([id, , reason]) => [id, reason || null]));
-      data.design = data.design.map((f) => (off.has(f.id) ? { ...f, status: 'dismissed', dismiss_reason: off.get(f.id) } : f.status === 'dismissed' ? { ...f, status: 'open', dismiss_reason: null } : f));
+      const off = new Map(dismissals(DISMISSED).filter((x) => /^D-\d+$/.test(x.id)).map((x) => [x.id, x]));
+      data.design = data.design.map((x) => (off.has(x.id) ? { ...x, status: 'dismissed', ...designDismissal(off.get(x.id)) }
+        : x.status === 'dismissed' ? { ...x, status: 'open', ...designDismissal(null) } : x));
     }
+    if (data && f > t && data.findings) data.findings = withFindingDismissals(data.findings, dismissals(FINDINGS_DISMISSED));
     if (data && k > t) data.collections = tableOf(read(COLLECTIONS)).filter(([n]) => n).map(([name, members]) => ({ name, members: String(members ?? '').split(',').map((x) => x.trim()).filter(Boolean) }));
     if (data && n > t && Array.isArray(data.items)) {
       const names = new Map(tableOf(read(NAMES)).filter(([key, name]) => key && name));
@@ -155,6 +164,9 @@ const FOCUS = join(WORK, 'FOCUS.md'), CATEGORIES = join(WORK, 'design', 'CATEGOR
 const writeFile = (f, text) => { mkdirSync(dirname(f), { recursive: true }); writeFileSync(`${f}.tmp`, text); renameSync(`${f}.tmp`, f); };
 const tableFile = (f, header) => { const t = read(f); return t && t.trim() ? t.replace(/\n*$/, '\n') : `${header}\n|${header.split('|').slice(1, -1).map(() => ' --- |').join('')}\n`; };
 const cell1 = (l) => (l.startsWith('|') ? l.split('|')[1].trim() : null);
+// The module findings the data shows: a validation case, a property, a stress check (by its id).
+const findingIds = (f) => new Set([...(f?.validation?.cases ?? []), ...(f?.property?.properties ?? []), ...(f?.stress?.checks ?? [])]
+  .map((x) => x?.id).filter((id) => FINDING_RE.test(String(id ?? ''))));
 function logEvent(msg) {
   try { execFileSync('bash', ['-c', '. "$1"; logev info module_set "$2"', '_', join(SCRIPTS, 'log.sh'), `${msg} via=dashboard`], { env: { ...process.env, WORK_DIR: WORK }, stdio: 'ignore', timeout: 10000 }); } catch { /* the log is not the action */ }
 }
@@ -175,22 +187,31 @@ const ACTIONS = [
     const t = tableFile(FOCUS, '| area | queued_utc | status | build |');
     if (t.split('\n').some((l) => cell1(l) === m[1] && l.split('|')[3]?.trim() === 'queued')) return { area: m[1], queued: false, reason: 'already queued' };
     writeFile(FOCUS, `${t}| ${m[1]} | ${NOW()} | queued | - |\n`); logEvent(`module=feature-focus key=focus old=- new=${m[1]}`); return { area: m[1], queued: true }; }],
-  [/^dismiss (D-\d{1,6})(?: as (false-positive|wont-fix|duplicate|by-design))?$/, (m) => {
-    const t = tableFile(DISMISSED, '| id | dismissed_utc | reason |');
-    if (t.split('\n').some((l) => cell1(l) === m[1])) return { id: m[1], dismissed: false, reason: 'already dismissed' };
-    writeFile(DISMISSED, `${t}| ${m[1]} | ${NOW()} | ${m[2] || '-'} |\n`); logEvent(`module=ui-sweep key=dismiss old=- new=${m[1]}:${m[2] || '-'}`); return { id: m[1], dismissed: true }; }],
-  [/^reopen (D-\d{1,6})$/, (m) => {
-    const t = read(DISMISSED) ?? ''; if (!t.split('\n').some((l) => cell1(l) === m[1])) return { id: m[1], reopened: false, reason: 'not dismissed' };
-    writeFile(DISMISSED, t.split('\n').filter((l, k) => k < 2 || cell1(l) !== m[1]).join('\n')); logEvent(`module=ui-sweep key=dismiss old=${m[1]} new=-`); return { id: m[1], reopened: true }; }],
+  // A dismissal (docs/modules.md → Control): one row of its register, with the presser's role and note (lib/dismissals.mjs).
+  [/^(dismiss|reopen) (D-\d{1,6})(?: as (false-positive|wont-fix|duplicate|by-design))?$/, (m, ctx) => {
+    if (m[1] === 'reopen' && m[3]) throw new Said(400, 'A finding opens again without a reason.');
+    const done = changeDismissal(DISMISSED, { key: 'id' }, m[1], m[2], { reason: m[3] ?? null, by: ctx.by, note: ctx.note, now: NOW() });
+    if (done.dismissed || done.reopened) logEvent(`module=ui-sweep key=dismiss old=${m[1] === 'dismiss' ? '-' : m[2]} new=${m[1] === 'dismiss' ? `${m[2]}:${m[3] || '-'}` : '-'}`);
+    return done; }],
+  [/^(dismiss|reopen) (VAL-\d{1,6}|PROP-\d{1,4}|STRESS-[A-Z]{1,20}-\d{1,3})(?: as (false-positive|wont-fix|duplicate|by-design))?$/, (m, ctx) => {
+    if (m[1] === 'reopen' && m[3]) throw new Said(400, 'A finding opens again without a reason.');
+    // The row keeps the finding's fingerprint, from the data the page shows: the dismissal holds for this finding only.
+    const shown = catalog().data?.findings, fp = m[1] === 'dismiss' ? fingerprintOf(shown, m[2]) : null;
+    if (m[1] === 'dismiss' && (!findingIds(shown).has(m[2]) || !fp)) throw new Said(400, `${m[2]} is not a finding the page shows.`);
+    const done = changeDismissal(FINDINGS_DISMISSED, { key: 'id', title: '# Dismissed findings of the testing modules', fingerprint: true }, m[1], m[2], { reason: m[3] ?? null, by: ctx.by, note: ctx.note, now: NOW(), fp });
+    const mod = m[2].startsWith('VAL-') ? 'validation' : m[2].startsWith('PROP-') ? 'property' : 'stress';
+    if (done.dismissed || done.reopened) logEvent(`module=${mod} key=dismiss old=${m[1] === 'dismiss' ? '-' : m[2]} new=${m[1] === 'dismiss' ? `${m[2]}:${m[3] || '-'}` : '-'}`);
+    return done; }],
   [/^categorize (D-\d{1,6}) ([a-z0-9][a-z0-9-]{0,29}|-)$/, (m) => {
     const t = tableFile(CATEGORIES, '| id | category | updated_utc |'), lines = t.split('\n'), old = lines.find((l) => cell1(l) === m[1])?.split('|')[2]?.trim() ?? null;
     const kept = lines.filter((l, k) => k < 2 || cell1(l) !== m[1]).join('\n').replace(/\n*$/, '\n');
     writeFile(CATEGORIES, m[2] === '-' ? kept : `${kept}| ${m[1]} | ${m[2]} | ${NOW()} |\n`); logEvent(`module=ui-sweep key=category old=${old || '-'} new=${m[1]}:${m[2]}`);
     return { id: m[1], old, category: m[2] === '-' ? null : m[2] }; }],
-  [/^(dismiss|reopen) (F-\d{1,6})(?: as (false-positive|wont-fix|duplicate|by-design))?$/, (m) => {
+  [/^(dismiss|reopen) (F-\d{1,6})(?: as (false-positive|wont-fix|duplicate|by-design))?$/, (m, ctx) => {
     if (m[1] === 'reopen' && m[3]) throw new Said(400, 'A problem opens again without a reason.');
     let done;
-    try { done = changeProblem(PROBLEMS, catalog().data?.runs, m[1], m[2], m[3] ?? null, NOW()); } catch (e) { throw new Said(400, e.message); }
+    const data = catalog().data;
+    try { done = changeProblem(PROBLEMS, data?.runs, m[1], m[2], m[3] ?? null, NOW(), { by: ctx.by, note: ctx.note, ids: data?.problem_ids ?? null }); } catch (e) { throw new Said(400, e.message); }
     if (done.dismissed || done.reopened) logEvent(`module=problems key=dismiss old=${m[1] === 'dismiss' ? '-' : m[2]} new=${m[1] === 'dismiss' ? `${m[2]}:${m[3] || '-'}` : '-'}`);
     return done; }],
   // A test's new name (docs/dashboard-page.md → Rename a test): work/TEST-NAMES.md, one row a test, the last name wins.
@@ -318,8 +339,9 @@ const jobView = (j, who) => ({ id: j.id, utc: j.utc, command: j.command, label: 
   sent: lastSent(j), started: j.started, finished: j.finished, text: j.text, mine: !!who.email && j.email === who.email, by: !!who.email && j.email === who.email ? 'you' : `a${j.role === 'admin' ? 'n' : ''} ${j.role}` });
 const readNotes = () => { try { const o = JSON.parse(read(NOTES) ?? '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch { return {}; } };
 // What happened in the last 30 days, built from what the server keeps anyway (docs/dashboard-page.md →
-// Notifications): a job ended, a question answered, a run finished. For you: the caller's own jobs and
-// questions; the rest is under All. Read: clicked, or before the caller's "Mark as read".
+// Notifications): a job ended, a question answered, a run finished, a bug issue moved (lib/bugs.mjs, from
+// work/catalog/bugs.json, which the catalog build writes). For you: the caller's own jobs and questions, and
+// every bug issue that moved; the rest is under All. Read: clicked, or before the caller's "Mark as read".
 const NOTE_DAYS = 30;
 export function notifications(work, who, data) {
   const since = new Date(Date.now() - NOTE_DAYS * 864e5).toISOString(), out = [];
@@ -340,6 +362,7 @@ export function notifications(work, who, data) {
     out.push({ id: `run:${r.id}`, utc: r.utc, kind: probs ? 'run-problems' : 'run', mine: false, title: `${RUN_WORD[r.type] || 'Run'} ${r.ref ? `of ${r.ref} ` : ''}finished${probs ? `: ${probs === 1 ? 'one problem' : `${probs} problems`}` : ''}`,
       text: r.analysis?.summary ? String(r.analysis.summary).slice(0, 300) : null, item: r.id, ref: r.id });
   }
+  out.push(...bugNotes(join(work, 'catalog', 'bugs.json'), since));
   return out.sort((a, b) => b.utc.localeCompare(a.utc)).slice(0, 50);
 }
 const RUN_WORD = { regression: 'Nightly regression', issue: 'Issue run', scenario: 'Scenario run', rerun: 'Run by hand', feature: 'Feature run', security: 'Security run' };
@@ -416,8 +439,11 @@ async function route(req, res, url, who) {
     const hit = ACTIONS.map(([re, fn]) => [re.exec(text), fn]).find(([x]) => x);
     if (!hit || !allowed(text)) throw new Said(400, 'This is not an action the dashboard does by itself.');
     if (!may(who.access, text)) throw new Said(403, refusal(who.access));
+    // A dismissal's note: the person's words, kept as data (never an instruction); other actions take none.
+    let note = null;
+    if (/^dismiss /.test(text)) { try { note = noteOf(b.note); } catch (e) { throw new Said(400, e.message); } }
     spend(`act:${who.email}`);
-    const out = JSON.stringify(hit[1](hit[0]));
+    const out = JSON.stringify(hit[1](hit[0], { by: who.access, note }));
     log('info', 'dashboard_act', `${text} by=${who.email || '-'}`);
     cache.at = '';
     const c = catalog();
@@ -434,7 +460,7 @@ async function route(req, res, url, who) {
     const hit = command.length <= 120 && ACTIONS.slice(0, 2).map(([re, fn]) => [re.exec(command), fn]).find(([x]) => x);
     if (!hit) throw new Said(400, 'This is not a setting of the dashboard.');
     const args = command.split(' ');
-    const out = JSON.stringify(hit[1](hit[0]));
+    const out = JSON.stringify(hit[1](hit[0], { by: who.access, note: null }));
     log('info', 'dashboard_setting', `${args.join(' ')} by=${who.email || '-'}`);
     cache.at = '';
     const c = catalog();
@@ -534,7 +560,7 @@ async function route(req, res, url, who) {
     const b = p[2] === 'read' ? await body(req) : {};
     const notes = readNotes(), mine = notes[who.email] ?? { seen: null, read: [] };
     if (p[2] === 'read') {
-      if (typeof b.id !== 'string' || !/^(?:job|ans|run):[A-Z]-\d{1,6}$/.test(b.id)) throw new Said(400, 'There is no such notification.');
+      if (typeof b.id !== 'string' || !/^(?:(?:job|ans|run):[A-Z]-\d{1,6}|bug:\d{1,7}-\d{1,6})$/.test(b.id)) throw new Said(400, 'There is no such notification.');
       if (!mine.read.includes(b.id)) mine.read = [...mine.read, b.id].slice(-500);
     } else { mine.seen = utc(); mine.read = []; }
     notes[who.email] = mine; writeFile(NOTES, JSON.stringify(notes));
