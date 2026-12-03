@@ -72,7 +72,7 @@ map of `<previous>` (first run, lost volume), the UI diff is skipped (pass `none
 place) and the run says so — the triage then leans on the issues alone.
 
 `unasked` names the additions no completed issue, rule of the product knowledge or feature names — leads for a
-behaviour nobody asked for ([knowledge.md](knowledge.md) → **Unasked**).
+behaviour nobody asked for ([knowledge.md](knowledge.md) → **The warnings**).
 
 Then, before replaying, read it as a whole and write in the run's notes a one-line
 expectation per impacted or issue-named test: *"#101 AC-1 checks the API keys tab, which the
