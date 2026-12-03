@@ -32,7 +32,9 @@ cat > "$SANDBOX/v.json" <<'J'
  "verdict":"verified","acs":[{"id":"AC-1","name":"renamed","quote":"A renamed project keeps its tasks.","then":"the new name shows","testable":true,"verdict":"verified","baseline_blocked_reason":"absent"},
  {"id":"AC-2","name":"internal","testable":false,"verdict":"not-testable"}],
  "open_questions":[{"id":"Q-1","ac":"AC-2","question":"Does an editor rename a project?",
-   "variants":[{"source":"the issue","quote":"the owner renames it"},{"source":"a comment of 2026-10-20","quote":"an editor renames it"}]}]}
+   "variants":[{"source":"the issue","quote":"the owner renames it"},{"source":"a comment of 2026-10-20","quote":"an editor renames it"}]}],
+ "pr_conflicts":[{"id":"C-1","name":"who renames a project","pr":812,"ac":"AC-1","conflict":"The issue lets the owner rename a project. The pull request lets every member <i>rename</i> it.",
+   "issue_says":{"source":"the issue's Done when","quote":"the owner renames it"},"pr_says":"Any member can rename a project"}]}
 J
 # The target repository: an AC names its source issue and links it (docs/reporting.md).
 printf -- '- target_repo: acme/widgets\n' > "$WORK_DIR/CONFIG.md"
@@ -44,6 +46,9 @@ case "$h" in *'id="zoom"'*'data-z="in"'*'Enlarge the video'*) ;; *) echo "  the 
 case "$h" in *'target="_blank"'*|*'<a href="media/'*'<img'*) echo "  a screenshot links its file (a strict viewer opens an empty page, the file downloads)"; FAILED=1;; esac
 case "$h" in *'From the source</b> “A renamed project keeps its tasks.”'*) ;; *) echo "  an AC does not quote its source"; FAILED=1;; esac
 case "$h" in *'Open questions (1)'*'Q-1'*'Does an editor rename a project?'*'the owner renames it'*'an editor renames it'*) ;; *) echo "  the open questions are missing"; FAILED=1;; esac
+case "$h" in *'Open questions (1)'*'The pull request does not agree with the issue (1)'*'C-1</b> · PR #812 · AC-1 — who renames a project'*'every member &lt;i&gt;rename&lt;/i&gt; it'*'the issue&#39;s Done when:</span> “the owner renames it”'*'the pull request:</span> “Any member can rename a project”'*) ;; *) echo "  the pull request's conflicts are missing, or not after the open questions, or not escaped"; FAILED=1;; esac
+grep -q '^Pull request #812 states one thing that this issue does not allow (C-1 AC-1)\. The tests follow the issue (see evidence)\.$' "$SANDBOX/out/comment.md" || { echo "  comment: the pull request's conflict line missing"; FAILED=1; }
+grep -q 'Any member' "$SANDBOX/out/comment.md" && { echo "  comment: the pull request's words reached the issue comment"; FAILED=1; }
 case "$h" in *'<video controls'*'poster="media/'*) ;; *) echo "  no video with a poster"; FAILED=1;; esac
 case "$h" in *'AC-1: the renamed agent'*) ;; *) echo "  screenshot caption missing"; FAILED=1;; esac
 case "$h" in *'Rename &lt;b&gt;'*) ;; *) echo "  title not escaped"; FAILED=1;; esac
@@ -255,6 +260,7 @@ h="$(cat "$SANDBOX/s-out/index.html")"
 case "$h" in *'S-7 — Export the usage table'*) ;; *) echo "  scenario title missing"; FAILED=1;; esac
 case "$h" in *'agrees (product-defect)'*) ;; *) echo "  judge reading missing"; FAILED=1;; esac
 case "$h" in *'Open questions'*) echo "  open questions rendered without open_questions"; FAILED=1;; esac
+case "$h" in *'does not agree with the issue'*) echo "  pull request conflicts rendered without pr_conflicts"; FAILED=1;; esac
 grep -q '^• AC-1 csv downloads — regression$' "$SANDBOX/s-out/comment.md" || { echo "  scenario reply line missing"; FAILED=1; }
 assert "scenario proof: a regression shows the last release passing and the build failing" '.mode == "scenario" and .subject == "S-7"
   and ([.rows[0].shots[] | [.side, .state, .build]] == [["baseline","passed","b1"],["candidate","failed","c1"]])' "$(cat "$SANDBOX/s-out/proof.json")"

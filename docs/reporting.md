@@ -81,6 +81,8 @@ Your judgment, the renderer's only input besides the runs:
           "cause": null, "error_at_check": null, "mark": null, "expected": null, "wrong": null, "intervened": null, "note": "optional, one sentence"}],
  "open_questions": [{"id": "Q-1", "ac": "AC-2", "question": "…",
                      "variants": [{"source": "the issue", "quote": "…"}, {"source": "a comment of 2026-10-20", "quote": "…"}]}],
+ "pr_conflicts": [{"id": "C-1", "name": "…", "pr": 812, "ac": "AC-2", "conflict": "…",
+                   "issue_says": {"source": "the issue's Done when", "quote": "…"}, "pr_says": "…"}],
  "notes": ["assertion edits after the first run, blocked reasons, anything a reader needs"]}
 ```
 
@@ -88,8 +90,8 @@ A scenario's file (`"mode": "scenario"`) adds `request_file`: the path under `wo
 words as received (`scenarios/S-7/request.md`, `scenarios/P-<slug>/source-<spec_hash>.md` or `.feature`),
 which the renderer shows verbatim above the criteria ([scenarios.md](scenarios.md) → State).
 `given`, `when`, `then`, `quote` and `open_questions` are copied from the criteria file verbatim
-([acceptance-criteria.md](acceptance-criteria.md) → **Contradictions**); they never change a
-verdict. `baseline_run` is `null` when no baseline ran. `started_utc` is the run's start (the `issue_start`'s time; the
+([acceptance-criteria.md](acceptance-criteria.md) → **Contradictions**), `pr_conflicts` from
+`alignment.mjs parse` ([pr-alignment.md](pr-alignment.md)); they never change a verdict. `baseline_run` is `null` when no baseline ran. `started_utc` is the run's start (the `issue_start`'s time; the
 dashboard shows the run's length from it); `cost_usd` only when the platform states the run's
 cost — never an estimate, else leave it out. Intent tests (`intents`, `intent_verdict`, [intent.md](intent.md) → Verdict), explorations and `noticed` add their own keys, never touching
 `acs` or `verdict` ([explorations.md](explorations.md) → **Reporting**, **Noticed in passing**).

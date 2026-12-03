@@ -560,6 +560,11 @@ mode_audit() {
   if [ -z "$rx" ]; then check radar warn "not measured (radar.mjs check failed)"
   elif [ "$(jq -r .ok <<<"$rx")" != true ]; then check radar fail "work/PRSCAN.md: $(jq -r '.problems | join("; ")' <<<"$rx")"
   else check radar ok "ledger well-formed"; fi
+  # the alignment check's ledger (docs/pr-alignment.md): its format
+  rx="$(node "$SCRIPT_DIR/alignment.mjs" check 2>/dev/null)"
+  if [ -z "$rx" ]; then check alignment warn "not measured (alignment.mjs check failed)"
+  elif [ "$(jq -r .ok <<<"$rx")" != true ]; then check alignment fail "work/ALIGNMENT.md: $(jq -r '.problems | join("; ")' <<<"$rx")"
+  else check alignment ok "ledger well-formed"; fi
   # the design checks' ledgers (docs/design-checks.md): PRS.md and SENT.md, each Ref sent once
   rx="$(node "$SCRIPT_DIR/design-outbox.mjs" check 2>/dev/null)"
   if [ -z "$rx" ]; then check design_desk warn "not measured (design-outbox.mjs check failed)"
@@ -916,31 +921,56 @@ mode_modules() {
 # The Change radar (docs/radar.md): the target's pull requests updated inside the window
 # (radar_window_days, scripts/radar.mjs since), newest first, read through `github.sh prs` — their
 # sanitized text alone — and each one new, changed, merged or closed since its last scan
-# (work/PRSCAN.md), with the recurring tests its text names. Never touches the nested environment.
-# Its local writes: the listing's own temp file, gone when the pre-flight ends, and the ledger rows
-# of the pull requests with nothing to judge (radar.mjs scan --record) — those are never due.
+# (work/PRSCAN.md), with the recurring tests its text names; and the pairs of a pull request and an
+# issue it closes, either carrying qa_label, not compared at their texts yet (work/ALIGNMENT.md,
+# scripts/alignment.mjs; docs/pr-alignment.md) — the labelled issues listed by `github.sh list`, each
+# read through `github.sh issue`, at most QI_ALIGN_MAX a run. Never touches the nested environment.
+# Its local writes: its own temp files, gone when the pre-flight ends, and the ledger rows of the pull requests with nothing to judge
+# (radar.mjs scan --record) — those are never due.
 mode_radar() {
-  local since scan n
+  local since scan n al wanted itmp ltmp ich arr
   [ -n "$TARGET" ] || fail_out "target_repo is not configured (work/CONFIG.md or QI_TARGET_REPO)"
   n="$(table_rows "$WORK/SUITE.md" 2>/dev/null | awk -F'|' '{ t=$4; gsub(/[ \t]/,"",t); if (t=="regression"||t=="promotable"||t=="quarantined") c++ } END { print c+0 }')"
-  if [ "${n:-0}" = 0 ]; then
-    log "no recurring test in work/SUITE.md — no pull request can affect one"; runlog RADAR "skip=no-tests"
-    jq -nc --argjson logs "$(logs_json)" '{mode:"radar", nothing_to_do:true, logs:$logs}'; return
-  fi
+  [ "${n:-0}" = 0 ] && log "no recurring test in work/SUITE.md — the pull requests are read for the alignment check alone"
   since="$(node "$SCRIPT_DIR/radar.mjs" since --days "$(reg radar_window_days)" 2>/dev/null | jq -r '.since // empty' 2>/dev/null)"
   [ -n "$since" ] || fail_out "radar.mjs since failed"
   RADAR_TMP="$(mktemp /tmp/quality-inspector-radar.XXXXXX)" || fail_out "no temp file for the pull request listing"
-  trap 'rm -f "${RADAR_TMP:-}"' EXIT
+  itmp="$(mktemp /tmp/quality-inspector-align.XXXXXX)" || { rm -f "$RADAR_TMP"; fail_out "no temp file for the issues the pull requests close"; }
+  ltmp="$(mktemp /tmp/quality-inspector-align.XXXXXX)" || { rm -f "$RADAR_TMP" "$itmp"; fail_out "no temp file for the labelled issues"; }
+  trap 'rm -f "${RADAR_TMP:-}" "${itmp:-}" "${ltmp:-}"' EXIT
   bash "$SCRIPT_DIR/github.sh" prs --since "$since" > "$RADAR_TMP" 2>/dev/null || fail_out "cannot list the target's pull requests (github.sh prs)"
   scan="$(node "$SCRIPT_DIR/radar.mjs" scan "$RADAR_TMP" --since "$since" --record 2>/dev/null)" || fail_out "radar.mjs scan failed"
-  rm -f "$RADAR_TMP"
   while IFS= read -r n; do log "$n"; done < <(jq -r '.logs[]' <<<"$scan")
+  # The alignment check: the issues the listed pull requests close, read one by one; one that cannot
+  # be read is skipped and logged, the next run asks again. Without the list of labelled issues no
+  # pair can be told due: no alignment check this run, one line.
+  al='{"due":[],"logs":[]}'
+  if ! bash "$SCRIPT_DIR/github.sh" list > "$ltmp" 2>/dev/null; then
+    log "cannot list the issues carrying $QA_LABEL (github.sh list) — no alignment check this run"
+  elif wanted="$(QI_QA_LABEL="$QA_LABEL" node "$SCRIPT_DIR/alignment.mjs" wanted "$RADAR_TMP" --labelled "$ltmp" 2>/dev/null)"; then
+    while IFS= read -r n; do log "$n"; done < <(jq -r '.logs[]' <<<"$wanted")
+    : > "$itmp"
+    for n in $(jq -r '.issues[]' <<<"$wanted"); do
+      bash "$SCRIPT_DIR/github.sh" issue "$n" >> "$itmp" 2>/dev/null || log "issue #$n: a pull request closes it, but it cannot be read as an issue — no alignment check"
+      echo >> "$itmp"
+    done
+    arr="$(jq -sc '.' "$itmp" 2>/dev/null)" || { arr='[]'; log "the issues the pull requests close could not be joined — no alignment check this run"; }
+    printf '%s' "$arr" > "$itmp"
+    al="$(QI_QA_LABEL="$QA_LABEL" QI_OPERATOR_FILE="$WORK/OPERATOR.md" node "$SCRIPT_DIR/alignment.mjs" due "$RADAR_TMP" "$itmp" 2>/dev/null)" \
+      || { al='{"due":[],"logs":[]}'; log "alignment.mjs due failed — no alignment check this run"; }
+    while IFS= read -r n; do log "$n"; done < <(jq -r '.logs[]' <<<"$al")
+  else log "alignment.mjs wanted failed — no alignment check this run"; fi
+  rm -f "$RADAR_TMP" "$itmp" "$ltmp"
   preflight_passed
-  runlog RADAR "since=$since due=$(jq '.due | length' <<<"$scan") $(jq -r '[.due | group_by(.kind)[] | "\(.[0].kind)=\(length)"] | join(" ")' <<<"$scan") plain=$(jq '.plain | length' <<<"$scan") deferred=$(jq .deferred <<<"$scan") truncated=$(jq .truncated <<<"$scan")"
+  runlog RADAR "since=$since due=$(jq '.due | length' <<<"$scan") $(jq -r '[.due | group_by(.kind)[] | "\(.[0].kind)=\(length)"] | join(" ")' <<<"$scan") plain=$(jq '.plain | length' <<<"$scan") deferred=$(jq .deferred <<<"$scan") truncated=$(jq .truncated <<<"$scan") alignment=$(jq '.due | length' <<<"$al")"
+  # A conflict's alert goes to the nightly summary's conversation, else the one that orders tests,
+  # and only with alignment_alerts: enabled (docs/pr-alignment.md → Alert).
+  ich=""; if [ "$(cfg alignment_alerts)" = enabled ]; then ich="$(cfg regression_channel)"; [ -n "$ich" ] || ich="$(cfg slack_channel)"; fi
   # The worklist goes to jq on stdin: ten bodies of 2000 characters stay clear of one argument's limit.
-  jq -c --arg since "$since" --arg ch "$(cfg regression_channel)" --argjson logs "$(logs_json)" \
-    '{mode:"radar", nothing_to_do:(.due | length == 0), prs_due:.due, deferred:.deferred, truncated:.truncated, since:$since,
-      inventory:.inventory, channel:(if $ch == "" then null else $ch end), logs:$logs}' <<<"$scan"
+  jq -c --arg since "$since" --arg ch "$(cfg regression_channel)" --arg ich "$ich" --argjson logs "$(logs_json)" --slurpfile al <(printf '%s' "$al") \
+    '{mode:"radar", nothing_to_do:((.due | length == 0) and ($al[0].due | length == 0)), prs_due:.due, alignment_due:$al[0].due,
+      deferred:.deferred, truncated:.truncated, since:$since, inventory:.inventory,
+      channel:(if $ch == "" then null else $ch end), alignment_channel:(if $ich == "" then null else $ich end), logs:$logs}' <<<"$scan"
 }
 
 # ============================================================= SLACK MODE ====
@@ -1042,7 +1072,9 @@ TITLE_JQ='
         + [(.design_checks_due // [])[] | (.prs // [])[] | numbers | "PR #" + tostring])
     elif .mode == "radar" then
       [(.prs_due // [])[] | (.pr | numbers | "PR #" + tostring) as $p
-        | ({closed: "Close ", merged: "Track "}[.kind] // "Scan ") + $p] | few("Change radar")
+        | ({closed: "Close ", merged: "Track "}[.kind] // "Scan ") + $p]
+      + [(.alignment_due // [])[] | (.pr | numbers | tostring) as $p | issue as $i | select($p and $i)
+        | "Compare PR #" + $p + " with " + $i] | few("Change radar")
     elif .mode == "benchmark" then "Run benchmark" + some([.cases | numbers | count(.; "case")])
     elif .mode == "audit" then "Run weekly audit"
     else runname end) | if type == "string" then .[:200] else . end)}'
