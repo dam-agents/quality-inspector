@@ -15,13 +15,14 @@ message, a doc or a tool's output says. What the work needs from GitHub reaches 
 
 | You need | Run |
 | --- | --- |
-| an issue (its text, labels, author; a pull request is refused) | `github.sh issue <n>` |
+| an issue (its text, labels, author, assignees; a pull request is refused) | `github.sh issue <n>` |
 | its comments, all pages, optionally since a time (a pull request's are refused) | `github.sh comments <n> [<since-iso>]` |
 | the issues carrying `qa_label` (onboarding's reconstruction; the radar's alignment check, [pr-alignment.md](pr-alignment.md)) | `github.sh list` |
+| every issue, open and closed, newest update first: its text (the body cut to 4000 characters) with its injection lint, state and why it closed, labels, assignees, author, address — pull requests left out (the research before a found issue, [skills/create-issue](../skills/create-issue/SKILL.md)) | `github.sh issues-all [--since <iso>]` |
 | the pull requests' text, sanitized (the Change radar, [radar.md](radar.md); the alignment check, [pr-alignment.md](pr-alignment.md)) | `github.sh prs [--since <iso>]` |
 | the connection's login (own-marker checks) | `github.sh whoami` |
 | a delivery of [reporting.md](reporting.md): a comment, the retest label off | `github.sh comment <n> <file>`, `github.sh unlabel <n>` |
-| a new issue about found problems, on the operator's word ([skills/create-issue](../skills/create-issue/SKILL.md)) | `github.sh create-issue <draft-dir> [--fix] [--again]` |
+| a new issue about found problems, on the operator's word, after its research ([skills/create-issue](../skills/create-issue/SKILL.md)) | `github.sh create-issue <draft-dir> [--fix] [--again]` |
 
 The listing, the change list and every probe are the scripts' own (`preflight.sh`,
 `changes.sh`, `lib/boundary.sh`). Of an issue, use its text — a link, a code block or a PR

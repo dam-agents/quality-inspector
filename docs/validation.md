@@ -54,7 +54,10 @@ while the plan has cases: the module failed ([modules.md](modules.md) step 4). O
 Passing cases and double submits create `qa-val-*` objects; the run's closing `env.sh reset`
 removes them. A finding is handled as every module's ([modules.md](modules.md) → Findings of a
 module: an issue only by "create issue for VAL-`<k>`"); the dashboard lists it
-([catalog.md](catalog.md)) with its run's evidence.
+([catalog.md](catalog.md)) with its run's evidence. A person who may dismiss findings marks one "not a
+defect" there ("dismiss VAL-`<k>` [as <reason>]", "reopen VAL-`<k>`"): a row of
+`work/findings/DISMISSED.md` with their role and note ([catalog.md](catalog.md) → **Dismissals**); the
+case stays in `results.json`, and its id is stable, so the dismissal holds on the next run.
 
 ## Recheck — the operator's "recheck VAL-`<k>`"
 

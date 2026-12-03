@@ -15,7 +15,9 @@ mkdir -p "$W/suite/.e2e/runs/r1"; head -c 2000000 /dev/zero > "$W/suite/.e2e/run
 ln -s "$W/env/v.webm" "$W/suite/.e2e/runs/r1/link.webm"
 jq -n '{schema:"qi-catalog/v1", hash:"h1", items:[{key:"issue-42/AC-1", id:"AC-1", name:"The old name"}],
   runs:[{type:"issue", ref:"#42", utc:"2026-11-16T09:00:00Z", analysis:{problems:[{title:"The upload | never ends", where:"/upload"}]}},
-        {type:"issue", ref:"#43", utc:"2026-11-15T09:00:00Z", analysis:{problems:[{title:"First seen", where:null}]}}], images:{r0:"catalog/thumbs/a.jpg", r1:"env/credentials.env", r2:"catalog/thumbs/link.jpg", r3:"../etc/passwd.jpg"},
+        {type:"issue", ref:"#43", utc:"2026-11-15T09:00:00Z", analysis:{problems:[{title:"First seen", where:null}]}}],
+  design:[{id:"D-7", status:"open"}],
+  findings:{validation:{cases:[{id:"VAL-3", result:"finding"}]}, property:{properties:[{id:"PROP-1", result:"finding"}]}, stress:{checks:[{id:"STRESS-API-2", target:"GET /api/x", status:"fail"}]}}, images:{r0:"catalog/thumbs/a.jpg", r1:"env/credentials.env", r2:"catalog/thumbs/link.jpg", r3:"../etc/passwd.jpg"},
   videos:{v0:"suite/.e2e/runs/r1/v.webm", v1:"env/v.webm", v2:"suite/.e2e/runs/r1/link.webm", v3:"catalog/thumbs/a.jpg"}}' > "$W/catalog/data.json"
 printf 'agent 2026-11-16T10:00:00Z sess\n' > "$W/env/LOCK"
 printf '| 42 | abc | c1 | b1 | - | in_progress | 2026-11-16T10:00:00Z |\n' >> "$W/QA.md"
@@ -153,9 +155,12 @@ WORK_DIR="$W" QI_DASHBOARD_WRITE=operator node "$SCRIPTS/collections.mjs" add Sm
 assert_eq "outside the direct session collections.mjs writes nothing, whatever the variables" 2 "$?"
 assert_eq "a blocker's retry is work for the agent, no direct action" 400 "$(code "${OP[@]}" -X POST -d '{"command":"retry B-1"}' "$U/api/act")"
 mkdir -p "$W/design"
-assert "the operator's dismissal: written by the server" '.ok == true' "$(call "${OP[@]}" -X POST -d '{"command":"dismiss D-7 as by-design"}' "$U/api/act")"
-grep -q '^| D-7 | .* | by-design |$' "$W/design/DISMISSED.md"; assert_eq "the row is in DISMISSED.md, as modules.sh writes it" 0 "$?"
-assert "reopened again" '.ok == true and (.done | fromjson | .reopened) == true' "$(call "${OP[@]}" -X POST -d '{"command":"reopen D-7"}' "$U/api/act")"
+assert "the operator's dismissal: written by the server, on the data at once with the role and the note" '.ok == true and (.data.design[0] | .status == "dismissed"
+  and .dismiss_reason == "by-design" and .dismissed_by == "admin" and .dismiss_note == "The team wants | this." and (.dismissed_utc | test("^20")))' \
+  "$(call "${OP[@]}" -X POST -d '{"command":"dismiss D-7 as by-design","note":"  The team wants | this.  "}' "$U/api/act")"
+grep -q '^| D-7 | .* | by-design | admin | The team wants \\p this. |$' "$W/design/DISMISSED.md"; assert_eq "the row is in DISMISSED.md, five columns, the pipe kept apart" 0 "$?"
+grep -q '^| id | dismissed_utc | reason | by | note |$' "$W/design/DISMISSED.md"; assert_eq "the five-column header" 0 "$?"
+assert "reopened again: open on the data, no dismissal fields" '.ok == true and (.done | fromjson | .reopened) == true and (.data.design[0] | .status == "open" and .dismissed_by == null and .dismiss_note == null)' "$(call "${OP[@]}" -X POST -d '{"command":"reopen D-7"}' "$U/api/act")"
 grep -q '^| D-7 ' "$W/design/DISMISSED.md"; assert_eq "its row is gone" 1 "$?"
 assert "a category, then none" '(.done | fromjson | .category) == "layout"' "$(call "${OP[@]}" -X POST -d '{"command":"categorize D-7 layout"}' "$U/api/act")"
 # A problem's dismissal (docs/dashboard-page.md → Problems): F-<k> numbered as the page numbers it, kept by its words.
@@ -163,11 +168,29 @@ assert "a developer's dismissal of a design finding: written" '.ok == true' "$(c
 assert_eq "a developer's focus area: refused" 403 "$(code "${DV[@]}" -X POST -d '{"command":"focus Upload"}' "$U/api/act")"
 assert_eq "a viewer's dismissal of a problem: refused" 403 "$(code "${VW[@]}" -X POST -d '{"command":"dismiss F-2 as wont-fix"}' "$U/api/act")"
 assert "the operator's dismissal: F-2 is the newer problem" '.ok == true and (.done | fromjson | .dismissed == true and .title == "The upload | never ends")
-  and (.data.problems_dismissed == [{"key":"The upload | never ends|/upload","utc":.data.problems_dismissed[0].utc,"reason":"wont-fix"}])' "$(call "${OP[@]}" -X POST -d '{"command":"dismiss F-2 as wont-fix"}' "$U/api/act")"
-grep -q '^| The upload \\p never ends\\p/upload | .* | wont-fix |$' "$W/PROBLEMS.md"; assert_eq "its row in PROBLEMS.md, the pipe kept apart" 0 "$?"
+  and (.data.problems_dismissed == [{"key":"The upload | never ends|/upload","utc":.data.problems_dismissed[0].utc,"reason":"wont-fix","by":"admin","note":"Known since May."}])' "$(call "${OP[@]}" -X POST -d '{"command":"dismiss F-2 as wont-fix","note":"Known since May."}' "$U/api/act")"
+grep -q '^| The upload \\p never ends\\p/upload | .* | wont-fix | admin | Known since May. |$' "$W/PROBLEMS.md"; assert_eq "its row in PROBLEMS.md, the pipe kept apart" 0 "$?"
 assert "dismissed again: nothing new" '(.done | fromjson | .dismissed) == false' "$(call "${OP[@]}" -X POST -d '{"command":"dismiss F-2"}' "$U/api/act")"
 assert_eq "a problem the page does not show: refused" 400 "$(code "${OP[@]}" -X POST -d '{"command":"dismiss F-9"}' "$U/api/act")"
 assert "reopened: its row is gone" '(.done | fromjson | .reopened) == true and .data.problems_dismissed == []' "$(call "${OP[@]}" -X POST -d '{"command":"reopen F-2"}' "$U/api/act")"
+printf '| problem | dismissed_utc | reason |\n| --- | --- | --- |\n| First seen\\p | 2026-11-01T00:00:00Z | duplicate |\n' > "$W/PROBLEMS.md"
+assert "a row of an earlier version: read, with no role and no note" '.data.problems_dismissed == [{"key":"First seen|","utc":"2026-11-01T00:00:00Z","reason":"duplicate","by":null,"note":null}]' "$(call "${OP[@]}" "$U/api/catalog")"
+assert_eq "a note over 300 letters: refused" 400 "$(code "${OP[@]}" -X POST -d "$(jq -nc --arg n "$(printf 'x%.0s' $(seq 1 301))" '{command:"dismiss F-2", note:$n}')" "$U/api/act")"
+assert_eq "a note with a line break: refused" 400 "$(code "${OP[@]}" -X POST -d '{"command":"dismiss F-2","note":"one\ntwo"}' "$U/api/act")"
+assert_eq "a note that is no text: refused" 400 "$(code "${OP[@]}" -X POST -d '{"command":"dismiss F-2","note":{"x":1}}' "$U/api/act")"
+# The module findings (lib/dismissals.mjs): work/findings/DISMISSED.md, the same roles as a problem's dismissal.
+assert_eq "a viewer's dismissal of a module finding: refused" 403 "$(code "${VW[@]}" -X POST -d '{"command":"dismiss VAL-3"}' "$U/api/act")"
+assert "a developer's dismissal of a validation case: its role and note on the data at once" '.ok == true and (.data.findings.validation.cases[0] | .triage == "dismissed" and .status == "dismissed"
+  and .dismiss_reason == "false-positive" and .dismissed_by == "developer" and .dismiss_note == "The form refuses it later.")' \
+  "$(call "${DV[@]}" -X POST -d '{"command":"dismiss VAL-3 as false-positive","note":"The form refuses it later."}' "$U/api/act")"
+grep -q '^| VAL-3 | .* | false-positive | developer | The form refuses it later. |$' "$W/findings/DISMISSED.md"; assert_eq "its row in work/findings/DISMISSED.md" 0 "$?"
+assert "a stress check dismissed: its result stays" '(.data.findings.stress.checks[0] | .status == "fail" and .triage == "dismissed" and .dismissed_by == "admin" and .dismiss_note == null)
+  and (.data.findings.property.properties[0] | .triage == "open" and .status == "open")' "$(call "${OP[@]}" -X POST -d '{"command":"dismiss STRESS-API-2"}' "$U/api/act")"
+assert "dismissed again: nothing new" '(.done | fromjson | .dismissed) == false' "$(call "${OP[@]}" -X POST -d '{"command":"dismiss VAL-3"}' "$U/api/act")"
+assert_eq "a finding the page does not show: refused" 400 "$(code "${OP[@]}" -X POST -d '{"command":"dismiss VAL-99"}' "$U/api/act")"
+assert_eq "a reopening with a reason: not a command" 400 "$(code "${OP[@]}" -X POST -d '{"command":"reopen VAL-3 as wont-fix"}' "$U/api/act")"
+assert "the developer reopens it: open again" '(.done | fromjson | .reopened) == true and (.data.findings.validation.cases[0] | .triage == "open" and .dismissed_by == null)' \
+  "$(call "${DV[@]}" -X POST -d '{"command":"reopen VAL-3"}' "$U/api/act")"
 WORK_DIR="$W" node "$SCRIPTS/problems.mjs" dismiss F-1 >/dev/null 2>&1
 assert_eq "outside the direct session problems.mjs writes nothing" 2 "$?"
 assert_eq "a test's deletion is work for the agent, no direct action" 400 "$(code "${OP[@]}" -X POST -d '{"command":"delete #42 AC-1"}' "$U/api/act")"
@@ -200,7 +223,17 @@ assert "a job whose presser lost the role: not may" '.may == false and .role == 
 J start J-4 >/dev/null 2>&1; assert_eq "and it does not start" 2 "$?"
 J fail J-4 "$W/job.txt" >/dev/null; assert_eq "it fails, with why" 0 "$?"
 call "${OP[@]}" -X POST -d '{"email":"dev@example.com","role":"developer"}' "$U/api/people" >/dev/null
-# Notifications: the presser's own ended job for them, a run for all; read one, then all.
+# Notifications: the presser's own ended job for them, a run for all, a bug issue that moved for everyone
+# (work/catalog/bugs.json, lib/bugs.mjs); read one, then all.
+NOWU="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+jq -nc --arg t "$NOWU" '{stages:{"5301":{stage:"closed-completed",seq:2}}, events:[{issue:5301,seq:1,from:"open",to:"assigned",pr:null,item:"F-2",utc:"2020-01-01T00:00:00Z"},
+  {issue:5301,seq:2,from:"fix-merged",to:"closed-completed",pr:null,item:"F-2",utc:$t},{issue:5302,seq:1,from:"open",to:"bogus",utc:$t}]}' > "$W/catalog/bugs.json"
+r="$(call "${DV[@]}" "$U/api/notifications")"
+assert "a bug issue that moved: for everyone, its words, its problem and issue; an old one and an unknown stage are not" '[.notifications[] | select(.kind == "bug") | del(.unread)] == [{"id":"bug:5301-2","utc":"'"$NOWU"'","kind":"bug","mine":true,
+  "title":"Bug issue #5301 is closed","text":"Bug issue #5301 is closed as completed. Run its tests again on a build with the fix.","who":null,"item":"F-2","issue":5301,"stage":"closed-completed","pr":null,"ref":"#5301"}]' "$r"
+call "${DV[@]}" -X POST -d '{"id":"bug:5301-2"}' "$U/api/notifications/read" >/dev/null
+assert "a bug notification is read like any other" '(.notifications | map(select(.id == "bug:5301-2"))[0].unread) == false' "$(call "${DV[@]}" "$U/api/notifications")"
+assert "and stays unread for another person" '(.notifications | map(select(.id == "bug:5301-2"))[0].unread) == true' "$(call "${VW[@]}" "$U/api/notifications")"
 r="$(call "${DV[@]}" "$U/api/notifications")"
 assert "the ended job is the developer's, unread" '(.notifications | map(select(.id == "job:J-1"))[0] | .mine == true and .unread == true and .title == "Done: Run it again" and .item == "issue-42/AC-1") and .unread_mine == 2' "$r"
 assert "a run is under All, never mine" '.notifications | map(select(.id | startswith("run:"))) | length >= 0 and all(.mine == false)' "$r"

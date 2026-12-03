@@ -83,7 +83,8 @@ Created objects (names with `{stamp}`) stay until the run's closing `env.sh rese
 ## 3. Findings
 
 Outside every verdict, never a comment ([modules.md](modules.md) → Findings of a module); the
-dashboard's Findings view shows them, and "create issue for PROP-`<k>`" drafts one
+dashboard's Findings view shows them (a person may dismiss one there, "dismiss PROP-`<k>`": a row of
+`work/findings/DISMISSED.md`, [catalog.md](catalog.md) → **Dismissals**), and "create issue for PROP-`<k>`" drafts one
 ([skills/create-issue](../skills/create-issue/SKILL.md)) with the smallest input and its seed.
 A design property's finding — one per element and invariant, at the shrunk sample, a marked crop —
 also goes:
