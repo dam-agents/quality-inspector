@@ -107,7 +107,9 @@ list_all() {
 }
 # Of a pull request, nothing but the text `prs` reads: no comments, no write (docs/radar.md). ISSUE: the issue.
 not_pr() {
-  ISSUE="$(call "repos/$RP/issues/$1")" || exit 1
+  local rc
+  # `call`'s exit 4 (gone or locked) ends only the substitution: pass its status on.
+  ISSUE="$(call "repos/$RP/issues/$1")"; rc=$?; [ "$rc" = 0 ] || exit "$rc"
   printf '%s' "$ISSUE" | jq -e 'type == "object" and (has("pull_request") | not)' >/dev/null 2>&1 \
     || refuse "#$1 is a pull request, not an issue"
 }
@@ -222,7 +224,7 @@ case "$cmd" in
       || exit 1 ;;
   (issue)
     need_target; num "${1:-}"
-    out="$(call "repos/$RP/issues/$1")" || exit 1
+    out="$(call "repos/$RP/issues/$1")"; rc=$?; [ "$rc" = 0 ] || exit "$rc"   # 4: gone or locked
     printf '%s' "$out" | jq -e 'has("pull_request") | not' >/dev/null 2>&1 \
       || refuse "#$1 is a pull request, not an issue"
     printf '%s' "$out" | jq -c '{number, title, body, state, state_reason, author_association,

@@ -51,6 +51,12 @@ bash "$G" unlabel 7 >/dev/null; assert_eq "retest label removed while comments a
 printf -- '- issue_comments: enabled\n' >> "$WORK_DIR/CONFIG.md"
 bash "$G" comment 7 "$SANDBOX/c.md" >/dev/null; assert_eq "comment posted" 0 "$?"
 bash "$G" comment 9 "$SANDBOX/c.md" >/dev/null 2>&1; assert_eq "no comment on a pull request" 3 "$?"
+# A deleted issue: exit 4 (gone) from every command that reads it first, never 1.
+: > "$STUB_DIR/issue-77.gone"
+bash "$G" comment 77 "$SANDBOX/c.md" >/dev/null 2>&1; assert_eq "comment to a gone issue: exit 4" 4 "$?"
+bash "$G" unlabel 77 >/dev/null 2>&1; assert_eq "unlabel of a gone issue: exit 4" 4 "$?"
+bash "$G" issue 77 >/dev/null 2>&1; assert_eq "read of a gone issue: exit 4" 4 "$?"
+rm -f "$STUB_DIR/issue-77.gone"
 bash "$G" unlabel 9 >/dev/null 2>&1; assert_eq "no label removal on a pull request" 3 "$?"
 grep -E -- '-X (POST|DELETE) repos/acme/widgets/issues/9' "$STUB_DIR/gh.calls" && { echo "  assertion failed: a write reached a pull request"; FAILED=1; }
 grep -qF -- "-X POST repos/acme/widgets/issues/7/comments -F body=@$SANDBOX/c.md" "$STUB_DIR/gh.calls" \
