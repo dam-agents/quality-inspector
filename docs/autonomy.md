@@ -18,7 +18,7 @@ contract); what you found about it in `work/blockers/B-<k>.md`, written by you.
 | scope | When | What it holds |
 | --- | --- | --- |
 | `env` | `env.sh up`, `reset` or `wait`, the smoke run or the canary still fails after **Diagnosis** | every mode that installs: the new tests and queued scenarios of the issues run, the regression, discovery, security and modules runs |
-| `delivery` | the platform refuses a report's publication or its media (a served type, a refusal, an error) | `reports_due` and the scenarios' report retries |
+| `delivery` (a `--test #N` / `S-<k>` each when only those reports are refused) | the platform refuses a report's publication or its media (a served type, a refusal, an error) | the retries of the reports it names; naming none, every `reports_due` and scenario report retry |
 | `tests` (one `--test` each) | a recurring test stops before its frozen block for a cause outside the product — a capability the install lacks, a surface no test drives, a sandbox account —, triage cannot rework it, and the next build would stop it the same way | its nightly replay and its adoption retries |
 | `preflight` (stage: the mode) | a mode's pre-flight cannot build its worklist (`error`: a listing GitHub refused, a build the profile cannot name, a scan that broke) — **written by `scripts/preflight.sh` itself**, never by you; one row per mode, each failing occurrence a hit, the newest error its signature | nothing: the pre-flight tries at every occurrence, and resolves the row once that mode's worklist builds again |
 

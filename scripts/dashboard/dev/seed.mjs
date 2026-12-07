@@ -11,6 +11,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { deflateSync } from 'node:zlib';
+import { keyOf as problemKey, problemsOf } from '../../lib/problems.mjs';
 
 const W = process.argv[2];
 if (!W) { console.error('usage: seed.mjs <work dir>'); process.exit(2); }
@@ -178,19 +179,19 @@ const CASE104 = ['issue-104/AC-1', 'issue-104/AC-2'].map((k) => items.find((i) =
 // ------------------------------------------------------------------ the runs
 const runs = [];
 const PROBLEMS = {
-  emptyName: { title: 'An empty project name is saved', severity: 'high', certainty: 'high', about: ['#101 AC-2'],
+  emptyName: { title: 'An empty project name is saved', cause: 'product', owner: 'product', pre_existing: false, severity: 'high', certainty: 'high', about: ['#101 AC-2'],
     what: 'Clearing a project’s name and saving keeps the project as “Untitled”. No message shows.', where: '/projects',
     why: 'The new build stopped checking the name before it saves.', fix: 'Check the name again before saving and show “A name is required”.' },
-  boardMove: { title: 'A moved task jumps back after a reload', severity: 'high', certainty: 'high', about: ['#104 AC-2'],
+  boardMove: { title: 'A moved task jumps back after a reload', cause: 'product', owner: 'product', pre_existing: false, severity: 'high', certainty: 'high', about: ['#104 AC-2'],
     what: 'A task dragged to Done is back in To do after the page reloads.', where: '/projects/:id/board',
     why: 'The move shows on the screen but is not saved.', fix: 'Save the move when the task is dropped.' },
-  boardSlow: { title: 'The board loads slowly now and then', severity: 'low', certainty: 'medium', about: ['#104 AC-1'],
+  boardSlow: { title: 'The board loads slowly now and then', cause: 'test', owner: 'operator', pre_existing: false, severity: 'low', certainty: 'medium', about: ['#104 AC-1'],
     what: 'One of three loads of the board took more than 8 s.', where: '/projects/:id/board', why: 'Not known.', fix: 'Not known yet.' },
-  expiredLink: { title: 'An expired sign-in link still works', severity: 'high', certainty: 'high', about: ['#127 AC-2'],
+  expiredLink: { title: 'An expired sign-in link still works', cause: 'product', owner: 'product', pre_existing: false, severity: 'high', certainty: 'high', about: ['#127 AC-2'],
     what: 'A link older than 15 minutes signed the person in.', where: '/sign-in', why: 'The link’s age was not checked on build r1836.', fix: 'Fixed on build r1838: the link is refused again.' },
-  inboxDown: { title: 'The inbox does not load', severity: 'medium', certainty: 'medium', about: ['#120 AC-1'],
+  inboxDown: { title: 'The inbox does not load', cause: 'environment', owner: 'operator', pre_existing: false, severity: 'medium', certainty: 'medium', about: ['#120 AC-1'],
     what: 'The inbox shows a spinner for more than 60 s.', where: '/inbox', why: 'Not known: the product gave no error on the screen.', fix: 'Not known yet.' },
-  invitedWord: { title: 'Invited people show as “Pending”', severity: 'low', certainty: 'high', about: ['#112 AC-1'],
+  invitedWord: { title: 'Invited people show as “Pending”', cause: 'product', owner: 'product', pre_existing: false, severity: 'low', certainty: 'high', about: ['#112 AC-1'],
     what: 'The member list says “Pending” where it said “Invited”.', where: '/settings/members', why: 'The word changed in the new build. It may be on purpose.', fix: 'A person decides which word is right.' },
 };
 const counts0 = () => ({ unchanged: 0, relearned: 0, healed: 0, 'needs-review': 0, superseded: 0, flaky: 0, regression: 0, blocked: 0, drift: 0 });
@@ -223,10 +224,10 @@ for (const i of items) for (const h of i.history.filter((x) => x.run !== 'regres
   const its = items.filter((x) => x.origin.ref === ref), first = its.map((x) => x.history[0]?.value);
   const verdict = first.includes('failed') ? 'failed' : first.includes('partial') ? 'partial' : first.includes('blocked') ? 'blocked' : first.includes('inconclusive') ? 'inconclusive' : first.includes('needs-review') ? 'needs-review' : type === 'issue' ? 'verified' : 'passed';
   const probs = [];
-  if (ref === '#108') probs.push({ title: 'A file over 50 MB uploads without a message', severity: 'medium', certainty: 'high', about: ['#108 AC-2'], what: 'A 60 MB video uploaded. The issue says it must be refused with “Files can be up to 50 MB”.', where: '/tasks/:id', why: 'The size limit is not checked.', fix: 'Refuse files over 50 MB and say why.' });
-  if (ref === '#122') probs.push({ title: 'A restored project loses its members', severity: 'high', certainty: 'high', about: ['#122 AC-2'], what: 'After restore the project has no members but the owner.', where: '/projects/:id', why: 'Not known.', fix: 'Not known yet.' });
-  if (ref === 'S-5') probs.push({ title: 'A long project name covers the board', severity: 'medium', certainty: 'high', about: ['S-5 AC-1'], what: 'A 120-character name runs over the column headers.', where: '/projects/:id/board', why: 'The header does not cut long names.', fix: 'Cut the name with “…” and show it whole on hover.' });
-  if (ref === 'S-10') probs.push({ title: 'The member has no Settings → Reports path', severity: 'low', certainty: 'medium', about: ['S-10 AC-1'], what: 'Opening /settings/reports as the member goes to /settings, and the Settings tabs show no Reports. The test opened /reports instead and saw the no-access page.', where: '/settings', why: 'The tab is hidden for a member. That can be on purpose.', fix: 'Say which way is right: correct the scenario, or report a defect.' });
+  if (ref === '#108') probs.push({ title: 'A file over 50 MB uploads without a message', cause: 'product', owner: 'product', pre_existing: false, severity: 'medium', certainty: 'high', about: ['#108 AC-2'], what: 'A 60 MB video uploaded. The issue says it must be refused with “Files can be up to 50 MB”.', where: '/tasks/:id', why: 'The size limit is not checked.', fix: 'Refuse files over 50 MB and say why.' });
+  if (ref === '#122') probs.push({ title: 'A restored project loses its members', cause: 'product', owner: 'product', pre_existing: false, severity: 'high', certainty: 'high', about: ['#122 AC-2'], what: 'After restore the project has no members but the owner.', where: '/projects/:id', why: 'Not known.', fix: 'Not known yet.' });
+  if (ref === 'S-5') probs.push({ title: 'A long project name covers the board', cause: 'product', owner: 'product', pre_existing: false, severity: 'medium', certainty: 'high', about: ['S-5 AC-1'], what: 'A 120-character name runs over the column headers.', where: '/projects/:id/board', why: 'The header does not cut long names.', fix: 'Cut the name with “…” and show it whole on hover.' });
+  if (ref === 'S-10') probs.push({ title: 'The member has no Settings → Reports path', cause: 'test', owner: 'operator', pre_existing: false, severity: 'low', certainty: 'medium', about: ['S-10 AC-1'], what: 'Opening /settings/reports as the member goes to /settings, and the Settings tabs show no Reports. The test opened /reports instead and saw the no-access page.', where: '/settings', why: 'The tab is hidden for a member. That can be on purpose.', fix: 'Say which way is right: correct the scenario, or report a defect.' });
   const n = its.length;
   runs.push({ type, ref, build: h.build, utc: h.utc, counts: {}, secs: 1200 + Math.floor(rnd() * 2400), cost_usd: null, verdict, previous: null, window: null, issues: [], ui_diff: null, signals: {},
     report: `https://share.example/a/${type}-${ref.replace(/\W/g, '')}`,
@@ -324,7 +325,7 @@ const data = {
 for (const i of items) if (['failed', 'regression'].includes(i.verdict?.value)) { i.still = shotOf(i.pages[0]); i.marked = rnd() < 0.5 ? 'test' : 'agent'; i.mark_saw = i.marked === 'agent' ? 'The name field is empty, and the project was saved anyway.' : null; }
 data.found = [{ ref: '#104 AC-2', issue: 140, url: 'https://github.com/acme/tasklane/issues/140', build: NEWEST, labels: ['qa:found', 'fix:architect'], utc: iso(2 * DAY), title: 'A moved task jumps back after a reload' }];
 data.drafts = [{ id: '101-ac-2-r1841', refs: ['#101 AC-2'], title: 'An empty project name is saved', build: NEWEST, labels: ['qa:found'], utc: iso(3 * H),
-  body: '<!-- quality-inspector-found refs="#101 AC-2" build=r1841 -->\n## The problem\n\nA member can save a project with an empty name. The check did not hold: **the page says “Name is required”**.\n\n## The correct function\n\n- Given a member on the new project form\n- When the member saves it without a name\n- Then the page says “Name is required”\n\n## Steps to reproduce\n\n- Open `/projects/new` on build r1841.\n- Leave the name empty.\n- Click **Save**.\n\n## Done when\n\n- Given an empty name, When a member saves, Then the page says “Name is required”.' }];
+  body: '<!-- quality-inspector-found refs="#101 AC-2" build=r1841 -->\n## Evidence\n\n- Given a member on the new project form\n- When the member saves it without a name\n- Then the page says “Name is required”\n\n**What happened:** the project was saved with an empty name. The page did not say **“Name is required”**.\n\n**Steps to reproduce**\n\n1. Open `/projects/new` on build r1841.\n2. Leave the name empty.\n3. Click **Save**.\n\n## Assessment\n\n- Cause: product (certainty: high). The form accepts an empty name.\n- The last release r1790 shows the message, so the change is new.\n\n## Recommended fix\n\n- Make the name a required field on the new project form. Task of the developers of #101.\n\n## Done when\n\n- Given an empty name, When a member saves, Then the page says “Name is required”.\n\n## When the fix is ready\n\n- Add the label `qa:ready` to this issue.\n\n## Before this issue was written\n\n- Quality Inspector found no open issue or fix for this problem.' }];
 // ------------------------------------------------------------------ the modules (Settings) and the design findings (Product → Design)
 const modules = JSON.parse(readFileSync(join(dirname(fileURLToPath(import.meta.url)), 'seed-modules.json'), 'utf8'));
 for (const m of modules.modules) {
@@ -419,6 +420,11 @@ data.blockers = [
 for (const r of runs) for (const x of Object.values(r.rep?.results ?? {})) for (const sd of [x.c, x.b]) {
   const k = sd?.shots?.[0]?.img?.slice(1); if (sd && videos[`v${k}`]) sd.video = `v${k}`;
 }
+// The problems as catalog.mjs gives them (scripts/lib/problems.mjs): one model for both pages.
+for (const r of runs) for (const p of r.analysis?.problems ?? []) p.key = problemKey(p);
+data.problems = problemsOf(runs, items, null);
+data.problem_ids = Object.fromEntries(data.problems.map((p) => [p.key, p.id]));
+data.problems_dismissed = [];
 data.hash = createHash('sha256').update(JSON.stringify(data)).digest('hex').slice(0, 12);
 // The settings behind the modules' state, so a change from the page (the server's modules.sh set)
 // starts from the same values: each switch's bullet, the schedules as the platform listed them.

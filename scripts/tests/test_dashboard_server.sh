@@ -167,14 +167,20 @@ assert "a category, then none" '(.done | fromjson | .category) == "layout"' "$(c
 assert "a developer's dismissal of a design finding: written" '.ok == true' "$(call "${DV[@]}" -X POST -d '{"command":"dismiss D-8"}' "$U/api/act")"
 assert_eq "a developer's focus area: refused" 403 "$(code "${DV[@]}" -X POST -d '{"command":"focus Upload"}' "$U/api/act")"
 assert_eq "a viewer's dismissal of a problem: refused" 403 "$(code "${VW[@]}" -X POST -d '{"command":"dismiss F-2 as wont-fix"}' "$U/api/act")"
+# A dismissal is written by the problem's key, its fingerprint (lib/problems.mjs → keyOf): a reworded title keeps it.
+export K_UP="$(cd "$SCRIPTS/lib" && node --input-type=module -e 'import { keyOf } from "./problems.mjs"; process.stdout.write(keyOf({ title: "The upload | never ends" }))')"
 assert "the operator's dismissal: F-2 is the newer problem" '.ok == true and (.done | fromjson | .dismissed == true and .title == "The upload | never ends")
-  and (.data.problems_dismissed == [{"key":"The upload | never ends|/upload","utc":.data.problems_dismissed[0].utc,"reason":"wont-fix","by":"admin","note":"Known since May."}])' "$(call "${OP[@]}" -X POST -d '{"command":"dismiss F-2 as wont-fix","note":"Known since May."}' "$U/api/act")"
-grep -q '^| The upload \\p never ends\\p/upload | .* | wont-fix | admin | Known since May. |$' "$W/PROBLEMS.md"; assert_eq "its row in PROBLEMS.md, the pipe kept apart" 0 "$?"
+  and (.data.problems_dismissed == [{"key":env.K_UP,"utc":.data.problems_dismissed[0].utc,"reason":"wont-fix","by":"admin","note":"Known since May."}])' "$(call "${OP[@]}" -X POST -d '{"command":"dismiss F-2 as wont-fix","note":"Known since May."}' "$U/api/act")"
+grep -q "^| $K_UP | .* | wont-fix | admin | Known since May. |\$" "$W/PROBLEMS.md"; assert_eq "its row in PROBLEMS.md, by its key" 0 "$?"
 assert "dismissed again: nothing new" '(.done | fromjson | .dismissed) == false' "$(call "${OP[@]}" -X POST -d '{"command":"dismiss F-2"}' "$U/api/act")"
 assert_eq "a problem the page does not show: refused" 400 "$(code "${OP[@]}" -X POST -d '{"command":"dismiss F-9"}' "$U/api/act")"
 assert "reopened: its row is gone" '(.done | fromjson | .reopened) == true and .data.problems_dismissed == []' "$(call "${OP[@]}" -X POST -d '{"command":"reopen F-2"}' "$U/api/act")"
 printf '| problem | dismissed_utc | reason |\n| --- | --- | --- |\n| First seen\\p | 2026-11-01T00:00:00Z | duplicate |\n' > "$W/PROBLEMS.md"
 assert "a row of an earlier version: read, with no role and no note" '.data.problems_dismissed == [{"key":"First seen|","utc":"2026-11-01T00:00:00Z","reason":"duplicate","by":null,"note":null}]' "$(call "${OP[@]}" "$U/api/catalog")"
+# A row by the problem's old key (its words, `<title>|<where>`) still holds, and its reopen takes it out.
+assert "a dismissal by the old key holds" '(.done | fromjson | .dismissed == false and .reason == "already dismissed")' "$(call "${OP[@]}" -X POST -d '{"command":"dismiss F-1"}' "$U/api/act")"
+assert "its reopen takes out the old row" '(.done | fromjson | .reopened) == true and .data.problems_dismissed == []' "$(call "${OP[@]}" -X POST -d '{"command":"reopen F-1"}' "$U/api/act")"
+printf '| problem | dismissed_utc | reason |\n| --- | --- | --- |\n| First seen\\p | 2026-11-01T00:00:00Z | duplicate |\n' > "$W/PROBLEMS.md"
 assert_eq "a note over 300 letters: refused" 400 "$(code "${OP[@]}" -X POST -d "$(jq -nc --arg n "$(printf 'x%.0s' $(seq 1 301))" '{command:"dismiss F-2", note:$n}')" "$U/api/act")"
 assert_eq "a note with a line break: refused" 400 "$(code "${OP[@]}" -X POST -d '{"command":"dismiss F-2","note":"one\ntwo"}' "$U/api/act")"
 assert_eq "a note that is no text: refused" 400 "$(code "${OP[@]}" -X POST -d '{"command":"dismiss F-2","note":{"x":1}}' "$U/api/act")"
@@ -212,7 +218,10 @@ mv "$W/data.keep" "$W/catalog/data.json"
 WORK_DIR="$W" node "$SCRIPTS/problems.mjs" dismiss F-1 >/dev/null 2>&1
 assert_eq "outside the direct session problems.mjs writes nothing" 2 "$?"
 assert_eq "a test's deletion is work for the agent, no direct action" 400 "$(code "${OP[@]}" -X POST -d '{"command":"delete #42 AC-1"}' "$U/api/act")"
+printf '| P-sign-in | profile | - | - | p1 | c1 | - | in_progress | 2026-11-16T10:05:00Z |\n' >> "$W/SCENARIOS.md"
 assert "status: the lock and the issue in progress, never the session" '.lock == {owner:"agent", since:"2026-11-16T10:00:00Z"} and .issues[0].issue == 42 and (tostring | contains("sess") | not)' "$(call "${VW[@]}" "$U/api/status")"
+assert "status: a profile scenario in progress too" '[.scenarios[] | .id] == ["P-sign-in"]' "$(call "${VW[@]}" "$U/api/status")"
+grep -v '^| P-sign-in ' "$W/SCENARIOS.md" > "$W/s.tmp"; mv "$W/s.tmp" "$W/SCENARIOS.md"
 
 # Jobs (docs/dashboard-page.md → Commands): work for the model, recorded with the role; jobs.mjs the agent's side.
 job() { call "$@" -X POST -d "$(jq -nc --arg c "$CMD" '{command:$c, label:"Run it again", item:"issue-42/AC-1"}')" "$U/api/jobs"; }

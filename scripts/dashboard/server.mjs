@@ -125,8 +125,8 @@ function withConfig(modules) {
 }
 // The operator's actions on the page show at once too: a dismissal or a reopened finding from
 // work/design/DISMISSED.md and work/findings/DISMISSED.md, the collections from work/CATALOG.md, when the
-// file is newer than the data. The dismissed problems (work/PROBLEMS.md) are always the file's: the catalog
-// build does not read it.
+// file is newer than the data. The dismissed problems (work/PROBLEMS.md) are always the file's: the data's
+// copy is the catalog build's, for the static page.
 const DISMISSED = join(WORK, 'design', 'DISMISSED.md'), COLLECTIONS = join(WORK, 'CATALOG.md'), PROBLEMS = join(WORK, 'PROBLEMS.md'), NAMES = join(WORK, 'TEST-NAMES.md');
 const FINDINGS_DISMISSED = join(WORK, 'findings', 'DISMISSED.md');
 const tableOf = (text) => (text ?? '').split('\n').filter((l) => l.startsWith('|')).slice(2).map((l) => l.split('|').slice(1, -1).map((x) => x.trim()));
@@ -269,7 +269,7 @@ export function status(work) {
   const busy = (st) => st === 'in_progress' || st === 'report_pending';
   const issues = tableRows(read(join(work, 'QA.md'))).filter(([n, , , , , st]) => /^\d+$/.test(n ?? '') && busy(st))
     .map(([n, , candidate, , , st, at]) => ({ issue: +n, status: st, build: candidate && candidate !== '-' ? candidate : null, utc: at || null }));
-  const scenarios = tableRows(read(join(work, 'SCENARIOS.md'))).filter(([id, , , , , , , st]) => /^S-\d+$/.test(id ?? '') && busy(st))
+  const scenarios = tableRows(read(join(work, 'SCENARIOS.md'))).filter(([id, , , , , , , st]) => /^(?:S-\d+|P-[a-z0-9][a-z0-9-]*)$/.test(id ?? '') && busy(st))
     .map(([id, , , , , build, , st, at]) => ({ id, status: st, build: build && build !== '-' ? build : null, utc: at || null }));
   return { utc: utc(), lock, issues, scenarios };
 }

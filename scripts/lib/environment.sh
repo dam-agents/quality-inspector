@@ -176,6 +176,12 @@ cmd_keep() { # <label> [<days>]
   case "$days" in (''|*[!0-9]*) echo "env: keep: days must be a whole number" >&2; return 2;; esac
   [ "$days" -ge 1 ] && [ "$days" -le 30 ] || { echo "env: keep: days must be 1 to 30" >&2; return 2; }
   n="$(target_name)" || { echo "env: nothing to keep — the product runs in this VM (env.sh where); env.sh extend gives a kept one more days" >&2; return 1; }
+  # A night's Environment is kept for its candidate only: after a confirmation or a bisect it may
+  # still run an older build (docs/triage.md → reset, up <candidate> before keep).
+  case "$label" in (regression-*)
+    [ "${label#regression-}" = "$(awk '{print $2}' "$ENVD/UP" 2>/dev/null)" ] \
+      || { echo "env: keep: $label, but the Environment runs $(awk '{print $2}' "$ENVD/UP" 2>/dev/null || echo 'no known build') — up ${label#regression-} first" >&2; return 1; };;
+  esac
   for old in $(kept_rows | jq -r --arg l "$label" --arg n "$n" 'select(.label == $l and .name != $n) | .name'); do
     penv delete "$old" >/dev/null 2>&1 || true; kept_drop "$old"
   done

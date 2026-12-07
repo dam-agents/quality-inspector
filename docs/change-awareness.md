@@ -8,9 +8,12 @@ sanitized text, before the build ([radar.md](radar.md)).
 ## The three sources
 
 1. **What was merged — the issues.** `bash "$HOME/scripts/changes.sh" <previous> <candidate>`
-   lists every target issue closed as *completed* between the two builds' publish times,
-   with title, labels, its "Done when" text and `may_supersede` ([triage.md](triage.md) →
-   Retiring a superseded test): the product team's own statement of intended change. The
+   lists every target issue closed as *completed* between the two builds' publish times, and
+   every issue a pull request carrying `qa_label` closes that merged between them (`via_pr`, still
+   open too), with title, labels, its "Done when" text, `landed_at` and `may_supersede` ([triage.md](triage.md) →
+   Retiring a superseded test): the product team's own statement of intended change. `prs[]` adds the
+   Change radar's merged pull requests of the window, from its ledger ([radar.md](radar.md)). A failing
+   test's own window may start earlier (`changes.sh window`, [triage.md](triage.md) → Order of work step 3). The
    window is approximate (an issue closed minutes before a build may ship in the next): treat
    an issue just outside it as possibly in it.
 2. **What the UI looks like now — the UI map.** `node "$HOME/scripts/ui-inventory.mjs"
@@ -29,7 +32,7 @@ sanitized text, before the build ([radar.md](radar.md)).
    `failed_requests_new` — never one the profile's `expected_requests` names
    ([profile-contract.md](profile-contract.md)) —, `slower_pages`: load above `--perf-factor`, default 2×, and
    +1000 ms; triage: [triage.md](triage.md) → **Signals no test covers**). Two maps of one
-   build diff to nothing; anything it reports is a real change.
+   build diff to nothing; but for test data (**Building the context**), anything it reports is a real change.
 3. **What the product publishes — its CLI and API.** When the profile's `profile.json`
    names `interfaces` ([profile-contract.md](profile-contract.md)),
    `node "$HOME/scripts/iface-snapshot.mjs" <build> work/inventory/<build>` writes
@@ -42,8 +45,11 @@ sanitized text, before the build ([radar.md](radar.md)).
 
 ## Building the context
 
-Right after `env.sh up <candidate>` on a freshly reset platform (so the map holds no test
-data), before the suite runs:
+Right after `env.sh up <candidate>`, before the suite runs. The regression run does not reset
+([nested-env.md](nested-env.md) → **One running product**), so its map holds the data of earlier runs: a
+control whose text a test made — a `unique()` name, such as `qa-` and digits — comes and goes between two
+maps with no product change. Such a rename, addition or removal is never a basis ([triage.md](triage.md)
+→ Healing rules), nor a lead.
 
 ```bash
 mktemp -d /tmp/quality-inspector-context.XXXXXX   # prints this run's own folder, <ctx>
@@ -83,7 +89,7 @@ The triage ([triage.md](triage.md)) compares outcomes against these expectations
 ## Coverage
 
 ```bash
-node "$HOME/scripts/coverage.mjs" work/inventory/<build>/inventory.json work/SUITE.md work/suite/tests/{issue,scenario}-*.e2e.ts --md > work/COVERAGE.md
+node "$HOME/scripts/coverage.mjs" work/inventory/<build>/inventory.json work/SUITE.md work/suite/tests/{issue,scenario,profile}-*.e2e.ts --md > work/COVERAGE.md
 ```
 
 Without `--md` it prints the JSON (`pages[]` with `tests` and `covered`, `uncovered[]`,

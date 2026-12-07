@@ -6,7 +6,10 @@
 # regression's build interval are shown; a video with step times holds after each step (a stub page); a scenario's evidence is found by its own tag and
 # carries the judge's reading, and a verified scenario is refused; proof.json names the
 # screenshots behind each verdict on the sides that decide it, and evidence-sheet.mjs draws them
-# from the report's media/ alone, or says why there is no picture.
+# from the report's media/ alone, or says why there is no picture. Verdicts the runs or the rules do
+# not allow are refused; every entry that is not a pass, and every problem, shows Evidence, Assessment
+# and Recommended fix on the page and in the comment; a step-in is marked; the comment's markers carry
+# the verdicts' fingerprint, and `posted` finds an own comment that carries the same verdicts.
 . "$(dirname "$0")/lib.sh"
 command -v node >/dev/null || { echo "  node missing"; exit 1; }
 R="$SANDBOX/runs"
@@ -127,10 +130,10 @@ assert "evidence-sheet: a src outside media/ is never read" '.sheet == null and 
 # Error at the check (docs/reporting.md): a pass on a screen that shows an error is blocked, the
 # report quotes the message; a baseline that stopped in setup is no red and no longer "inconclusive".
 jq '.verdict = "blocked" | .acs[0] += {verdict: "blocked", baseline_blocked_reason: "setup", cause: "environment",
-  error_at_check: "the VM runner <cannot> be scheduled"}' "$SANDBOX/v.json" > "$SANDBOX/ve.json"
+  error_at_check: "the VM runner <cannot> be scheduled", expected: "The new name shows.", wrong: "The page shows an error."}' "$SANDBOX/v.json" > "$SANDBOX/ve.json"
 QI_RUNS_ROOT="$R" node "$SCRIPTS/render-report.mjs" "$SANDBOX/ve.json" "$SANDBOX/oute" >/dev/null
 he="$(cat "$SANDBOX/oute/index.html")"
-case "$he" in *'Error at the check:</b> “the VM runner &lt;cannot&gt; be scheduled”'*'the pass does not count'*) ;; *) echo "  error at the check not rendered"; FAILED=1;; esac
+case "$he" in *'<h4>Evidence</h4>'*'Error at the check</dt><dd>“the VM runner &lt;cannot&gt; be scheduled”'*'the pass does not count'*'<h4>Assessment</h4>'*) ;; *) echo "  error at the check not rendered as evidence"; FAILED=1;; esac
 case "$he" in *'in the test setup. This is not a red, so the test cannot prove the change.'*) ;; *) echo "  setup baseline reason not rendered"; FAILED=1;; esac
 case "$he" in *'stays inconclusive'*) echo "  a stopped baseline still claims inconclusive"; FAILED=1;; esac
 case "$h" in *'Error at the check'*) echo "  error at the check rendered without error_at_check"; FAILED=1;; esac
@@ -174,7 +177,8 @@ for side in cand base; do
   jq '.run.results += [{"titlePath":["#42 IN-1: the next answer comes from Fast"],"tags":["issue-42","in-1"],"status":"failed","attempts":[{"durationMs":800,
     "error":{"code":"ASSERTION_FAILED","message":"answer names Default"},"artifacts":[],"steps":[]}]}]' "$R/$side/report.json" > "$R/$side/r.tmp" && mv "$R/$side/r.tmp" "$R/$side/report.json"
 done
-jq '. + {intent_verdict: "not-met", intents: [{id:"IN-1", name:"the next answer comes from <Fast>", goal:"so that answers come faster", given:"a conversation", when:"pick Fast, then ask", then:"the answer names Fast", covers:["AC-1"], surface:"ui", testable:true, verdict:"failed", baseline_blocked_reason:null}]}' \
+jq '. + {intent_verdict: "not-met", intents: [{id:"IN-1", name:"the next answer comes from <Fast>", goal:"so that answers come faster", given:"a conversation", when:"pick Fast, then ask", then:"the answer names Fast", covers:["AC-1"], surface:"ui", testable:true, verdict:"failed", baseline_blocked_reason:null,
+  cause:"product", expected:"The answer names Fast.", wrong:"The answer names Default."}]}' \
   "$SANDBOX/v.json" > "$SANDBOX/vi.json"
 out="$(QI_RUNS_ROOT="$R" node "$SCRIPTS/render-report.mjs" "$SANDBOX/vi.json" "$SANDBOX/outi")"
 assert "intents counted apart from the ACs" '.acs == 2 and .intents == 1 and .intent_verdict == "not-met"' "$out"
@@ -202,7 +206,7 @@ hn="$(cat "$SANDBOX/outn/index.html")"
 case "$hn" in *'Noticed in passing'*'Not tested, not part of the verdict'*'a 500 &lt;error&gt; page'*'media/noticed-1-noticed.png'*) ;; *) echo "  noticed section, label, escaping or screenshot missing"; FAILED=1;; esac
 case "$hn" in *'<span class="badge ok">Verified</span>'*) ;; *) echo "  a noticed item changed the issue verdict"; FAILED=1;; esac
 grep -qx '2 noticed in passing, not tested (see evidence)' "$SANDBOX/outn/comment.md" || { echo "  noticed comment line missing"; FAILED=1; }
-grep -q '500' "$SANDBOX/outn/comment.md" && { echo "  the comment must not list what was noticed"; FAILED=1; }
+grep -v '^<!--' "$SANDBOX/outn/comment.md" | grep -q '500' && { echo "  the comment must not list what was noticed"; FAILED=1; }
 case "$h" in *'Noticed in passing'*) echo "  noticed section rendered without noticed items"; FAILED=1;; esac
 
 # Regression mode: signals no test covers are listed under "What changed", escaped, with the new map's screenshot.
@@ -238,10 +242,10 @@ cat > "$SANDBOX/r2.json" <<'J'
 J
 QI_RUNS_ROOT="$R" node "$SCRIPTS/render-report.mjs" "$SANDBOX/r2.json" "$SANDBOX/rout2" >/dev/null
 h="$(cat "$SANDBOX/rout2/index.html")"
-case "$h" in *'Regressed between</b> <code>c1.5</code> (passes) and <code>c2</code> (fails) · adjacent builds'*) ;; *) echo "  regressed_between not rendered"; FAILED=1;; esac
+case "$h" in *'<h4>Assessment</h4>'*'Regressed between</dt><dd>c1.5 (passes) and c2 (fails), adjacent builds'*) ;; *) echo "  regressed_between not rendered in the assessment"; FAILED=1;; esac
 case "$h" in *'removed flag --force'*) ;; *) echo "  interface diff not rendered"; FAILED=1;; esac
 # The agent's analysis (docs/reporting.md → The agent's analysis): above the table, escaped.
-case "$h" in *'What the agent found'*'One &lt;b&gt;regression'*'Product defect'*'>High</span> The rename does not save'*'Probable cause</dt><dd>PUT /api/projects answered 500. (certainty: high)'*'How to repair it'*'Next step:</b> Send it to the team.'*'<table>'*) ;; *) echo "  the agent's analysis missing, unescaped or below the table"; FAILED=1;; esac
+case "$h" in *'What the agent found'*'One &lt;b&gt;regression'*'Product defect'*'>High</span> The rename does not save'*'<h4>Evidence</h4><p><b>#42 AC-1</b>'*'Then</dt><dd>the new name shows'*'What the agent saw</dt><dd>The new name shows, then the old name.'*'<h4>Assessment</h4>'*'Why</dt><dd>PUT /api/projects answered 500.'*'<h4>Recommended fix</h4>'*'Fix</dt><dd>The product team repairs the save.'*'Owner</dt><dd>the product team'*'Next step:</b> Send it to the team.'*'<table>'*) ;; *) echo "  the agent's analysis missing, not Evidence → Assessment → Recommended fix, unescaped or below the table"; FAILED=1;; esac
 case "$h" in *'Pre-existing</span> The project count is wrong'*) ;; *) echo "  a pre-existing problem is not marked"; FAILED=1;; esac
 case "$h" in *'Pre-existing</span> The rename'*) echo "  a new problem is marked pre-existing"; FAILED=1;; esac
 grep -q 'What the agent found' "$SANDBOX/rout/index.html" && { echo "  a report without an analysis shows the section"; FAILED=1; }
@@ -303,5 +307,96 @@ jq '. + {environment: {url: "javascript:alert(1)"}}' "$SANDBOX/v.json" > "$SANDB
 QI_RUNS_ROOT="$R" node "$SCRIPTS/render-report.mjs" "$SANDBOX/vk2.json" "$SANDBOX/outk2" >/dev/null
 grep -q 'Examine the build yourself' "$SANDBOX/outk2/index.html" && { echo "  kept: only an https address is shown"; FAILED=1; }
 grep -q 'Examine the build yourself' "$SANDBOX/out/index.html" 2>/dev/null && { echo "  no environment: no section"; FAILED=1; }
+
+# The guards (docs/reporting.md → Verdicts): a verdict the runs or the rules do not allow is refused,
+# exit 2, the entry named, nothing written; the same file with the verdict the runs allow renders.
+mk_run base-ok passed; mk_run cand-bad failed
+rr() { QI_RUNS_ROOT="$R" node "$SCRIPTS/render-report.mjs" "$@"; }
+guard() { # <description> <jq filter on v.json> <exit> [refusal text]
+  jq "$2" "$SANDBOX/v.json" > "$SANDBOX/g.json"
+  local err rc; err="$(rr "$SANDBOX/g.json" "$SANDBOX/out" 2>&1 >/dev/null)"; rc=$?
+  assert_eq "$1" "$3" "$rc"
+  [ -z "${4:-}" ] || case "$err" in *"$4"*) ;; *) echo "  $1: the refusal does not say '$4': $err"; FAILED=1;; esac
+}
+guard "verified, baseline failed with no reason: accepted" 'del(.acs[0].baseline_blocked_reason)' 0
+guard "verified, baseline passed: refused" '.baseline_run = "base-ok"' 2 'AC-1: verified, but the baseline passed'
+guard "verified, no baseline run: refused" '.baseline_run = null' 2 'AC-1: verified, but the baseline shows not-run'
+guard "verified, baseline stopped in setup: refused" '.acs[0].baseline_blocked_reason = "setup"' 2 'the baseline stopped for setup'
+guard "verified, the candidate failed: refused" '.candidate_run = "cand-bad"' 2 'AC-1: verified, but the candidate run shows failed'
+guard "verified with an error at the check: refused" '.acs[0].error_at_check = "Something went wrong"' 2 'error at the check'
+guard "verified after a flow step-in: refused" '.acs[0].intervened = {kind: "flow", at: 2, saw: "s", did: "d"}' 2 'flow step-in'
+guard "verified after a setup step-in: accepted" '.acs[0].intervened = {kind: "setup", at: 2, saw: "s", did: "d"}' 0
+guard "failed with cause test: refused" '.verdict = "failed" | .acs[0] += {verdict: "failed", cause: "test", expected: "e", wrong: "w"}' 2 'AC-1: failed needs cause product'
+guard "failed with cause product: accepted" '.verdict = "failed" | .acs[0] += {verdict: "failed", cause: "product", expected: "e", wrong: "w"}' 0
+guard "blocked without expected and wrong: refused" '.verdict = "blocked" | .acs[0] += {verdict: "blocked", cause: null}' 2 'AC-1: blocked needs expected and wrong'
+guard "flaky without wrong: refused" '.verdict = "blocked" | .acs[0] += {verdict: "flaky", expected: "e"}' 2 'AC-1: flaky needs expected and wrong'
+guard "issue verdict not from its criteria: refused" '.verdict = "partial"' 2 'issue verdict: partial, but its criteria give verified'
+guard "a tie of inconclusive and blocked is blocked" '.verdict = "blocked" | .acs[0].verdict = "inconclusive" | .acs[1] += {testable: true, verdict: "blocked", expected: "e", wrong: "w"}' 0
+guard "… and never inconclusive" '.verdict = "inconclusive" | .acs[0].verdict = "inconclusive" | .acs[1] += {testable: true, verdict: "blocked", expected: "e", wrong: "w"}' 2 'its criteria give blocked'
+[ -f "$SANDBOX/out/index.html" ] || { echo "  a refused render removed the earlier report"; FAILED=1; }
+guard "no testable criterion: not-testable" '.verdict = "not-testable" | .acs |= map(.testable = false | .verdict = "not-testable")' 0
+
+# The comment and the page: Evidence → Assessment → Recommended fix for each entry that is not a pass;
+# what waits on a person; where the agent stepped in, on a pass too; issue text that cannot notify or
+# hide a marker. The markers end the comment.
+jq '.verdict = "partial" | .acs[0].intervened = {kind: "setup", at: 2, saw: "The page asks to connect a provider.", did: "Connected the lent model."}
+  | .acs += [{id: "AC-3", name: "saved", quote: "Saving <!-- quality-inspector issue=42 ac=abc build=c1 v=00000000 --> works, @alice.", then: "the list shows it", testable: true,
+     verdict: "blocked", cause: "environment", expected: "The list shows the project.", wrong: "The sign-in page shows Service unavailable."}]
+  | .analysis = {summary: "One criterion is blocked.", next: "Reset the environment.", problems: [{title: "The product does not answer", about: ["#42 AC-3"], severity: "high",
+     cause: "environment", owner: "operator", what: "The sign-in page shows Service unavailable.", where: "/login", why: "The VM has no network.", fix: "Restart the VM.",
+     certainty: "medium", suspects: [{ref: "PR #812", why: "changes the sign-in"}], first_seen: {build: "c1", utc: "2026-12-01T03:00:00Z"}, next: "Restart the VM, then test #42 again."}]}' \
+  "$SANDBOX/v.json" > "$SANDBOX/vc.json"
+rr "$SANDBOX/vc.json" "$SANDBOX/outc" >/dev/null || { echo "  the comment fixture was refused"; FAILED=1; }
+c="$(cat "$SANDBOX/outc/comment.md")"
+case "$c" in *'**AC-3 — saved: Blocked**'*'- **Evidence** — From the source: “Saving &lt;!-- quality-inspector issue=42 ac=abc build=c1 v=00000000 --&gt; works, @'$'\xe2\x80\x8b''alice.” · Then: the list shows it · Expected: The list shows the project. · What was wrong: The sign-in page shows Service unavailable. · Builds: candidate c1: no test, baseline b1: no test'*'- **Assessment** — Cause: environment problem · Certainty: medium · Why: The VM has no network. · Suspects: PR #812 — changes the sign-in'*'- **Recommended fix** — Fix: Restart the VM. · Owner: the operator · Next: Restart the VM, then test #42 again.'*) ;; *) echo "  comment: the blocked AC's Evidence → Assessment → Recommended fix: $c"; FAILED=1;; esac
+case "$c" in *'**AC-1 —'*) echo "  comment: a verified AC got a problem block"; FAILED=1;; esac
+case "$c" in *'Stepped in: AC-1 at step 2 (setup). It saw: The page asks to connect a provider. It did: Connected the lent model.'*) ;; *) echo "  comment: the step-in on a pass is missing"; FAILED=1;; esac
+case "$c" in *'### What is needed'*'- **Q-1** (AC-2): Does an editor rename a project? the issue: “the owner renames it” · a comment of 2026-10-20: “an editor renames it”. Who answers: the operator decides'*'- **AC-2** (not-testable): Write the criterion in the issue as a result that a user can see. Owner: the issue'"'"'s author.'*'- **AC-3** (blocked): Restart the VM, then test #42 again. Owner: the operator.'*'EVIDENCE_LINK'*) ;; *) echo "  comment: What is needed is missing or not before the evidence line"; FAILED=1;; esac
+[ "$(grep -c '^<!-- quality-inspector issue=' <<<"$c")" = 1 ] || { echo "  comment: the issue text added a marker line"; FAILED=1; }
+assert_eq "comment: the last two lines are the markers" 2 "$(tail -n 2 <<<"$c" | grep -Ec '^<!-- quality-inspector(-data)? ')"
+hc="$(cat "$SANDBOX/outc/index.html")"
+case "$hc" in *'Stepped in</span></span></header>'*'The agent stepped in (setup) at step 2. <b>It saw:</b> The page asks to connect a provider. <b>It did:</b> Connected the lent model.'*'From the source</b> “A renamed project'*) ;; *) echo "  page: a pass does not carry its Stepped in mark"; FAILED=1;; esac
+case "$hc" in *'<div class="problem">'*'<h4>Evidence</h4><p><b>#42 AC-3</b>'*'Expected</dt><dd>The list shows the project.'*'What the agent saw</dt>'*'First seen</dt><dd>c1 at 2026-12-01T03:00:00Z'*'<h4>Assessment</h4>'*'Suspects</dt><dd>PR #812 — changes the sign-in'*'<h4>Recommended fix</h4>'*'Owner</dt><dd>the operator'*'Next</dt><dd>Restart the VM, then test #42 again.'*'</div>'*) ;; *) echo "  page: the problem is not Evidence → Assessment → Recommended fix"; FAILED=1;; esac
+case "$hc" in *'id="42-ac-3"'*'<div class="eaf"><h4>Evidence</h4>'*'<h4>Assessment</h4>'*'<h4>Recommended fix</h4>'*'<div class="sides">'*) ;; *) echo "  page: the blocked AC is not Evidence → Assessment → Recommended fix, then its runs"; FAILED=1;; esac
+case "$hc" in *'<!-- quality-inspector'*) echo "  page: a quoted marker is not escaped"; FAILED=1;; esac
+# An older problem without `owner`: its cause names it (environment → the operator).
+jq '.analysis.problems[0] |= del(.owner)' "$SANDBOX/vc.json" > "$SANDBOX/vc2.json"; rr "$SANDBOX/vc2.json" "$SANDBOX/outc2" >/dev/null
+grep -q 'Owner: the operator · Next' "$SANDBOX/outc2/comment.md" || { echo "  a problem without owner does not derive it from its cause"; FAILED=1; }
+
+# The markers: the dedup marker carries the verdicts' fingerprint, the machine copy the verdicts. The same
+# verdicts give the same marker; a changed verdict on the same build a new one.
+m1="$(grep '^<!-- quality-inspector issue=' "$SANDBOX/outc/comment.md")"
+[[ "$m1" =~ ^'<!-- quality-inspector issue=42 ac=abc build=c1 v='[0-9a-f]{8}' -->'$ ]] || { echo "  marker shape: $m1"; FAILED=1; }
+d1="$(sed -n 's/^<!-- quality-inspector-data \(.*\) -->$/\1/p' "$SANDBOX/outc/comment.md")"
+assert "the machine copy carries the verdicts and the fingerprint" '.issue == 42 and .ac == "abc" and .build == "c1" and .verdict == "partial"
+  and .verdicts == {"AC-1":"verified","AC-2":"not-testable","AC-3":"blocked"} and (.v | test("^[0-9a-f]{8}$"))' "$d1"
+rr "$SANDBOX/vc2.json" "$SANDBOX/outc3" >/dev/null
+assert_eq "the same verdicts give the same marker" "$m1" "$(grep '^<!-- quality-inspector issue=' "$SANDBOX/outc3/comment.md")"
+jq '.verdict = "failed" | .acs[2] += {verdict: "failed", cause: "product"}' "$SANDBOX/vc.json" > "$SANDBOX/vc4.json"; rr "$SANDBOX/vc4.json" "$SANDBOX/outc4" >/dev/null
+m4="$(grep '^<!-- quality-inspector issue=' "$SANDBOX/outc4/comment.md")"
+[ -n "$m4" ] && [ "$m4" != "$m1" ] || { echo "  a changed verdict on the same build keeps the marker"; FAILED=1; }
+printf -- '- target_repo: acme/widgets\n- marker_prefix: qa-bot\n' > "$WORK_DIR/CONFIG.md"
+rr "$SANDBOX/vc.json" "$SANDBOX/outc5" >/dev/null
+grep -q '^<!-- qa-bot issue=42 ac=abc build=c1 v=' "$SANDBOX/outc5/comment.md" && grep -q '^<!-- qa-bot-data {' "$SANDBOX/outc5/comment.md" || { echo "  the markers do not use marker_prefix"; FAILED=1; }
+printf -- '- target_repo: acme/widgets\n' > "$WORK_DIR/CONFIG.md"
+grep -q '<!--' "$SANDBOX/s-out/comment.md" && { echo "  a scenario's channel reply carries markers"; FAILED=1; }
+
+# posted: an own comment with the marker is posted; another login's is not; a comment from before the
+# fingerprint (a marker without v=) counts only with the same verdicts in its machine copy.
+old='<!-- quality-inspector issue=42 ac=abc build=c1 -->'
+oldd() { printf '<!-- quality-inspector-data {"issue":42,"ac":"abc","build":"c1","verdicts":%s} -->' "$1"; }
+same="$(oldd '{"AC-1":"verified","AC-2":"not-testable","AC-3":"blocked"}')"; other="$(oldd '{"AC-1":"verified","AC-2":"not-testable","AC-3":"failed"}')"
+posted() { jq -n --arg b "$2" --arg u "$1" '[{id: 1, user: $u, body: $b}]' > "$SANDBOX/comments.json"; rr posted "$SANDBOX/outc" "$SANDBOX/comments.json" qa-Agent; }
+assert "posted: the own marker" '.posted == true and .by == "marker"' "$(posted qa-agent "text
+$m1")"
+assert "posted: another login's marker does not count" '.posted == false and .by == null' "$(posted someone "$m1")"
+assert "posted: a changed verdict is a new comment" '.posted == false' "$(posted qa-agent "$m4")"
+assert "posted: an older marker with the same verdicts" '.posted == true and .by == "old-marker"' "$(posted qa-agent "$old
+$same")"
+assert "posted: an older marker with other verdicts" '.posted == false' "$(posted qa-agent "$old
+$other")"
+assert "posted: an older marker without its machine copy" '.posted == false' "$(posted qa-agent "$old")"
+rr posted "$SANDBOX/outc" "$SANDBOX/comments.json" >/dev/null 2>&1; assert_eq "posted: no login is could-not-look" 2 "$?"
+rr posted "$SANDBOX/s-out" "$SANDBOX/comments.json" qa-agent >/dev/null 2>&1; assert_eq "posted: a comment without markers is an error" 2 "$?"
 
 exit $FAILED

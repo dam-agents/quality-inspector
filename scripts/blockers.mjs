@@ -18,7 +18,7 @@
 //   node blockers.mjs status           -> {"open", "held": [], "released": [], "notices": [], "env", "delivery", "tests": {<test>: <B-k>}}
 //   node blockers.mjs check            -> {"ok", "problems": []}
 //
-// <scope>: env | delivery | tests (one --test per recurring test it stops: #N, S-k, P-<slug>) | preflight. <owner>: whose
+// <scope>: env | delivery (all reports; with --test #N / S-k only those) | tests (one --test per recurring test it stops: #N, S-k, P-<slug>) | preflight. <owner>: whose
 // fix it is — agent | operator | profile | product | platform | unknown. <stage>: where it stopped, one short
 // word (up, reset, smoke, canary, upload, comment, label, replay, adopt …). The signature — the failure's key
 // line, read from <path>, the call's own `mktemp /tmp/quality-inspector-signature.XXXXXX` written with a file
@@ -109,7 +109,12 @@ function save(list) {
   writeAtomic(FILE, `${TITLE}\n\n${HEADER}\n| ${COLS.map(() => '---').join(' | ')} |\n${body.join('\n')}${body.length ? '\n' : ''}`);
 }
 const testsOf = (b) => (b.tests && b.tests !== '-' ? b.tests.split(/\s+/).filter(Boolean) : []);
-const merge = (b, tests) => { const all = [...new Set([...testsOf(b), ...tests])]; b.tests = all.length ? all.join(' ') : '-'; };
+// A delivery row that names no report holds all of them: it never narrows, and one without names widens it.
+const scoped = (scope) => scope === 'tests' || scope === 'delivery';
+const merge = (b, tests, fresh = false) => {
+  if (b.scope === 'delivery' && ((!fresh && !testsOf(b).length) || !tests.length)) { b.tests = '-'; return; }
+  const all = [...new Set([...testsOf(b), ...tests])]; b.tests = all.length ? all.join(' ') : '-';
+};
 const backoff = (hits, owner) => Math.min(owner === 'profile' ? 168 * HOUR : 24 * HOUR, HOUR * 2 ** Math.min(hits - 1, 10)) - HOUR / 4;
 function strike(b, build, ms) {
   b.hits = String((+b.hits || 0) + 1); b.build = build; b.last_utc = utc(ms); b.fp = fingerprint();
@@ -139,7 +144,7 @@ function main() {
       const scope = flag('--scope'); const owner = flag('--owner'); const stage = flag('--stage'); const build = flag('--build');
       const tests = testsArg(); const signature = sanitize(raw);
       if (!SCOPES.includes(scope)) die(`--scope is one of ${SCOPES.join(', ')}`);
-      if ((scope === 'tests') !== (tests.length > 0)) die('a tests scope names its tests (--test <id>), and only it');
+      if ((scope === 'tests' && !tests.length) || (tests.length && !scoped(scope))) die('a tests scope names its tests (--test <id>); a delivery scope may name its reports; no other scope names any');
       if (!OWNERS.includes(owner)) die(`--owner is one of ${OWNERS.join(', ')}`);
       if (!STAGE_RE.test(stage ?? '')) die('--stage <stage> is one short word');
       if (!BUILD_RE.test(build ?? '')) die('--build <build> is required');
@@ -150,7 +155,7 @@ function main() {
           && (scope === 'preflight' ? b.stage === stage : sameCause(b.signature) === sameCause(signature)));
         if (same) { if (scope === 'preflight') same.signature = signature; merge(same, tests); strike(same, build, ms); save(list); out({ id: same.id, opened: false, hits: +same.hits, retry_utc: same.retry_utc, notes: `work/blockers/${same.id}.md` }); return; }
         const b = { id: nextId(list), scope, tests: '-', owner, stage, signature, build, hits: '0', state: 'open', first_utc: utc(ms), told: '-' };
-        merge(b, tests); strike(b, build, ms); list.push(b); save(list);
+        merge(b, tests, true); strike(b, build, ms); list.push(b); save(list);
         out({ id: b.id, opened: true, hits: 1, retry_utc: b.retry_utc, notes: `work/blockers/${b.id}.md` });
       });
       break;
@@ -162,9 +167,9 @@ function main() {
       locked(() => {
         const list = load(); const b = find(list, id);
         if (b.state !== 'open') die(`${id} is ${b.state}: open it again`);
-        if (tests.length && b.scope !== 'tests') die(`${id} is not a tests blocker`);
+        if (tests.length && !scoped(b.scope)) die(`${id} is not a tests or delivery blocker`);
         if (owner) b.owner = owner;
-        merge(b, tests); strike(b, build, Date.now()); save(list);
+        if (tests.length) merge(b, tests); strike(b, build, Date.now()); save(list);
         out({ id, hits: +b.hits, retry_utc: b.retry_utc });
       });
       break;
@@ -230,7 +235,7 @@ function main() {
         if (!ID_RE.test(b.id) || ids.has(b.id)) problems.push(`${at}: not a unique B-<k>`);
         ids.add(b.id);
         if (!SCOPES.includes(b.scope)) problems.push(`${at}: scope "${b.scope}"`);
-        if ((b.scope === 'tests') !== (testsOf(b).length > 0) || testsOf(b).some((t) => !TEST_RE.test(t))) problems.push(`${at}: tests "${b.tests}"`);
+        if ((b.scope === 'tests' && !testsOf(b).length) || (testsOf(b).length && !scoped(b.scope)) || testsOf(b).some((t) => !TEST_RE.test(t))) problems.push(`${at}: tests "${b.tests}"`);
         if (!OWNERS.includes(b.owner)) problems.push(`${at}: owner "${b.owner}"`);
         if (!STATES.includes(b.state)) problems.push(`${at}: state "${b.state}"`);
         if (!TOLD.includes(b.told)) problems.push(`${at}: told "${b.told}"`);

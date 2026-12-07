@@ -77,7 +77,7 @@
   }
   details.more.me-menu .menu { left: auto; right: 0; min-width: 100%; box-sizing: border-box; }
   details.me-menu .menu .btn[aria-current="true"] { background: var(--soft); font-weight: 600; }
-  /* The bell (docs/desk-page.md → Notifications): one row per event, every row the same five facts. */
+  /* The bell (Design Desk's docs/desk-page.md → Notifications): one row per event, every row the same five facts. */
   details.bell { position: relative; }
   details.bell > summary { list-style: none; position: relative; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--r-md); cursor: pointer; color: var(--muted); }
   details.bell > summary::-webkit-details-marker { display: none; }
@@ -111,7 +111,7 @@
   #notes .note[data-g="talk"] { --c: var(--accent); } #notes .note[data-g="agent"] { --c: var(--why); } #notes .note[data-g="new"] { --c: var(--live); }
   #notes .note[data-g="design"] { --c: #e0701a; } #notes .note[data-g="ok"] { --c: var(--approved); } #notes .note[data-g="decision"] { --c: var(--decided); } #notes .note[data-g="closed"] { --c: var(--closed); }
   .intro figure.flow { margin: 16px 0 4px; }
-  /* An item's number (docs/desk.md → Links to an item): grey next to its title, so the title leads. */
+  /* An item's number (Design Desk's docs/desk.md → Links to an item): grey next to its title, so the title leads. */
   .num { color: var(--muted); font-weight: 400; font-family: var(--mono); font-size: .7em; white-space: nowrap; margin-left: .45em; }
   .row .t .num { margin-left: auto; font-size: var(--fs-micro); flex: 0 1 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; }
   .row .t > span:first-child { flex: 1 1 auto; min-width: 0; }
@@ -199,7 +199,7 @@
   /* People shows at once: its intro on top, beside it on a wide screen. */
   .btn > .ico { width: 15px; height: 15px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .btn.small > .ico { width: 13px; height: 13px; }
-  /* What a button or label does, the moment the pointer is on it (docs/desk-page.md → Tooltips). */
+  /* What a button or label does, the moment the pointer is on it (Design Desk's docs/desk-page.md → Tooltips). */
   #tip { position: fixed; z-index: 90; max-width: min(320px, calc(100vw - 16px)); padding: 8px 12px; border-radius: var(--r-sm); background: var(--ink); color: var(--bg); font-size: var(--fs-meta); line-height: 1.4; font-weight: 400; text-transform: none; letter-spacing: 0; box-shadow: var(--shadow); pointer-events: none; }
   /* "[Opens a dialog]" in a tooltip: the other theme's green (blue reads as a link), as the box is the page's ink. */
   #tip .opens { color: var(--tip-opens); font-weight: 600; }
@@ -251,7 +251,7 @@
   .row { --row-bg: var(--panel); }
   .row:hover { --row-bg: color-mix(in srgb, var(--soft) 55%, var(--panel)); background: var(--row-bg); }
   .row[aria-current="true"], .row.item:has(> .open[aria-current="true"]) { --row-bg: var(--soft); background: var(--row-bg); }
-  /* A title is bold until this person first opens the item (docs/desk-page.md → Read and unread). */
+  /* A title is bold until this person first opens the item (Design Desk's docs/desk-page.md → Read and unread). */
   .row .t { font-weight: 400; display: flex; gap: 8px; align-items: baseline; } .row.unread .t { font-weight: 600; }
   .row .s { color: var(--muted); font-size: var(--fs-meta); margin-top: 2px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .row .meta { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
@@ -322,7 +322,7 @@
   .list-more { color: var(--muted); padding: 12px; text-align: center; font-size: var(--fs-meta); }
   .empty { color: var(--muted); padding: 24px 12px; text-align: center; max-width: 60ch; margin: 0 auto; }
   /* A list's head, kept on top while the list scrolls: the tab's pages as tabs, then what
-     narrows the page's list as a segmented filter (docs/desk-page.md → Pages and filters). */
+     narrows the page's list as a segmented filter (Design Desk's docs/desk-page.md → Pages and filters). */
   .listhead { position: sticky; top: -12px; z-index: 3; margin: -12px -12px 8px; padding: 12px 12px 0; background: var(--panel); }
   .listhead:has(.subtabs) { padding-top: 2px; }
   .listhead:not(:has(.filterbar)) { padding-bottom: 4px; }
@@ -354,7 +354,7 @@
   .hint { color: var(--muted); font-size: var(--fs-meta); margin: 4px 0 0; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0 4px; align-items: center; }
   .kit-about { max-width: var(--measure); color: var(--muted); }
-  /* Product → History: a period's page (docs/desk-page.md → Product → History). */
+  /* Product → History: a period's page (Design Desk's docs/desk-page.md → Product → History). */
   .hist-filters { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin: 20px 0 4px; }
   .hist-filters .filters { max-width: 100%; overflow-x: auto; }
   .hist-foldall { display: flex; justify-content: flex-end; margin: 8px 0 -8px; }
@@ -830,7 +830,7 @@
   .people { width: 100%; border-collapse: collapse; font-size: var(--fs-ui); margin: 8px 0 4px; }
   .people th { text-align: left; font-weight: 600; color: var(--muted); font-size: var(--fs-meta); padding: 8px 12px; border-bottom: 1px solid var(--line); }
   .people td { padding: 8px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
-  /* A person's row folds open to what they did on the Desk (docs/desk.md → People). */
+  /* A person's row folds open to what they did on the Desk (Design Desk's docs/desk.md → People). */
   .people .who { all: unset; display: inline-flex; align-items: center; gap: 8px; cursor: pointer; border-radius: var(--r-sm); }
   .people .who:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .people .who .chev { width: 14px; height: 14px; color: var(--muted); transition: transform .15s ease; flex: none; }
@@ -867,13 +867,13 @@
   .kv dt { color: var(--muted); } .kv dd { margin: 0; }
   .impact ul { margin: 4px 0 12px; padding-left: 20px; } .impact li { margin-bottom: 4px; }
   .impact .link { border: 0; background: none; padding: 0; font: inherit; font-weight: 600; cursor: pointer; text-align: left; color: var(--ink); text-decoration: underline; text-decoration-thickness: 1px; text-decoration-color: color-mix(in srgb, currentColor 28%, transparent); text-underline-offset: 3px; transition: text-decoration-color .12s ease; } .impact .link:hover { text-decoration-color: currentColor; }
-  /* The browser's Back leaves the Desk (docs/desk.md → Where it works): every view keeps a way back on screen. */
+  /* The browser's Back leaves the Desk (Design Desk's docs/desk.md → Where it works): every view keeps a way back on screen. */
   .crumb { position: sticky; top: -24px; z-index: 5; margin: -24px calc(-1 * var(--pad-x)) 16px; padding: 12px var(--pad-x); background: var(--bg); border-bottom: 1px solid var(--line); display: flex; gap: 8px; align-items: center; }
   .crumb [data-copy-link] { margin-left: auto; }
   .qi-up { margin: 0 0 8px; } .qi-up .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   /* Beside the list the list is the way back: the back button shows only where the list hides. */
   @media (min-width: 861px) { .crumb [data-back] { display: none; } .crumb:not(:has([data-copy-link])) { display: none; } }
-  /* A slide of the presentation (docs/desk.md → The presentation → A slide): a thin bar, the
+  /* A slide of the presentation (Design Desk's docs/desk.md → The presentation → A slide): a thin bar, the
      picture on the stage, its comments beside it, and every picture of the item in the strip. */
   #present { position: fixed; inset: 0; z-index: 75; background: var(--bg); display: flex; flex-direction: column; }
   #present .pbar { display: flex; align-items: center; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line); }
@@ -1300,7 +1300,7 @@
   .status.req .s-row > .sent > b { color: var(--muted); font-weight: 400; font-size: var(--fs-meta); }
   .status.req .s-row > .sent .follow { margin: 0; }
   .status.req .s-row > .moves { flex: 0 1 auto; margin-left: auto; }
-  /* A request's state (docs/desk-page.md → A request's state). The stage and who has the turn; Approve and
+  /* A request's state (Design Desk's docs/desk-page.md → A request's state). The stage and who has the turn; Approve and
      Close on the right; the ways on in one row; the five stages as the box's bottom edge. The state's inks
      are the same inks as the state's dot and tag in the list, so a state reads one colour everywhere. */
   :root { --st-checking: var(--accent); --st-turn: var(--turn); --st-waiting: var(--warn); --st-approved: var(--ok); --st-closed: var(--bad); --st-decided: var(--decided); --st-bar: oklch(.38 .03 255); }
@@ -1613,7 +1613,7 @@
 
   /* Design Desk working on it now: the tag's dot pulses. */
   .tag.busy::before { background: currentColor; box-shadow: none; animation: pulse 1.2s ease-in-out infinite; }
-  /* Motion (docs/desk-page.md → Motion): short and soft, only for people who did not ask their
+  /* Motion (Design Desk's docs/desk-page.md → Motion): short and soft, only for people who did not ask their
      system for less. Dialogs rise in and fade out, menus pop, folds slide open, the chat grows
      from its button, a new message and a newly opened item rise in, a picked row eases into
      place, and a toast comes and goes. Nothing waits on an animation to work. */
@@ -1731,12 +1731,8 @@
   .qi-spark .qi-dm[data-newest] { width: 15px; height: 15px; margin-left: 3px; } .qi-spark .qi-now-l { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; margin-left: 1px; }
   @media (max-width: 720px) { .qi-runs.has-ck li { grid-template-columns: 1fr auto; } .qi-checks summary { grid-template-columns: 12px 4.5em minmax(0, 1fr); } .qi-checks .qi-ckb { padding-left: 12px; } .qi-spark { justify-content: flex-start; } .qi-runs li.rh { display: none; } }
   @media (max-width: 720px) { .qi-runs li { grid-template-columns: 1fr auto; } .qi-runs .re { grid-column: 1 / -1; } .qi-runs .rb, .qi-runs .rl { text-align: left; } }
-  /* The problem in short: four cards, each with its ink. */
-  .qi-diag-s { max-width: none; } .qi-diag { display: flex; flex-wrap: wrap; gap: 8px; }
-  .qi-diag-c { flex: 1 1 260px; min-width: 0; padding: 12px 14px; border-radius: var(--r-md); background: var(--c-soft); border-left: 4px solid var(--c); }
-  .qi-diag-c h4 { margin: 0 0 6px; display: flex; gap: 6px; align-items: center; font-size: var(--fs-meta); color: var(--c); }
-  .qi-diag-c svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
-  .qi-diag-c p { margin: 0; } .qi-diag-c[data-k="what"] { flex-basis: 100%; } .qi-diag-c[data-k="what"] p { font-size: 1.05em; }
+  /* Where to look, as a path of places; a log's lines as written. */
+  .qi-log { margin: 8px 0 0; padding: 8px 12px; max-height: 16em; overflow: auto; background: var(--soft); border-radius: var(--r-sm); font-size: var(--fs-meta); white-space: pre-wrap; }
   .qi-path { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
   .qi-path li { padding: 2px 8px; border-radius: var(--r-sm); background: var(--panel); border: 1px solid var(--line); font-size: var(--fs-meta); }
   .qi-path li + li::before { content: "→"; margin: 0 6px 0 -2px; color: var(--muted); }
@@ -2200,7 +2196,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     verified: ["Passing", "pass"], passed: ["Passing", "pass"], unchanged: ["Passing", "pass"], healed: ["Passing, repaired", "pass"], relearned: ["Passing, relearned", "pass"],
     failed: ["Failing", "fail"], regression: ["Regression", "fail"], partial: ["Partly failing", "fail"],
     flaky: ["Flaky", "look"], "needs-review": ["Needs a look", "look"], drift: ["Changed since promoted", "look"], superseded: ["Replaced", "blocked"],
-    blocked: ["Blocked", "blocked"], environment: ["Could not start", "blocked"], inconclusive: ["Inconclusive", "blocked"], "not-testable": ["Not testable", "blocked"],
+    blocked: ["Blocked", "blocked"], environment: ["Could not start", "blocked"], inconclusive: ["Inconclusive", "blocked"], "not-testable": ["Not testable", "blocked"], "not-run": ["Not run", "blocked"],
     observation: ["Observation", "none"], missing: ["No result", "none"],
   };
   const verdictOf = (v) => VERDICT[v] || (v ? [v, "none"] : ["Not run yet", "none"]);
@@ -2411,57 +2407,45 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   const runKinds = { all: "All", regression: "Nightly", issue: "Issues", scenario: "Scenarios" };
   const RUN_FILTER = { all: () => true, problems: (r) => ["fail", "look", "blocked"].includes(verdictOf(r.verdict)[1]) };
   const runList = (f = S.runFilter, p = S.runPage) => runs().filter((r) => (p === "all" || r.type === p) && RUN_FILTER[f](r));
-  // Problems: each problem the runs found, one time (by its words), plus a run that could not start.
-  // Numbered F-1, F-2 … by when it was seen first. Still there (open) follows the newest results, of any
-  // run: a run by hand counts the same as an issue's run or a night (probOpen).
+  // Problems: each problem the runs found, one time, plus a run that could not start — the catalog build's list
+  // (data `problems`, lib/problems.mjs: the same model as the old page), numbered F-1, F-2 … for good. Its
+  // `state` follows the newest decisive results of its checks, of any run: open (still there), gone (not seen
+  // now) or replaced (no check of it runs any more). A dismissal (work/PROBLEMS.md) holds by any of its keys.
+  // Data of an earlier build has no list: no problem shows until the next build.
+  let probCache = { of: null, list: [] };
   function problems() {
-    const by = new Map();
-    for (const r of runs().slice().reverse()) {
-      const found = [...(r.analysis?.problems || []).map((p) => ({ ...p })), ...(r.failure ? [{ title: "The product could not start", what: r.failure.cause, why: null, fix: r.failure.next, where: null, severity: "high", env: true }] : [])];
-      for (const p of found) {
-        const k = `${p.title}|${p.where || ""}`;
-        const had = by.get(k) || { ...p, key: k, runs: [], first: r.utc };
-        had.runs.push(r); had.last = r.utc; had.kind = r.type; had.cause = p.cause ?? had.cause ?? null;
-        // The newest run's words stand: what it saw last, not what the first run saw.
-        for (const f of ["what", "why", "fix", "severity", "certainty"]) if (p[f]) had[f] = p[f];
-        had.about = [...new Set([...(had.about || []), ...(p.about || [])])]; by.set(k, had);
-      }
-    }
-    // A problem a person dismissed (work/PROBLEMS.md, by its words) stays out of the open ones.
-    const off = new Map((D().problems_dismissed || []).map((x) => [x.key, x]));
-    // A problem keeps the number it got first (data's problem_ids, kept by the catalog build), so links and jobs
-    // keep pointing at it when old runs leave the page; a new one takes the next number.
-    const fixed = D().problem_ids || {}, top = Math.max(0, ...Object.values(fixed).map((v) => +String(v).slice(2) || 0)); let next = top;
-    return [...by.values()].map((p, n) => ({ ...p, id: /^F-\d+$/.test(fixed[p.key] || "") ? fixed[p.key] : `F-${Object.keys(fixed).length ? ++next : n + 1}`, open: probOpen(p), dismissed: off.get(p.key) || null }))
+    if (probCache.of === D() && probCache.off === D().problems_dismissed) return probCache.list;
+    const byId = new Map(runs().map((r) => [r.id, r]));
+    const off = D().problems_dismissed || [];
+    const list = (Array.isArray(D().problems) ? D().problems : []).filter((p) => p && /^F-\d+$/.test(p.id || "")).map((p) => ({ ...p, about: p.about || [], checks: p.checks || [],
+      runs: (p.runs || []).map((id) => byId.get(id)).filter(Boolean), open: p.state === "open", replaced: p.state === "replaced",
+      dismissed: off.find((x) => (p.keys || [p.key]).includes(x.key)) || null })).filter((p) => p.runs.length)
       .sort((a, b) => String(b.last).localeCompare(String(a.last)));
+    probCache = { of: D(), off: D().problems_dismissed, list }; return list;
   }
-  // The checks a problem names: one check (#42 AC-1), or all the checks of a test (#42, S-7) but its explorations.
-  const probChecks = (p) => [...new Set((p.about || []).flatMap((ref) => /^(#\d+|S-\d+|P-[a-z0-9-]+)$/.test(ref)
-    ? tests().filter((i) => i.file && i.origin?.ref === ref && i.kind !== "exploration") : [byRef(ref)].filter(Boolean)))];
-  // A result with no cause of its own (a run by hand writes none) says one by its verdict: a failure is the
-  // product's, a result to look at the test's. Blocked says nothing: the check did not get to its step.
+  // The checks a problem names (its `checks`: one check, or every check of a test but its explorations).
+  const probChecks = (p) => [...new Set((p.checks || []).map((c) => tests().find((i) => i.key === c.key)).filter(Boolean))];
+  // A result with no cause of its own: a judged one says one by its verdict — a failure is the product's, a
+  // result to look at the test's; a raw one (a run by hand, a feature run) says none: its cause is not known.
   const CAUSE_BY_VERDICT = { failed: "product", regression: "product", partial: "product", "needs-review": "test", flaky: "test" };
-  // What to do about a check that does not pass follows its cause; a failure with no cause of its own is the product's.
-  const causeOf = (i) => { const s = testState(i); return !["fail", "look", "blocked"].includes(s) ? null : i.verdict?.cause || (s === "fail" ? "product" : null); };
-  // A check of the problem still shows it: it fails on its newest result — from any run — and not for
-  // another cause (a check that now fails because the test is wrong does not keep a product defect open;
-  // a check that now fails in the product does not keep a provider that would not connect open).
-  const stillFails = (p) => (i) => { const v = i.verdict?.value; if (!["fail", "look", "blocked"].includes(verdictOf(v)[1])) return false;
-    const c = i.verdict?.cause || CAUSE_BY_VERDICT[v] || null; return !p.cause || !c || c === p.cause; };
-  // Still there: a check it names still shows it. A problem with no check (a night's, a run that could not
-  // start): the newest run of the same kind, for the same issue or scenario, still names it.
-  function probOpen(p) {
-    const its = probChecks(p);
-    if (its.length) return its.some(stillFails(p));
-    const last = p.runs.at(-1), newest = runs().find((r) => r.type === last.type && (r.type === "regression" || r.ref === last.ref));
-    return !!newest && runKey(newest) === runKey(last);
-  }
+  const RAW_RUN = new Set(["rerun", "feature"]);
+  const causeOf = (i) => { const s = testState(i), v = i.verdict; return !["fail", "look", "blocked"].includes(s) ? null : v?.cause || (RAW_RUN.has(v?.run) ? null : CAUSE_BY_VERDICT[v?.value] || null); };
+  // A product defect: only a judged failure or regression whose cause is the product (a raw result never is).
+  // A bug issue only where the cause is the product's: scripts/issue-draft.mjs refuses any other check, so the
+  // page never offers one for a test, environment or not-known cause (blocked or flaky without a cause included).
+  const productCause = (i) => causeOf(i) === "product";
+  const productRefs = (refs) => { const by = new Map(D().items.map((i) => [testNum(i), i])); return refs.filter((r) => by.has(r) && productCause(by.get(r))); };
+  const defect = (i) => { const v = i.verdict; return !!v && !RAW_RUN.has(v.run) && ["failed", "regression"].includes(v.value) && causeOf(i) === "product"; };
+  // A check of the problem still shows it (lib/problems.mjs → showing): `shows`, or no result decides it yet.
+  const stillFails = (p) => (i) => (p.checks || []).some((c) => c.key === i.key && (c.state === "shows" || c.state === "unknown"));
   // In hand: a problem still there that somebody took — a bug issue that is open or being fixed, or a job about
   // it that waits or works. A bug issue closed as fixed while the test still fails is to do again.
   const probBugs = (p) => foundFor(probRefs(p)).map((x) => [x, bugStage(x)]);
   const probInHand = (p) => probBugs(p).some(([, st]) => st.k === "reported" || st.k === "fixing") || jobsAbout([p.id, ...probRefs(p)]).some((j) => TAKES_RE.test(j.command));
   // The jobs that take a problem on: a bug issue, its draft's opening, a repair, a correction. A run again does not.
   const TAKES_RE = /^(create issue for|send issue draft|repair|correct) /;
+  // A problem's state in a word: still there, not seen now, or replaced (no test of it runs any more).
+  const probWord = (p) => (p.open ? "Still there" : p.replaced ? "Replaced" : "Not seen now");
   const PROB_FILTER = { open: (p) => p.open && !p.dismissed && !probInHand(p), hand: (p) => p.open && !p.dismissed && probInHand(p), still: (p) => p.open && !p.dismissed, gone: (p) => !p.open && !p.dismissed, dismissed: (p) => !!p.dismissed, all: () => true };
   // The tests a problem is about (#42 AC-1, S-7 AC-1 …) and the issues they came from.
   const probRefs = (p) => (p.about || []).filter((x) => /^(#\d+ (AC|IN|EX)-\d+|S-\d+ AC-\d+|P-[a-z0-9-]+ AC-\d+)$/.test(x));
@@ -2603,7 +2587,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   const whenFact = (k, iso) => (iso ? `<span><span class="k">${esc(k)}:</span> <span class="when" title="${esc(when(iso))}">${esc(dayWord(iso))}</span></span>` : "");
   const LIST_PAGE = 20;
   // A value in a row's line with its word filters the list to the rows with the same value, as on
-  // Design Desk (docs/dashboard-page.md → Lists): `test: #42 AC-1`, `issue: #42`, `build: 1.4.2`, `seen: Today`.
+  // Design Desk (its docs/desk-page.md → Lists): `test: #42 AC-1`, `issue: #42`, `build: 1.4.2`, `seen: Today`.
   // The bar on top names it, and its × shows every row again. It holds for the page it was set on;
   // a link in the value still opens.
   const pfView = () => [S.tab, S.tab === "tests" ? S.testPage : S.tab === "runs" ? S.runPage : S.tab === "product" ? S.productPage : ""].join(":");
@@ -2640,12 +2624,12 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     if (PAGE_TABS.includes(S.tab)) { list.innerHTML = ""; list.drawn = ""; return; }
     let head = "", rows = [], empty = "";
     if (S.tab === "problems") {
-      head = seg("probFilter", [["open", "To do", probList("open").length, "Still there, and nobody took it yet: no bug issue is open for it and no job works on it"], ["hand", "In hand", probList("hand").length, "Still there, and somebody took it: a bug issue is open or being fixed, or Quality Inspector works on it"], ["gone", "Not seen now", probList("gone").length, "Problems their tests no longer fail for — Run the tests again counts too"], ["dismissed", "Dismissed", probList("dismissed").length, "Problems a person decided are no problem to fix"], ["all", "All", problems().length]]);
+      head = seg("probFilter", [["open", "To do", probList("open").length, "Still there, and nobody took it yet: no bug issue is open for it and no job works on it"], ["hand", "In hand", probList("hand").length, "Still there, and somebody took it: a bug issue is open or being fixed, or Quality Inspector works on it"], ["gone", "Not seen now", probList("gone").length, "Problems their tests no longer fail for — Run the tests again counts too — and problems whose tests no longer run (Replaced)"], ["dismissed", "Dismissed", probList("dismissed").length, "Problems a person decided are no problem to fix"], ["all", "All", problems().length]]);
       // Under the title: when it was seen, the test that found it and its issue; where it is, in words, is on its page.
       // The test is the issue's or the scenario's (#42, S-22), not each of its checks: the checks are on the problem's page.
       rows = probList().map((p) => { const refs = probRefs(p), iss = [...new Set(refs.map(issueOfRef).filter(Boolean))], bug = foundFor(refs)[0], d = !bug && draftFor(refs);
         const whole = [...new Set(refs.map((r) => String(r).split(" ")[0]))];
-        return row(p.id, p.title, p.id, p.dismissed ? dot("none", "Dismissed") : dot(p.open ? (p.env ? "blocked" : "fail") : "pass", p.open ? "Still there" : "Not seen now"),
+        return row(p.id, p.title, p.id, p.dismissed ? dot("none", "Dismissed") : dot(p.open ? (p.env ? "blocked" : "fail") : p.replaced ? "none" : "pass", probWord(p)),
           [whenFact("seen", p.last), whole.length ? fact(whole.length > 1 ? "tests" : "test", whole.length > 1 ? `${refLabel(whole[0])} +${whole.length - 1}` : refLabel(whole[0]), refs.map(refLabel).join(", ")) : fact("in", RUN_KIND[p.kind]),
             iss.length ? linkFact("issue", iss[0]) : "", (() => { const impl = iss.length && sourceOf(`#${iss[0]}`) ? implementers(sourceOf(`#${iss[0]}`).origin) : []; return impl.length ? fact("implemented by", personList(impl)) : ""; })(),
             bug ? fact("bug", `#${bug.issue} · ${bugStage(bug).w}`, "The bug issue on GitHub and where it stands") : d ? fact("bug", "Draft to read", "A bug issue draft waits for a person to read it") : "",
@@ -2924,16 +2908,16 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const review = bad && i.verdict?.value === "needs-review" && /^S-\d+$/.test(whole || "");
     // The next step follows the cause: a defect gets a bug issue, a wrong test a repair, the environment a new run.
     const first = review ? correctBtn(i, r, true)
-      : cause === "product" ? bugBtn([ref], "Quality Inspector writes a draft of a bug issue for this defect, for you to read here", true)
+      : defect(i) ? bugBtn([ref], "Quality Inspector writes a draft of a bug issue for this defect, for you to read here", true)
       : cause === "test" ? cmdBtn(`repair ${ref}`, "Repair the test…", "[Opens a dialog] Quality Inspector finds the step where the test stops before its check and writes new steps up to the check. The check does not change. You accept the new steps first", true)
       : i.tier === "promotable" && whole ? cmdBtn(`promote ${whole}`, "Keep it each night", "The tests of this issue or scenario join the nightly regression", true)
       : cmdBtn(`run ${ref}`, "Run it again", "Quality Inspector runs this test on the newest build", bad);
-    const also = review ? bugBtn([ref], "The product is wrong: Quality Inspector writes a draft of a bug issue for it, for you to read here")
+    const also = review ? (cause === "product" ? bugBtn([ref], "The product is wrong: Quality Inspector writes a draft of a bug issue for it, for you to read here") : "")
       : cause && cause !== "environment" ? cmdBtn(`run ${ref}`, "Run it again", "Quality Inspector runs this test on the newest build") : "";
     const rest = [!["regression", "promotable", "retired"].includes(i.tier) && whole ? cmdBtn(`promote ${whole}`, "Keep it each night", "The tests of this issue or scenario join the nightly regression") : "",
       i.tier === "regression" && whole ? cmdBtn(`demote ${whole}`, "Stop running it each night", "The tests of this issue or scenario leave the nightly regression") : "",
       review ? cmdBtn(`run ${ref}`, "Run it again", "Quality Inspector runs this test on the newest build") : "",
-      ["fail", "look"].includes(s) && cause !== "product" ? bugBtn([ref], "Quality Inspector checks first whether an issue or a fix exists already, then writes a draft of a bug issue for this result, for you to read here") : "",
+      ["fail", "look"].includes(s) && !defect(i) && !review && cause === "product" ? bugBtn([ref], "Quality Inspector checks first whether an issue or a fix exists already, then writes a draft of a bug issue for this result, for you to read here") : "",
       ...(() => { const p = probOfCheck(i); return p ? DISMISS_WHY.map(([r, l]) => cmdBtn(`dismiss ${p.id} as ${r}`, `Dismiss ${p.id}: ${l}`, `The problem ${p.id} this check found leaves To do and In hand at once, for everybody. Open it again undoes it`)) : []; })(),
       bad && !review ? correctBtn(i, r) : "",
       (cause !== "test" || review) && bad ? cmdBtn(`repair ${ref}`, "Repair the test…", "[Opens a dialog] Quality Inspector finds the step where the test stops before its check and writes new steps up to the check. The check does not change. You accept the new steps first") : "",
@@ -2951,7 +2935,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const now = i.verdict ? `${esc(RUN_KIND[i.verdict.run] || "Run")} on build ${buildA(i.verdict.build || "?")} · ${esc(ago(i.verdict.utc))}` : "";
     const gwt = [i.given && ["Given", i.given], i.when && ["When", i.when], i.then && ["Then", i.then]].filter(Boolean);
     const inF = features().filter((f) => membersOf(f.members).includes(i)), inC = collections().filter((c) => membersOf(c.members).includes(i));
-    const mine = suiteOf(i), story = storyHtml(i), happened = happenedSect(i, s);
+    const mine = suiteOf(i), story = storyHtml(i), happened = checkEaf(i, s);
     return head(i.name || i.id, refLabel(ref), `${refLabel(ref) !== ref ? `<span class="num" title="Its name in the profile">${esc(whole)}</span> · ` : ""}${mine ? `A check of the test <button class="anchor" data-goto="tests" data-item="test:${esc(mine.key)}">${esc(text(mine.title || mine.ref))}</button>` : `${esc(text(i.origin?.title || ""))} · <button class="anchor" data-goto="product" data-item="source:${esc(whole || "")}">No test: a criterion only</button>`} · <span title="${esc(TIER_TIP[i.tier] || "")}">Kept: ${esc(TIER[i.tier] || i.tier)}</span>${i.origin?.kind === "issue" && i.origin.number ? ` · Issue ${issueA(i.origin.number)}` : ""}${probLink(i)}`, renameBtn(ref))
       + statusBox(s, w, STATE_TIP[s], actions, now)
       + stepInBox(stepInOf(i), stepInProposal(i))
@@ -3061,9 +3045,9 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     // A scenario's check that needs a person: its words were wrong (correct them), or the product is (a bug issue).
     const review = /^S-\d+$/.test(ref) ? d.find((i) => i.verdict?.value === "needs-review" && ["look", "fail", "blocked"].includes(testState(i))) : null;
     // The checks that fail because the product is wrong: one bug issue for them all, as on a problem's page.
-    const BUG_REF = /^(#\d+ (AC|IN|EX)-\d+|S-\d+ AC-\d+|P-[a-z0-9-]+ AC-\d+)$/, bugRefs = review ? [] : x.its.filter((i) => causeOf(i) === "product").map(testNum).filter((n) => BUG_REF.test(n));
+    const BUG_REF = /^(#\d+ (AC|IN|EX)-\d+|S-\d+ AC-\d+|P-[a-z0-9-]+ AC-\d+)$/, bugRefs = review ? [] : x.its.filter(defect).map(testNum).filter((n) => BUG_REF.test(n));
     const bug = bugBtn(bugRefs, bugRefs.length > 1 ? `Quality Inspector writes a draft of one bug issue for the ${bugRefs.length} failing checks, for you to read here` : "Quality Inspector writes a draft of a bug issue for the failing check, for you to read here", true);
-    const actions = [review ? correctBtn(review, runOf(review, review.verdict), true) + bugBtn([testNum(review)], "The product is wrong: Quality Inspector writes a draft of a bug issue for it, for you to read here") : bug,
+    const actions = [review ? correctBtn(review, runOf(review, review.verdict), true) + (productCause(review) ? bugBtn([testNum(review)], "The product is wrong: Quality Inspector writes a draft of a bug issue for it, for you to read here") : "") : bug,
       x.tier === "promotable" ? cmdBtn(`promote ${ref}`, "Keep it each night", "The test joins the nightly regression", !review && !bug) : cmdBtn(`run ${ref}`, "Run it again", "Quality Inspector runs the whole test on the newest build", bad && !review && !bug),
       x.tier === "promotable" ? cmdBtn(`run ${ref}`, "Run it again", "Quality Inspector runs the whole test on the newest build") : "",
       lastRun ? `<button class="btn" data-goto="runs" data-item="${esc(lastRun.id)}" title="The newest run of this test: its steps, the screenshots and the video">Report ${esc(lastRun.id)}</button>` : "",
@@ -3233,7 +3217,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   function reqActs(a, sc, its, run) {
     const bad = its.filter((i) => ["fail", "look", "blocked"].includes(testState(i)));
     const review = bad.find((i) => i.verdict?.value === "needs-review");
-    const refs = bad.map(testNum).filter((n) => /^S-\d+ AC-\d+$/.test(n));
+    const refs = bad.filter(productCause).map(testNum).filter((n) => /^S-\d+ AC-\d+$/.test(n));
     const turned = sc && /^S-\d+$/.test(sc.id || "") && sc.status === "rejected";
     return [review ? correctBtn(review, runOf(review, review.verdict), true) : turned ? cmdBtn(`correct ${sc.id}`, "Correct the scenario…", "Say what the scenario should expect. Quality Inspector writes its criteria again and runs it", true) : "",
       refs.length ? bugBtn(refs, "Quality Inspector checks first whether an issue or a fix exists already, then writes a draft of a bug issue for the failing checks, for you to read here", !review) : "",
@@ -3304,11 +3288,11 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const KTIP = { check: "Quality Inspector looks at the newest build and writes down what the product does", confirm: "The behaviour becomes a requirement of yours: the warning closes", retire: "The rule goes to the history, with nothing in its place: the warning closes" };
     const warn = [
       ...w.conflicts.map((c) => `<li data-w="fail"><b>The product does not do what was last asked.</b> ${kRuleA(c.id)} — ${kStatement(kRule(c.id) || c)}<br><span class="k">Asked by</span> ${kSource(c.source)}. ${kSeen(kRule(c.id) || {})}.${c.tests?.length ? "" : " No test checks it yet."}`
-        + acts([bugBtn(testsOfRule(c.id), "Quality Inspector checks first whether an issue or a fix exists already, then writes a draft of a bug issue: the product does not do what this rule asks", true), cmdBtn(`check ${c.id}`, "Check it now", KTIP.check), cmdBtn(`retire ${c.id}`, "It no longer holds", KTIP.retire)]) + `</li>`),
+        + acts([bugBtn(productRefs(testsOfRule(c.id)), "Quality Inspector checks first whether an issue or a fix exists already, then writes a draft of a bug issue: the product does not do what this rule asks", true), cmdBtn(`check ${c.id}`, "Check it now", KTIP.check), cmdBtn(`retire ${c.id}`, "It no longer holds", KTIP.retire)]) + `</li>`),
       ...w.outdated.map((o) => `<li data-w="look"><b>A test checks an old version of the requirement.</b> ${kTest(o.test)} checks ${kRuleA(o.rule)}, which ${o.by.map(kRuleA).join(", ") || "a newer rule"} replaced${o.source?.length ? ` (asked by ${o.source.map(kSource).join(", ")})` : ""}.`
         + acts([cmdBtn(`repair ${o.test}`, "Repair the test…", "[Opens a dialog] Quality Inspector changes the test to check the newer rule. Nothing changes before you accept its proposal", true)]) + `</li>`),
       ...w.still_old.map((o) => `<li data-w="look"><b>The product still does what an older requirement asked.</b> ${kRuleA(o.id)} — ${kStatement(kRule(o.id) || o)} — was replaced by ${o.by.map(kRuleA).join(", ")}, but ${kSeen(kRule(o.id) || {}, true)} still showed the old behaviour.`
-        + acts([bugBtn(o.by.flatMap(testsOfRule), "Quality Inspector checks first whether an issue or a fix exists already, then writes a draft of a bug issue: the product still does the old behaviour", true), cmdBtn(`check ${o.id}`, "Check it now", KTIP.check)]) + `</li>`),
+        + acts([bugBtn(productRefs(o.by.flatMap(testsOfRule)), "Quality Inspector checks first whether an issue or a fix exists already, then writes a draft of a bug issue: the product still does the old behaviour", true), cmdBtn(`check ${o.id}`, "Check it now", KTIP.check)]) + `</li>`),
       ...w.unasked.map((u) => `<li data-w="look"><b>Nobody asked for this.</b> ${kRuleA(u.id)} — ${kStatement(kRule(u.id) || u)}. No issue, pull request or scenario asks for it.`
         + acts([cmdBtn(`confirm ${u.id}`, "It is on purpose", KTIP.confirm), cmdBtn(`retire ${u.id}`, "It no longer holds", KTIP.retire)]) + `</li>`)];
     const changes = rules.slice().sort((a, b) => b.added_utc.localeCompare(a.added_utc)).map((r) => `<li><span class="when">${esc(day(r.added_utc))}</span> ${r.supersedes.length ? `${r.supersedes.map(kRuleA).join(", ")} → ${kRuleA(r.id)}` : kRuleA(r.id)} · ${r.state === "unspecified" ? "seen in the product, nobody asked" : r.supersedes.length ? "changed by" : "asked by"} ${r.state === "unspecified" ? "" : kSource(r.source)}${r.state === "retired" ? ` <span class="chip tag">Retired</span>` : ""}<br><span class="k">${kStatement(r)}</span></li>`);
@@ -3607,7 +3591,9 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const c = Object.entries(r.counts || {}).filter(([, n]) => n);
     const a = r.analysis, rep = r.rep?.results || {};
     const playsHere = Object.values(rep).some((x) => x?.c?.video || x?.b?.video);
-    const video = !playsHere && safeUrl(r.report) ? `<a class="btn" href="${safeUrl(r.report)}" target="_blank" rel="noopener noreferrer" title="The videos of this run are no longer kept here. Its report, in a new tab, keeps them.">The report with the videos ↗</a>` : "";
+    // One report artifact an issue: the link of an older run opens the newest report, not this run's (data `report_newer`).
+    const video = !playsHere && safeUrl(r.report) ? (r.report_newer ? `<a class="btn" href="${safeUrl(r.report)}" target="_blank" rel="noopener noreferrer" title="The videos of this run are no longer kept here. The link opens the newest report of this ${r.type === "scenario" ? "scenario" : "issue"}, of a later run: not this run's videos.">The newest report ↗</a>`
+      : `<a class="btn" href="${safeUrl(r.report)}" target="_blank" rel="noopener noreferrer" title="The videos of this run are no longer kept here. Its report, in a new tab, keeps them.">The report with the videos ↗</a>`) : "";
     // What to do with a result that is not a pass, as on its test's page, while it is the test's newest:
     // in the status box when one result of the run is such, else at each result.
     const actsOf = (i, es) => (i && ["fail", "look", "blocked"].includes(es) && i.verdict?.utc === r.utc ? testActions(i) : null);
@@ -3617,7 +3603,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
       return `<details class="qi-res" data-key="${esc(e.key)}"${es === "fail" || es === "look" || es === "blocked" ? " open" : ""}><summary><span class="t">${esc(i?.name || e.key)}</span><span class="num">${esc(i ? testLabel(i) : "")}</span>${dot(es, ew)}${stw(es, ew)}${stepInChip(e.intervened)}</summary>`
         // An older result: what the check shows now, so the page does not read as the check's state today.
         + `<div class="qi-res-b">${i?.verdict?.utc && i.verdict.utc !== r.utc ? (() => { const [nw, ns] = verdictOf(i.verdict.value), nr = runOf(i, i.verdict);
-          return `<p class="qi-now k">This is an older result. Now: ${dot(ns, nw)} <b>${esc(nw)}</b> in ${nr ? `<button class="anchor" data-goto="runs" data-item="${esc(`${nr.id}@${i.key}`)}">${esc(nr.id)}</button>` : esc(RUN_KIND[i.verdict.run] || "a run")}, build ${buildA(i.verdict.build || "?")} · ${esc(dayWord(i.verdict.utc))}</p>`; })() : ""}${stepInBox(e.intervened, i ? stepInProposal(i) : null)}${upkeepBox(i)}${["fail", "look", "blocked"].includes(es) ? failView(i, x?.c ? { r, x: x.c, e, res: x } : null, i && i.verdict?.utc === r.utc, "", e.why || "") + (e.why && !i ? `<p class="qi-note"><b>The agent's note:</b> ${esc(e.why)}</p>` : "") : e.why ? `<p>${esc(e.why)}</p>` : ""}${ta && badOnes.length > 1 ? `<div class="actions">${ta.first}${ta.also}${more(ta.rest)}</div>` : ""}${i || (bad && (x?.c?.video || x?.b?.video)) ? `<p class="k qi-res-links">${bad ? [[x?.c, "New build", r.build], [x?.b, "Last release", r.baseline]].filter(([y]) => y?.video).map(([y, t, b]) => videoBtn(y, i?.name || e.key, t, b)).join("") : ""}${i ? `<button class="anchor" data-goto="tests" data-item="${esc(i.key)}">Open the test</button>` : ""}</p>` : ""}`
+          return `<p class="qi-now k">This is an older result. Now: ${dot(ns, nw)} <b>${esc(nw)}</b> in ${nr ? `<button class="anchor" data-goto="runs" data-item="${esc(`${nr.id}@${i.key}`)}">${esc(nr.id)}</button>` : esc(RUN_KIND[i.verdict.run] || "a run")}, build ${buildA(i.verdict.build || "?")} · ${esc(dayWord(i.verdict.utc))}</p>`; })() : ""}${stepInBox(e.intervened, i ? stepInProposal(i) : null)}${upkeepBox(i)}${["fail", "look", "blocked"].includes(es) ? entryEaf(i, r, e, x) : e.why ? `<p>${esc(e.why)}</p>` : ""}${ta && badOnes.length > 1 ? `<div class="actions">${ta.first}${ta.also}${more(ta.rest)}</div>` : ""}${i || (bad && (x?.c?.video || x?.b?.video)) ? `<p class="k qi-res-links">${bad ? [[x?.c, "New build", r.build], [x?.b, "Last release", r.baseline]].filter(([y]) => y?.video).map(([y, t, b]) => videoBtn(y, i?.name || e.key, t, b)).join("") : ""}${i ? `<button class="anchor" data-goto="tests" data-item="${esc(i.key)}">Open the test</button>` : ""}</p>` : ""}`
         + (x ? (bad ? `<details class="qi-fold"><summary>The steps on the new build and on the last release</summary><div class="qi-sides">${sideHtml(x.c, "New build", r.build, i?.name, e.intervened?.at, Math.max(stepsMs(x.c), stepsMs(x.b)))}${sideHtml(x.b, "Last release", r.baseline, i?.name, null, Math.max(stepsMs(x.c), stepsMs(x.b)))}</div></details>`
           : `<div class="qi-sides">${sideHtml(x.c, "New build", r.build, i?.name, e.intervened?.at, Math.max(stepsMs(x.c), stepsMs(x.b)))}${sideHtml(x.b, "Last release", r.baseline, i?.name, null, Math.max(stepsMs(x.c), stepsMs(x.b)))}</div>`) : `<p class="k">The steps and screenshots of this test are not on the page. ${video ? "The full report has them." : ""}</p>`)
         + `</div></details>`;
@@ -3625,13 +3611,54 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     return head(runTitle(r), r.id, `${esc(when(r.utc))} · build ${buildA(r.build || "?")}${r.baseline ? ` against the last release ${esc(r.baseline)}` : ""}`, "", runUp(r))
       + statusBox(s, w, STATE_TIP[s], (badOnes.length === 1 ? badOnes[0].first + badOnes[0].also : "") + video + (badOnes.length === 1 ? more(badOnes[0].rest) : ""), [r.trigger?.why && esc(r.trigger.why), r.secs && `took ${Math.round(r.secs / 60)} min`].filter(Boolean).join(" · "))
       + (a?.summary ? `<p class="lead">${esc(a.summary)}</p>` : "")
+      + (a?.next ? `<p><b>First action:</b> ${esc(a.next)}</p>` : "")
+      + (r.earlier_criteria ? `<p class="k">This run tested earlier criteria of ${esc(r.ref || "")}: the criteria changed after it, so its results are not results of the criteria now.</p>` : "")
       + sinceBefore(r)
       + sect("Counts", c.length ? `<div class="qi-counts">${c.map(([k, n]) => `<span class="chip tag ${TAG_INK[verdictOf(k)[1]] || ""}">${esc(verdictOf(k)[0])} · ${n}</span>`).join("")}</div>` : "")
       + sect("Why it could not start", r.failure ? `<dl class="qi-gwt"><dt>Cause</dt><dd>${esc(r.failure.cause)}</dd><dt>Tried</dt><dd>${esc(r.failure.repair || "")}</dd><dt>Next</dt><dd>${esc(r.failure.next || "")}</dd></dl>` : "")
-      + sect("Problems found", a?.problems?.length ? `<ul class="qi-list">${a.problems.map((p) => { const f = problems().find((x) => x.key === `${p.title}|${p.where || ""}`); const st = f ? (f.dismissed ? "Dismissed" : !f.open ? "Not seen now" : probInHand(f) ? "In hand" : "To do") : "";
+      + sect("Problems found", a?.problems?.length ? `<ul class="qi-list">${a.problems.map((p) => { const f = problems().find((x) => x.key === p.key); const st = f ? (f.dismissed ? "Dismissed" : !f.open ? probWord(f) : probInHand(f) ? "In hand" : "To do") : "";
         return `<li>${f ? `<button class="anchor" data-goto="problems" data-item="${esc(f.id)}"><b>${esc(p.title)}</b> <span class="num">${esc(f.id)}</span></button>` : `<b>${esc(p.title)}</b>`} — ${esc(p.what || "")}${(p.about || []).length ? ` <span class="k">· ${esc(p.about.map(refLabel).join(", "))}</span>` : ""}${st ? ` <span class="k">· now: ${esc(st)}</span>` : ""}</li>`; }).join("")}</ul>` : "")
       + sect(`Checks · ${(r.entries || []).length}`, results)
       + sect("Issues in this build", r.issues?.length ? `<ul class="qi-list">${r.issues.map((x) => `<li>${issueA(x.number, `#${x.number} ${text(x.title)}`.trim())}</li>`).join("")}</ul>` : "");
+  }
+  // Every problem and every check that does not pass in three parts, in this order (docs/dashboard-page.md →
+  // Evidence, assessment, fix): what the runs saw — the mechanical facts first, as written —, then Quality
+  // Inspector's judgement, then what repairs it, whose task it is and the first action.
+  const OWNER_WORD = { product: "The product team", operator: "The operator", profile: "The owner of the product profile", agent: "Quality Inspector, in its next run" };
+  const CERTAINTY_WORD = { high: "High: the evidence shows it directly", medium: "Medium: it agrees with the evidence, another reason is possible", low: "Low: a hypothesis to examine" };
+  const NOT_RUN_WHY = { held: "a blocker holds it", drift: "its kept check changed since it was kept", budget: "the night ran out of time", quarantined: "it is set aside: it was unstable", skipped: "the night skipped it" };
+  const causeWord = (c) => CAUSE_WORD[c] || ["Cause not known", "The run did not show what made it fail. Run it again, or examine its steps."];
+  const factDl = (rows) => { const r = rows.filter(([, v]) => v); return r.length ? `<dl class="qi-gwt qi-facts">${r.map(([k, v, tip]) => factRow(k, v, tip)).join("")}</dl>` : ""; };
+  const eafHtml = (ev, as, fx) => sect("Evidence", ev) + sect("Assessment", as) + sect("Recommended fix", fx);
+  const suspectsHtml = (xs) => ((xs || []).length ? `<ul class="qi-list">${xs.map((x) => `<li>${/^#\d+$/.test(x.ref || "") ? issueA(x.ref.slice(1)) : esc(x.ref || "")}${x.why ? ` — ${esc(x.why)}` : ""}</li>`).join("")}</ul>` : "");
+  const betweenHtml = (rb) => (rb ? `It passed on build ${buildA(rb.from)} and fails on build ${buildA(rb.to)}${rb.builds_between == null ? "" : rb.builds_between ? ` · ${esc(String(rb.builds_between))} builds between them were not tested` : " · no build between them"}` : "");
+  const sideWord = (x) => (x ? (x.st === "missing" ? "no steps kept" : x.st === "no-test" ? "no test" : verdictOf(x.st)[0].toLowerCase()) : "");
+  // A check's newest result: its run and its entry (with the sides when the report is on the page).
+  const newestEntry = (i) => { const got = newestRep(i); if (got && i.verdict?.utc === got.r.utc) return got;
+    const r = runOf(i, i.verdict), e = r && (r.entries || []).find((y) => y.key === i.key); return r && e ? { r, e, res: r.rep?.results?.[i.key] || null } : got; };
+  // The mechanical facts of one result: the criterion's words, the error at the check, each side's result,
+  // why the baseline stopped, a test the night did not run.
+  function resultFacts(i, got, { result = true } = {}) {
+    const e = got?.e || {}, r = got?.r, res = got?.res;
+    return [["Criterion", i?.quote || i?.then ? `${i.quote ? `“${esc(i.quote)}”` : ""}${i.quote && i.then ? "<br>" : ""}${i.then ? `<span class="k">Then</span> ${esc(i.then)}` : ""}` : "", "The frozen criterion: the issue's or the scenario's own words"],
+      ["Error at the check", e.error_at_check ? `“${esc(e.error_at_check)}”` : "", "The message on the screen at the check, as the product wrote it"],
+      ["Builds", r ? `New build ${buildA(r.build || "?")}${res?.c ? `: ${esc(sideWord(res.c))}` : `: ${esc(verdictOf(e.value)[0].toLowerCase())}`}${r.baseline ? ` · last release ${buildA(r.baseline)}${res?.b ? `: ${esc(sideWord(res.b))}` : ""}` : ""}` : ""],
+      ["Last release", e.baseline_blocked_reason ? `The test stopped before its check (${esc(human(e.baseline_blocked_reason))})` : ""],
+      ["Not run", e.value === "not-run" || e.reason ? `${esc(NOT_RUN_WHY[e.reason] || "the night did not run it")}${e.why ? ` — ${esc(e.why)}` : ""}` : ""],
+      ["Result", r && result ? `${runA(r, `report ${r.id}`)} · ${esc(RUN_KIND[r.type] || "Run")} · ${esc(dayWord(r.utc))}` : ""]];
+  }
+  // One result of a run's report that is not a pass, in the three parts (the check's page has them at length).
+  function entryEaf(i, r, e, x) {
+    const p = probOf(r, i), notRun = e.value === "not-run" || (e.value === "drift" && e.reason);
+    const cause = e.cause || (RAW_RUN.has(r.type) ? null : CAUSE_BY_VERDICT[e.value]) || null, [cw, ctip] = causeWord(cause), [fw, fo] = FIX_BY_CAUSE[cause || "unknown"];
+    const ev = factDl(i ? resultFacts(i, { r, e, res: x }, { result: false }) : []) + failView(i, x?.c ? { r, x: x.c, e, res: x } : null, i && i.verdict?.utc === r.utc, "", e.why || "")
+      + (e.why && !i ? `<p class="qi-note"><b>The agent's note:</b> ${esc(e.why)}</p>` : "");
+    const as = notRun ? factDl([["Result", "No result decides it: a test that did not run never counts as a pass."]])
+      : factDl([["Cause", `<b>${esc(cw)}</b> <span class="k">— ${esc(e.cause_inherited ? "From its last judged result: a run by hand does not judge a cause." : ctip)}</span>`], ["Why", esc(p?.why || "")],
+        ["Certainty", esc(p ? CERTAINTY_WORD[p.certainty] || "" : "")], ["Regressed between", betweenHtml(e.regressed_between)], ["Suspects", suspectsHtml(e.suspects || p?.suspects)]]);
+    const fx = notRun ? factDl([["What repairs it", esc(NOT_RUN_FIX[e.reason] || NOT_RUN_FIX.skipped)]])
+      : factDl([["What repairs it", esc(p?.fix || fw)], ["Whose task", esc(OWNER_WORD[p ? p.owner || fo : fo] || "")]]);
+    return `<h4>Evidence</h4>${ev}<h4>Assessment</h4>${as}<h4>Recommended fix</h4>${fx}`;
   }
   function renderProblem(p) {
     const about = probRefs(p), iss = [...new Set(about.map(issueOfRef).filter(Boolean))];
@@ -3643,54 +3670,85 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const bugRefs = about.length ? about : its.map(testNum).filter((n) => /^(#\d+ (AC|IN|EX)-\d+|S-\d+ AC-\d+|P-[a-z0-9-]+ AC-\d+)$/.test(n));
     const lastRun = p.runs.at(-1), hand = p.open && !p.dismissed && probInHand(p);
     const dismiss = DISMISS_WHY.map(([r, l]) => cmdBtn(`dismiss ${p.id} as ${r}`, `${l}`, "It leaves To do and In hand at once, for everybody, and goes to Dismissed. Open it again undoes it")).filter(Boolean);
+    // The first action follows the cause: a bug issue only for a product defect.
+    const fixRef = (now.length ? now : its).map(testNum)[0];
     const actions = p.dismissed ? cmdBtn(`reopen ${p.id}`, "Open it again", "It shows among the open problems again", true)
-      : [bugBtn(bugRefs, "Quality Inspector checks first whether an issue or a fix exists already, then writes a draft of one bug issue for this problem, for you to read here", p.open && !hand),
-        again.length ? cmdBtn(`run ${again.join(", ")}`, "Run the tests again", now.length ? "Quality Inspector runs the tests that still fail on the newest build" : "Quality Inspector runs the tests that found it on the newest build") : "",
+      : [p.cause === "test" && p.open && !hand && fixRef ? cmdBtn(`repair ${fixRef}`, "Repair the test…", "[Opens a dialog] Quality Inspector finds the step where the test stops before its check and writes new steps up to the check. The check does not change. You accept the new steps first", true) : "",
+        p.cause === "product" ? bugBtn(bugRefs, "Quality Inspector checks first whether an issue or a fix exists already, then writes a draft of one bug issue for this problem, for you to read here", p.open && !hand) : "",
+        again.length ? cmdBtn(`run ${again.join(", ")}`, "Run the tests again", now.length ? "Quality Inspector runs the tests that still fail on the newest build" : "Quality Inspector runs the tests that found it on the newest build", p.open && !hand && !["product", "test"].includes(p.cause)) : "",
         lastRun ? `<button class="btn" data-goto="runs" data-item="${esc(runKey(lastRun))}" title="The newest run that found it: its steps, its screens and its video">Report ${esc(lastRun.id || "")}</button>` : "",
         dismiss.length ? `<details class="more"><summary class="btn" title="It is no problem to fix: say why. It leaves the open problems for everybody">Dismiss…</summary><div class="menu">${dismiss.join("")}</div></details>` : ""].join("");
     const li = (i) => `<li><button class="anchor" data-goto="tests" data-item="${esc(i.key)}">${esc(i.name || i.id)} <span class="num">${esc(testLabel(i))}</span></button> ${dot(testState(i), verdictOf(i.verdict?.value)[0])}${i.verdict?.utc ? ` · ${esc(day(i.verdict.utc))}` : ""}</li>`;
     const testsOf = (p.open ? now : its).map(li).join("") || about.filter((ref) => !byRef(ref)).map((ref) => `<li><span class="num">${esc(refLabel(ref))}</span></li>`).join("");
     const passing = p.open && fine.length ? `<p class="k">Passing now, so not shown here: ${fine.map((i) => `<button class="anchor" data-goto="tests" data-item="${esc(i.key)}">${esc(testLabel(i))}</button>`).join(", ")}.</p>` : "";
     const firstRun = p.runs[0];
+    const status = p.dismissed ? statusBox("none", "Dismissed", `${p.dismissed.by ? `${/^[aeiou]/i.test(p.dismissed.by) ? "An" : "A"} ${p.dismissed.by}` : "A person"} dismissed it: ${(DISMISS_WHY.find(([r]) => r === p.dismissed.reason) || [, "no reason given"])[1].toLowerCase()}.${p.dismissed.note ? ` “${p.dismissed.note}”` : ""}`, actions, `dismissed ${esc(ago(p.dismissed.utc))}${p.dismissed.by ? ` by ${esc(p.dismissed.by)}` : ""}${p.dismissed.note ? ` · “${esc(p.dismissed.note)}”` : ""}`)
+      : statusBox(p.open ? (hand ? "look" : p.env ? "blocked" : "fail") : p.replaced ? "none" : "pass", p.open ? (hand ? "In hand" : "Still there") : probWord(p),
+        p.open ? (hand ? "Its newest results still show it, and somebody took it: a bug issue is open or being fixed, or Quality Inspector works on it." : "Its newest results still show it, and nobody took it yet.")
+          : p.replaced ? "No test of it runs any more: its tests were retired, replaced by a newer issue, or deleted." : its.length ? "Its newest results do not show it: the tests that found it pass now." : "The newest run of its kind did not find it again.", actions, plural(p.runs.length, "run", "runs") + " found it");
+    // Evidence: the facts of the newest result of its first check, then what the run saw, then the screens and steps.
+    const first = (p.open ? now : its)[0], got = first ? newestEntry(first) : null, e = got?.e || {};
+    const seen = p.first_seen || (firstRun ? { build: firstRun.build, utc: p.first } : null);
+    const evidence = factDl([...(first ? resultFacts(first, got) : []),
+      ["Where", p.where ? wherePath(p.where) : ""], ["Stage", p.env && p.stage ? esc(p.stage) : ""], ["Tried", p.env && p.tried ? esc(p.tried) : ""],
+      ["First seen", seen ? `build ${buildA(seen.build || "?")}${seen.utc ? ` · ${esc(when(seen.utc))}` : ""}` : ""],
+      ["How often", `${plural(p.runs.length, "run", "runs")} found it${its.length ? ` · ${now.length} of ${its.length} ${its.length === 1 ? "check fails" : "checks fail"} now` : ""}`]])
+      + (p.env && (p.evidence || []).length ? `<pre class="qi-log">${esc(p.evidence.join("\n"))}</pre>` : "")
+      + (p.what ? `<p><b>What the run saw:</b> ${esc(p.what)}</p>` : "")
+      + (p.open ? probWalk(p, its.length ? now : about.map(byRef).filter(Boolean), runs())
+        : probWalk(p, its.length ? its : about.map(byRef).filter(Boolean), p.runs.slice().reverse(), true));
+    const [cw, ctip] = causeWord(p.cause);
+    const assessment = (lastRun ? `<p class="k qi-from">Quality Inspector's judgement from ${runA(lastRun, `report ${lastRun.id || ""}`.trim())}, build ${buildA(lastRun.build || "?")} · ${esc(dayWord(lastRun.utc))}. It does not see the product's code: the cause is what the evidence shows.</p>` : "")
+      + factDl([["Cause", `<b>${esc(cw)}</b> <span class="k">— ${esc(ctip)}</span>`], ["Why", p.why ? esc(p.why) : ""], ["Certainty", esc(CERTAINTY_WORD[p.certainty] || "")],
+        ["Before this change", p.pre_existing ? "It was there before: the last release shows it too, or an older report names it. This change did not bring it in." : ""],
+        ["Regressed between", betweenHtml(e.regressed_between)], ["Suspects", suspectsHtml(p.suspects)]]);
+    const fix = factDl([["What repairs it", p.fix ? esc(p.fix) : `<span class="k">The run did not say.</span>`], ["Whose task", esc(OWNER_WORD[p.owner] || "")], ["First action", p.next ? esc(p.next) : ""]]);
     return head(p.title, p.id, [`Seen first ${esc(day(p.first))}${firstRun?.build ? ` on build ${buildA(firstRun.build)}` : ""}, last ${esc(day(p.last))}${lastRun?.build ? ` on build ${buildA(lastRun.build)}` : ""}`, ...iss.map((n) => `Issue ${issueA(n)}`)].join(" · "))
-      + (p.dismissed ? statusBox("none", "Dismissed", `${p.dismissed.by ? `${/^[aeiou]/i.test(p.dismissed.by) ? "An" : "A"} ${p.dismissed.by}` : "A person"} dismissed it: ${(DISMISS_WHY.find(([r]) => r === p.dismissed.reason) || [, "no reason given"])[1].toLowerCase()}.${p.dismissed.note ? ` “${p.dismissed.note}”` : ""}`, actions, `dismissed ${esc(ago(p.dismissed.utc))}${p.dismissed.by ? ` by ${esc(p.dismissed.by)}` : ""}${p.dismissed.note ? ` · “${esc(p.dismissed.note)}”` : ""}`)
-        : statusBox(p.open ? (hand ? "look" : p.env ? "blocked" : "fail") : "pass", p.open ? (hand ? "In hand" : "Still there") : "Not seen now", p.open ? (hand ? "Its newest results still show it, and somebody took it: a bug issue is open or being fixed, or Quality Inspector works on it." : "Its newest results still show it, and nobody took it yet.") : (its.length ? "Its newest results do not show it: the tests that found it pass now." : "The newest run of its kind did not find it again."), actions, plural(p.runs.length, "run", "runs") + " found it"))
-      + diagHtml(p, lastRun)
+      + status
+      + eafHtml(evidence, assessment, fix)
       + bugSect(bugRefs)
       + changeSect(its)
-      + probPeople(p, about)
-      + (p.open ? probWalk(p, its.length ? now : about.map(byRef).filter(Boolean), runs())
-        : probWalk(p, its.length ? its : about.map(byRef).filter(Boolean), p.runs.slice().reverse(), true))
+      + probPeople(p, about, e)
       + sect(p.open ? (now.length === 1 ? "The test that still fails" : "Tests that still fail") : about.length === 1 ? "The test that found it" : "Tests that found it", testsOf ? `<ul class="qi-list">${testsOf}</ul>${passing}` : passing)
       + sect("Runs that found it", `<ul class="qi-list">${p.runs.slice().reverse().map((r) => `<li><button class="anchor" data-goto="runs" data-item="${esc(runKey(r))}">${esc(r.id ? `${r.id} · ` : "")}${esc(runTitle(r))}</button> · build ${buildA(r.build || "?")} · ${esc(day(r.utc))}</li>`).join("")}</ul>`);
   }
   // Who answers for a problem (docs/dashboard-page.md → Problems): for each test that found it, who
-  // implemented its issue and who answers for the test; for a night's problem, who implemented the issues
-  // new in that build — they may have caused it, which is not known yet.
-  function probPeople(p, about) {
+  // implemented its issue and who answers for the test; for a night's problem with no suspects, no window and
+  // not there before, who implemented the issues new in that build — they may have caused it, which is not known yet.
+  function probPeople(p, about, e = {}) {
     const xs = [...new Map(about.map((r) => byRef(r)).filter(Boolean).map((i) => [fileOf(i), suiteOf(i)])).values()].filter(Boolean);
     const night = p.runs.slice().reverse().find((r) => r.type === "regression");
-    const maybe = night ? (night.issues || []).map((n) => { const src = sourceOf(`#${n.number}`), impl = src ? implementers(src.origin) : [];
+    const known = p.pre_existing || (p.suspects || []).length || e.regressed_between;
+    const maybe = night && !known ? (night.issues || []).map((n) => { const src = sourceOf(`#${n.number}`), impl = src ? implementers(src.origin) : [];
       return impl.length ? `<li>${issueA(n.number)} ${esc(text(n.title || ""))} — <b>${esc(personList(impl))}</b></li>` : ""; }).filter(Boolean) : [];
     const body = xs.map((x) => `<h4>${esc(x.title || x.ref)} <span class="num">${esc(refLabel(x.ref))}</span></h4><dl class="qi-gwt qi-facts">${peopleRows(x, x.origin)}</dl>`).join("")
       + (maybe.length ? `<h4>Changes in build ${esc(night.build || "?")}, which may have caused it</h4><ul class="qi-list">${maybe.join("")}</ul>` : "");
     return sect("People", body);
   }
-  // The problem in four parts, each its own card: what happens (red), where (the place to look),
-  // why (amber), what fixes it (green, with who). The order reads as a story: the fault, then its fix.
-  const DIAG = [["what", "What happens", "closed", "M12 8v5m0 3.5v.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"],
-    ["where", "Where to look", "accent", "M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Zm0-9a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5Z"],
-    ["why", "Why it happens", "waiting", "M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3m.1 4h.01M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20Z"],
-    ["fix", "What fixes it", "approved", "M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4 2.6-2.6Z"]];
+  // What repairs a check's result when no problem names it, and whose task it is: by its cause.
+  const FIX_BY_CAUSE = { product: ["The product team repairs the behaviour that the criterion expects.", "product"], test: ["Repair the test: its steps up to the check. The check does not change.", "operator"],
+    environment: ["Make the product start and work in the environment, then run the test again.", "operator"], unknown: ["Run the test again, or examine its steps, to find the cause.", "operator"] };
+  const NOT_RUN_FIX = { held: "Repair the blocker that holds it. The next night runs it again.", drift: "Accept or undo the change of its kept check.", budget: "The next night runs it.", quarantined: "Decide about the unstable test: keep it each night again, or retire it.", skipped: "The next night runs it." };
+  // A check that does not pass: its newest result as Evidence → Assessment → Recommended fix.
+  function checkEaf(i, s) {
+    if (!["fail", "look", "blocked"].includes(s)) return "";
+    const got = newestEntry(i), e = got?.e || {}, p = probOfCheck(i), cause = causeOf(i), [cw, ctip] = causeWord(cause);
+    const notRun = i.verdict?.value === "not-run" || i.verdict?.value === "drift";
+    const evidence = factDl(resultFacts(i, got || (notRun ? { e: { value: i.verdict.value, reason: i.verdict.reason, why: i.verdict.why } } : null))) + happenedSect(i, s);
+    const assessment = notRun ? factDl([["Result", `${esc(verdictOf(i.verdict.value)[0])}: no result decides it. A test that did not run never counts as a pass.`]])
+      : factDl([["Cause", `<b>${esc(cw)}</b> <span class="k">— ${esc(i.verdict?.cause_inherited ? "From its last judged result: a run by hand does not judge a cause." : ctip)}</span>`],
+        ["Why", esc(e.why || i.verdict?.why || p?.why || "")], ["Certainty", esc(p ? CERTAINTY_WORD[p.certainty] || "" : "")],
+        ["Before this change", p?.pre_existing ? "It was there before: the last release shows it too, or an older report names it." : ""],
+        ["Regressed between", betweenHtml(e.regressed_between)], ["Suspects", suspectsHtml(e.suspects || p?.suspects)],
+        ["Problem", p ? `<button class="anchor" data-goto="problems" data-item="${esc(p.id)}">${esc(p.title)} <span class="num">${esc(p.id)}</span></button>` : ""]]);
+    const [fw, fo] = FIX_BY_CAUSE[cause || "unknown"];
+    const fix = notRun ? factDl([["What repairs it", esc(NOT_RUN_FIX[i.verdict.reason] || NOT_RUN_FIX.skipped)]])
+      : factDl([["What repairs it", esc(p?.fix || fw)], ["Whose task", esc(OWNER_WORD[p ? p.owner : fo] || "")], ["First action", p?.next ? esc(p.next) : ""]]);
+    return eafHtml(evidence, assessment, fix);
+  }
   // "The chat's session dialog, Tool approval …, then the message box" reads as a path of places.
   const wherePath = (t) => { const parts = String(t).split(/,\s*(?:then\s+)?|\s+then\s+|\s*→\s*|\s*>\s*/).map((x) => x.trim()).filter(Boolean);
     return parts.length > 1 && parts.length <= 6 ? `<ol class="qi-path">${parts.map((x) => `<li>${esc(x)}</li>`).join("")}</ol>` : `<p>${esc(t)}</p>`; };
-  function diagHtml(p, r = null) {
-    const cards = DIAG.filter(([k]) => p[k]).map(([k, title, ink, d]) => `<div class="qi-diag-c" data-k="${k}" style="--c: var(--${ink}); --c-soft: var(--${ink}-soft)">`
-      + `<h4><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>${esc(title)}</h4>${k === "where" ? wherePath(p[k]) : `<p>${esc(p[k])}</p>`}</div>`).join("");
-    const from = r ? `<p class="k qi-from">Quality Inspector's reading of ${runA(r, `report ${r.id || ""}`.trim())}, build ${buildA(r.build || "?")} · ${esc(dayWord(r.utc))}. <b>What happens</b> and <b>Where to look</b> are what the run saw; <b>Why it happens</b> and <b>What fixes it</b> are a guess from that: Quality Inspector does not see the product's code.</p>` : "";
-    return cards ? `<section class="qi-sect qi-diag-s"><h3>The problem in short</h3>${from}<div class="qi-diag">${cards}</div></section>` : "";
-  }
   // A problem's evidence first: per check (at most three), what it expected beside what happened, the
   // screen with the error marked, then every step it did with its screenshots — from the newest run of the
   // check that has them (`among`: every run, newest first). A problem not seen now keeps the evidence of
@@ -3702,7 +3760,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
         + failView(i, got, cur, p.where) + stepsFold(i, got, why, { wrong: wrongOf(i, got?.e, got?.x, cur), where: p.where })
         + `</div>`; }).join("");
     if (!parts) return "";
-    return past ? sect("When it was found", `<details class="qi-fold"><summary>What happened then, step by step</summary>${parts}</details>`) : sect("What happened, step by step", parts);
+    return past ? `<h4>When it was found</h4><details class="qi-fold"><summary>What happened then, step by step</summary>${parts}</details>` : `<h4>What happened, step by step</h4>${parts}`;
   }
   // A bug issue, as Design Desk sends a design (docs/dashboard-page.md → A bug issue): Quality Inspector
   // writes a draft; a person reads it here and opens it on GitHub, or sends it straight to developers to
@@ -4693,6 +4751,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   // result with a report on the page — what is wrong against what was expected, the screen, the steps, the video.
   function happenedSect(i, s) {
     if (!["fail", "look", "blocked"].includes(s)) return "";
+    const sect = (t, body) => (body ? `<h4>${esc(t)}</h4>${body}` : ""); // inside Evidence (checkEaf)
     const got = newestRep(i), why = got ? got.e.why || "" : i.verdict?.why || "";
     if (!got) return why ? sect("What happened", `<p class="k qi-from">From its newest result · ${esc(RUN_KIND[i.verdict?.run] || "Run")} on build ${buildA(i.verdict?.build || "?")} · ${esc(dayWord(i.verdict?.utc))}. Its steps and screenshots are not on the page.</p><p>${esc(why)}</p>`) : "";
     const cur = i.verdict?.utc === got.r.utc, r = got.r;

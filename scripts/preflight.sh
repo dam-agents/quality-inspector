@@ -6,8 +6,10 @@
 #   - NO external writes at all (list/GET calls only),
 #   - NO git commit/push,
 #   - local writes only: one line per call in work/<RUNTYPE>.log, the audit-mode
-#     log retention sweep, the daily media retention sweep (retention_sweep), and
-#     a mode's own `preflight` row of work/BLOCKERS.md (fail_out, preflight_passed).
+#     log retention sweep, the daily media retention sweep (retention_sweep),
+#     a mode's own `preflight` row of work/BLOCKERS.md (fail_out, preflight_passed),
+#     and the issues mode's caches work/.cache/comments.json (comments_refresh) and
+#     work/.cache/issues-waiting.json (what waits, for a Slack "status #N").
 #
 #   preflight.sh <mode>   -> one JSON object on stdout; everything else to stderr.
 #   .nothing_to_do == true  -> the agent ends the run immediately.
@@ -52,6 +54,12 @@ case "$LOCK_TTL_MIN" in (''|*[!0-9]*) LOCK_TTL_MIN=180;; esac
 # The deploy gate (docs/issue-qa.md): anything but `disabled` is on.
 DEPLOY_GATE="$(cfg deploy_gate)"; [ "$DEPLOY_GATE" = disabled ] || DEPLOY_GATE=enabled
 MAX_LINKED=10
+# Rows the listing does not show, read one by one; issues whose comments are fingerprinted, each a
+# run (docs/issue-qa.md → Rows the listing does not show, The comments of a maintainer).
+MAX_ROWS=20 MAX_COMMENTS=20
+# Listing pages of 100: labelled issues are never unlabelled, so they only grow. Explicit pages — never
+# --paginate: GitHub's next links name /repositories/<id>/…, which the egress denies.
+LIST_PAGES="${QI_LIST_PAGES:-30}"; case "$LIST_PAGES" in (''|*[!0-9]*|0) LIST_PAGES=30;; esac
 
 # A [host/]owner/repo ref: the host part only when it has three segments.
 GH_HOST_ARGS=(); REPO_PATH="$TARGET"
@@ -60,6 +68,32 @@ if [ "$(printf '%s' "$TARGET" | tr -cd '/' | wc -c | tr -d ' ')" = 2 ]; then
 fi
 
 runlog() { mkdir -p "$WORK" 2>/dev/null && printf '%s %s\n' "$NOW_ISO" "$2" >> "$WORK/$1.log" 2>/dev/null || true; }
+
+# gh_pages <path> [-f k=v]…: every page of a listing as one JSON array; exit 1 on any failed page or one
+# that is no array, exit 3 (the array printed) when LIST_PAGES full pages left the rest unread.
+gh_pages() {
+  local p="$1" page c all="" cut=0; shift
+  for page in $(seq 1 "$LIST_PAGES"); do
+    c="$(gh api ${GH_HOST_ARGS[@]+"${GH_HOST_ARGS[@]}"} -X GET "$p" "$@" -f per_page=100 -f page="$page" 2>/dev/null)" || return 1
+    jq -e 'type == "array"' >/dev/null 2>&1 <<<"$c" || return 1
+    all="$all$c"$'\n'
+    [ "$(jq length <<<"$c")" -lt 100 ] && break
+    [ "$page" = "$LIST_PAGES" ] && cut=1
+  done
+  printf '%s' "$all" | jq -cs 'add // []' || return 1
+  [ "$cut" = 0 ] || return 3
+}
+# gh_issue <n>: the issue as JSON (exit 0); `{"number": n, "_gone": "404"|"410"}` when GitHub answers that
+# it is no longer there (exit 0); exit 1 for any other failure.
+gh_issue() {
+  local e o rc
+  e="$(mktemp /tmp/quality-inspector-pf-gh.XXXXXX)" || return 1
+  o="$(gh api ${GH_HOST_ARGS[@]+"${GH_HOST_ARGS[@]}"} "repos/$REPO_PATH/issues/$1" 2>"$e")"; rc=$?
+  if [ "$rc" = 0 ]; then rm -f "$e"; printf '%s' "$o"; return 0; fi
+  rc="$(grep -oE 'HTTP (404|410)' "$e" | head -1 | cut -d' ' -f2)"; rm -f "$e"
+  [ -n "$rc" ] || return 1
+  jq -nc --argjson n "$1" --arg g "$rc" '{number: $n, _gone: $g}'
+}
 
 # A scheduled mode that cannot build its worklist (docs/autonomy.md → The register): the error is the
 # `preflight` row of the mode, a hit each failing occurrence. The run wakes only for a notice due — the
@@ -157,16 +191,54 @@ env_busy_out() {
 
 # Dashboard jobs whose ping was lost (docs/persistence.md → A job that waits; dashboard/jobs.mjs
 # waiting): queued, their ping sent long ago, never started. The issues run hands each due one to a
-# fresh session; a stuck one (handed on too often) it closes as failed, with why. Read only here.
+# fresh session; a stuck one (handed on too often, or started by a session that ended or that worked
+# past max_wallclock_min_per_issue) it closes as failed, with why. Read only here.
 JOBS='{"due":[],"stuck":[]}'
 jobs_load() {
-  local s n
+  local s n id sess min wall
   [ -f "$WORK/dashboard/jobs.jsonl" ] || return 0
-  if s="$(WORK_DIR="$WORK" node "$SCRIPT_DIR/dashboard/jobs.mjs" waiting 2>/dev/null)" \
+  wall="$(reg max_wallclock_min_per_issue)"; case "$wall" in (''|*[!0-9]*) wall=150;; esac
+  if s="$(WORK_DIR="$WORK" QI_JOB_MAX_MIN="$wall" node "$SCRIPT_DIR/dashboard/jobs.mjs" waiting 2>/dev/null)" \
      && jq -e '(.due | type) == "array" and (.stuck | type) == "array"' <<<"$s" >/dev/null 2>&1; then JOBS="$(jq -c '{due, stuck}' <<<"$s")"
   else log "WARN: the dashboard's waiting jobs cannot be read (dashboard/jobs.mjs waiting) — none handed on"; return 0; fi
+  # A started job whose session the runtime says ended will never finish: stuck. Unknown liveness waits for the age.
+  while IFS=$'\t' read -r id sess min; do
+    [ -n "$id" ] || continue
+    session_running "$sess"; [ $? = 1 ] || continue
+    JOBS="$(jq -c --arg id "$id" --argjson m "$min" '.stuck += [{id: $id, waited_min: $m, handoffs: 0, state: "started", reason: "session_ended"}]' <<<"$JOBS")"
+  done < <(jq -r '(.working // [])[] | "\(.id)\t\(.session // "-")\t\(.worked_min)"' <<<"$s")
   n="$(jq '(.due | length) + (.stuck | length)' <<<"$JOBS")"
-  [ "$n" = 0 ] || log "$n dashboard job(s) wait and did not start: $(jq -r '[(.due + .stuck)[] | "\(.id) (\(.waited_min) min)"] | join(", ")' <<<"$JOBS")"
+  [ "$n" = 0 ] || log "$n dashboard job(s) wait or stopped: $(jq -r '[(.due + .stuck)[] | "\(.id) (\(.waited_min) min\(if .reason then ", " + .reason else "" end))"] | join(", ")' <<<"$JOBS")"
+}
+
+# The comments fingerprint (docs/issue-qa.md → The comments of a maintainer): the issues whose listed
+# updated_at the cache, work/.cache/comments.json, has not seen are read again — their comments, every
+# page — at most MAX_COMMENTS a run, the rest next run. An entry keeps `base`, the first fingerprint
+# seen, so a row frozen before the fingerprint existed is compared with that and nothing is re-tested on
+# the upgrade. A failed read leaves the entry as it was.
+INCLUDE_COMMENTS="$(cfg include_comments)"; [ "$INCLUDE_COMMENTS" = disabled ] || INCLUDE_COMMENTS=enabled
+comments_refresh() { # <listing file>
+  local f="$WORK/.cache/comments.json" due n u page c all fp k=0 mp
+  [ "$INCLUDE_COMMENTS" = enabled ] || return 0
+  due="$(QI_COMMENTS_CACHE="$f" QI_INCLUDE_COMMENTS=enabled node "$SCRIPT_DIR/lib/scan-issues.mjs" --comments-due "$1" "$WORK/QA.md" 2>/dev/null)" \
+    || { log "WARN: the issues whose comments changed could not be listed (scan-issues.mjs --comments-due)"; return 0; }
+  [ "$(jq length <<<"$due")" -gt "$MAX_COMMENTS" ] && log "comments of more than $MAX_COMMENTS issues to read — the rest next run"
+  mp="$(cfg marker_prefix)"; mkdir -p "$WORK/.cache"; [ -f "$f" ] || echo '{}' > "$f"
+  while IFS=$'\t' read -r n u; do
+    [ -n "$n" ] || continue
+    all=""
+    for page in 1 2 3 4 5 6 7 8 9 10; do
+      c="$(gh api ${GH_HOST_ARGS[@]+"${GH_HOST_ARGS[@]}"} -X GET "repos/$REPO_PATH/issues/$n/comments" -f per_page=100 -f page="$page" 2>/dev/null)" \
+        && jq -e 'type == "array"' >/dev/null 2>&1 <<<"$c" || { all=""; break; }
+      all="$all$c"$'\n'
+      [ "$(jq length <<<"$c")" -lt 100 ] && break
+    done
+    [ -n "$all" ] && fp="$(printf '%s' "$all" | jq -cs 'add // []' | node "$SCRIPT_DIR/lib/scan-issues.mjs" --comments-fp "${mp:-quality-inspector}" 2>/dev/null)" \
+      || { log "issue #$n: its comments cannot be read — its fingerprint stays as it was"; continue; }
+    jq -c --arg n "$n" --arg u "$u" --argjson fp "$fp" '.[$n] = {updated_at: $u, fp: $fp, base: (if has($n) then .[$n].base else $fp end)}' "$f" > "$f.tmp" \
+      && mv "$f.tmp" "$f" && k=$((k+1))
+  done < <(jq -r --argjson m "$MAX_COMMENTS" '.[:$m][] | "\(.issue)\t\(.updated_at)"' <<<"$due")
+  [ "$k" = 0 ] || log "comments read for $k issue(s) whose listing changed"
 }
 
 # The blocker register (docs/autonomy.md → The register; scripts/blockers.mjs status): what holds
@@ -208,11 +280,12 @@ mode_issues() {
   baseline="$(printf '%s' "$versions" | jq -r '.baseline // empty')"
 
   local listing
-  listing="$(gh api ${GH_HOST_ARGS[@]+"${GH_HOST_ARGS[@]}"} -X GET "repos/$REPO_PATH/issues" \
-      -f labels="$QA_LABEL" -f state=all -f per_page=100 2>/dev/null)" \
-    || fail_out "issue listing failed for the target repository"
-  printf '%s' "$listing" | jq -e 'type == "array"' >/dev/null 2>&1 \
-    || fail_out "issue listing returned no array"
+  listing="$(gh_pages "repos/$REPO_PATH/issues" -f labels="$QA_LABEL" -f state=all)"
+  case $? in
+    (0) ;;
+    (3) log "WARN: the labelled issues fill $LIST_PAGES listing pages — the oldest beyond them are not read (QI_LIST_PAGES)" ;;
+    (*) fail_out "issue listing failed for the target repository" ;;
+  esac
 
   local scan due reports deferred waiting tmp="/tmp/quality-inspector-listing.$$" n one missing
   printf '%s' "$listing" > "$tmp"
@@ -229,13 +302,30 @@ mode_issues() {
   [ "$(printf '%s' "$missing" | jq length 2>/dev/null || echo 0)" -gt "$MAX_LINKED" ] \
     && log "labelled pull requests close more than $MAX_LINKED unlabelled issues — the rest next run"
   printf '%s' "$listing" > "$tmp"
+  # A report_pending or in_progress row whose issue the listing lacks (the label went, the listing cut
+  # it): read one by one, so its report is delivered and its claim ends (docs/issue-qa.md → Rows the
+  # listing does not show). One GitHub says is gone is kept as such.
+  missing="$(node "$SCRIPT_DIR/lib/scan-issues.mjs" --rows "$tmp" "$WORK/QA.md" 2>/dev/null)" \
+    || { missing='[]'; log "WARN: the rows the listing lacks could not be listed (scan-issues.mjs --rows)"; }
+  for n in $(printf '%s' "$missing" | jq -r '.[]' 2>/dev/null | head -"$MAX_ROWS"); do
+    if one="$(gh_issue "$n")" && printf '%s' "$one" | jq -e 'type == "object" and (has("pull_request") | not)' >/dev/null 2>&1; then
+      listing="$(jq -c --argjson i "$one" '. + [$i + {_row: true}]' <<<"$listing")"
+      jq -e '._gone' >/dev/null 2>&1 <<<"$one" && log "issue #$n: its row waits, but GitHub answers $(jq -r ._gone <<<"$one") for it"
+    else log "issue #$n: its row waits, but the issue cannot be read — next run"; fi
+  done
+  [ "$(printf '%s' "$missing" | jq length 2>/dev/null || echo 0)" -gt "$MAX_ROWS" ] \
+    && log "more than $MAX_ROWS rows wait for issues the listing lacks — the rest next run"
+  printf '%s' "$listing" > "$tmp"
+  comments_refresh "$tmp"
   local built=""
-  if [ "$DEPLOY_GATE" != disabled ]; then
+  # The candidate's publish time: the deploy gate's, and the found issues' recheck (lib/bugs.mjs due).
+  if [ "$DEPLOY_GATE" != disabled ] || [ -f "$WORK/FOUND.md" ]; then
     built="$(profile_run build-time "$candidate" 2>/dev/null | grep -E '^[0-9]{4}-[0-9]{2}-[0-9]{2}T' | head -1)"
-    [ -n "$built" ] || log "candidate $candidate: publish time unknown (profile bin/build-time) — every issue waits for it"
+    [ -n "$built" ] || [ "$DEPLOY_GATE" = disabled ] || log "candidate $candidate: publish time unknown (profile bin/build-time) — every issue waits for it"
   fi
   scan="$(QI_OPERATOR_FILE="$WORK/OPERATOR.md" QI_RETEST_LABEL="$RETEST_LABEL" QI_MAX_ISSUES="$MAX_ISSUES" QI_LOCK_TTL_MIN="$LOCK_TTL_MIN" QI_NOW_EPOCH="$NOW_EPOCH" QI_ENV_LOCK="$ENV_LOCK" \
-          QI_DEPLOY_GATE="$DEPLOY_GATE" QI_CANDIDATE="$candidate" QI_CANDIDATE_BUILT="$built" \
+          QI_DEPLOY_GATE="$DEPLOY_GATE" QI_CANDIDATE="$candidate" QI_CANDIDATE_BUILT="$([ "$DEPLOY_GATE" = disabled ] || printf '%s' "$built")" \
+          QI_ISSUES_DIR="$WORK/issues" QI_COMMENTS_CACHE="$WORK/.cache/comments.json" QI_INCLUDE_COMMENTS="$INCLUDE_COMMENTS" \
           node "$SCRIPT_DIR/lib/scan-issues.mjs" "$tmp" "$WORK/QA.md" "$WORK/logs" 2>/dev/null)"
   rm -f "$tmp"
   [ -n "$scan" ] || fail_out "the issue scan failed (node scripts/lib/scan-issues.mjs)"
@@ -253,22 +343,44 @@ mode_issues() {
     due="$(jq -c 'map(select(.kind == "takeover"))' <<<"$due")"; scen="$(jq -c 'map(select(.kind != "queued"))' <<<"$scen")"
     log "the product does not install here: $(blocker_why "$held") — its issues and queued scenarios wait"
   fi
-  held="$(jq -r '.delivery // empty' <<<"$BLK")"
-  if [ -n "$held" ] && [ "$(jq length <<<"$reports")$(jq '[.[] | select(.kind == "report")] | length' <<<"$scen")" != 00 ]; then
-    reports='[]'; scen="$(jq -c 'map(select(.kind != "report"))' <<<"$scen")"
-    log "reports are not delivered now: $(blocker_why "$held") — they wait, nothing is lost"
+  # A delivery row that names its issues or scenarios (--test #N, S-k) holds those reports only; one
+  # that names none (the platform refuses every publication) holds them all.
+  local dl hold; dl="$(jq -c '[.held[] | select(.scope == "delivery")]' <<<"$BLK")"
+  if [ "$dl" != '[]' ] && [ "$(jq length <<<"$reports")$(jq '[.[] | select(.kind == "report")] | length' <<<"$scen")" != 00 ]; then
+    if jq -e 'any(.[]; (.tests | length) == 0)' >/dev/null <<<"$dl"; then
+      held="$(jq -r 'first(.[] | select((.tests | length) == 0)) | .id' <<<"$dl")"
+      reports='[]'; scen="$(jq -c 'map(select(.kind != "report"))' <<<"$scen")"
+      log "reports are not delivered now: $(blocker_why "$held") — they wait, nothing is lost"
+    else
+      hold="$(jq -c '[.[] | .id as $b | .tests[] | {key: ., value: $b}] | from_entries' <<<"$dl")"
+      while IFS= read -r l; do log "$l"; done < <(jq -r --argjson h "$hold" '.[] | ("#" + (.issue | tostring)) as $r | select($h[$r]) | "issue \($r): its report waits for blocker \($h[$r])"' <<<"$reports")
+      reports="$(jq -c --argjson h "$hold" '[.[] | select($h["#" + (.issue | tostring)] | not)]' <<<"$reports")"
+      scen="$(jq -c --argjson h "$hold" '[.[] | select(.kind != "report" or ($h[.id] | not))]' <<<"$scen")"
+    fi
   fi
+  # A found issue whose fix merged, on a build after it (docs/issue-qa.md → A found issue's fix).
+  local found='[]'
+  if [ -f "$WORK/FOUND.md" ]; then
+    if [ -n "$(jq -r '.env // empty' <<<"$BLK")" ]; then log "found issues' rechecks wait: the product does not install here"
+    elif [ -z "$built" ]; then log "found issues' rechecks wait: the publish time of $candidate is unknown"
+    elif ! found="$(WORK_DIR="$WORK" node "$SCRIPT_DIR/lib/bugs.mjs" due --candidate "$candidate" --built "$built" --max 2 2>/dev/null)" \
+         || ! jq -e 'type == "array"' >/dev/null 2>&1 <<<"$found"; then found='[]'; log "WARN: the found issues' rechecks cannot be read (lib/bugs.mjs due)"
+    else while IFS= read -r l; do log "$l"; done < <(jq -r '.[] | "found issue #\(.issue) is \(.stage) since \(.since): recheck \(.ref) — due"' <<<"$found"); fi
+  fi
+  # What waits, for a Slack "status #N" between runs (docs/slack.md → Routing): a cache, rewritten each run.
+  mkdir -p "$WORK/.cache" && jq -nc --arg u "$NOW_ISO" --arg c "$candidate" --argjson w "$waiting" '{utc: $u, candidate: $c, waiting: $w}' \
+    > "$WORK/.cache/issues-waiting.json.tmp" 2>/dev/null && mv "$WORK/.cache/issues-waiting.json.tmp" "$WORK/.cache/issues-waiting.json"
   sc="$(printf '%s' "$scen" | jq length)"
   [ "$sc" = 0 ] || log "$sc scenario(s) waiting: $(printf '%s' "$scen" | jq -r 'map(.id + " " + .kind) | join(", ")')"
   [ "$(scenario_runs_today)" -ge "$SCEN_CAP" ] && table_rows "$WORK/SCENARIOS.md" | grep -qE '\| *queued *\|' \
     && log "daily scenario cap reached ($SCEN_CAP) — queued scenarios wait for the next UTC day"
   local count rc; count="$(printf '%s' "$due" | jq length)"; rc="$(printf '%s' "$reports" | jq length)"
-  runlog ISSUES "candidate=$candidate baseline=${baseline:-none} due=$count reports=$rc deferred=$deferred waiting=$(printf '%s' "$waiting" | jq length) scenarios=$sc"
+  runlog ISSUES "candidate=$candidate baseline=${baseline:-none} due=$count reports=$rc deferred=$deferred waiting=$(printf '%s' "$waiting" | jq length) scenarios=$sc found=$(jq length <<<"$found")"
   jq -nc --arg mode issues --arg c "$candidate" --arg b "$baseline" --arg built "$built" \
-    --argjson due "$due" --argjson rep "$reports" --argjson wait "$waiting" --argjson scen "$scen" --argjson blk "$(blockers_json)" --argjson j "$JOBS" --argjson logs "$(logs_json)" \
-    '{mode:$mode, nothing_to_do:(($due|length)==0 and ($rep|length)==0 and ($scen|length)==0 and ($blk.notices|length)==0 and ($j.due|length)==0 and ($j.stuck|length)==0),
+    --argjson due "$due" --argjson rep "$reports" --argjson wait "$waiting" --argjson scen "$scen" --argjson found "$found" --argjson blk "$(blockers_json)" --argjson j "$JOBS" --argjson logs "$(logs_json)" \
+    '{mode:$mode, nothing_to_do:(($due|length)==0 and ($rep|length)==0 and ($scen|length)==0 and ($found|length)==0 and ($blk.notices|length)==0 and ($j.due|length)==0 and ($j.stuck|length)==0),
       candidate:$c, candidate_built:(if $built=="" then null else $built end), baseline:(if $b=="" then null else $b end),
-      issues_due:$due, issues_waiting:$wait, reports_due:$rep, scenarios_due:$scen, jobs_due:$j.due, jobs_stuck:$j.stuck, blockers:$blk, logs:$logs}'
+      issues_due:$due, issues_waiting:$wait, reports_due:$rep, scenarios_due:$scen, found_due:$found, jobs_due:$j.due, jobs_stuck:$j.stuck, blockers:$blk, logs:$logs}'
 }
 
 # Scenarios this run takes over (docs/scenarios.md → Waiting scenarios): frozen and
@@ -985,18 +1097,20 @@ mode_radar() {
 # What a Slack turn needs before it answers (docs/slack.md): who holds the environment and
 # how many Slack tests already started today (UTC) against slack_tests_per_day. Never idle.
 mode_slack() {
-  local held ts sess today n max ch
+  local held ts sess today n max ch w
   read -r ENV_LOCK held ts sess <<<"$(lock_state "$WORK/env/LOCK" "$LOCK_TTL_MIN")"
   today="$(date -u +%Y-%m-%d)"
   n="$(cat "$WORK/logs/events-$today.jsonl" 2>/dev/null | jq -s '[.[] | select(.event == "slack_test")] | length' 2>/dev/null)"
   max="$(cfg slack_tests_per_day)"; case "$max" in (''|*[!0-9]*) max=3;; esac
   ch="$(cfg slack_channel)"
   [ -n "$ch" ] || log "slack_channel is not set — Slack orders nothing"
-  jq -nc --arg ch "$ch" --arg st "$ENV_LOCK" --arg h "$held" --arg s "$ts" --argjson n "${n:-0}" --argjson max "$max" --argjson logs "$(logs_json)" \
+  # What the last issues run left waiting, and when it looked (a "status #N" with no row, docs/slack.md).
+  w="$(jq -ce 'select((.waiting | type) == "array") | {utc, candidate, waiting}' "$WORK/.cache/issues-waiting.json" 2>/dev/null)" || w=null
+  jq -nc --arg ch "$ch" --arg st "$ENV_LOCK" --arg h "$held" --arg s "$ts" --argjson n "${n:-0}" --argjson max "$max" --argjson w "$w" --argjson logs "$(logs_json)" \
     '{mode:"slack", nothing_to_do:false, channel:(if $ch == "" then null else $ch end),
       environment:{state:$st, holder:(if $h == "-" then null else $h end), since:(if $s == "-" then null else $s end),
                    busy:($st == "live" or $st == "held")},
-      tests_today:$n, max_tests_per_day:$max, quota_left:([$max - $n, 0] | max), logs:$logs}'
+      tests_today:$n, max_tests_per_day:$max, quota_left:([$max - $n, 0] | max), issues_waiting:$w, logs:$logs}'
 }
 
 # ======================================================== BLACK-BOX GATE ====
@@ -1059,11 +1173,12 @@ TITLE_JQ='
     elif .nothing_to_do == true then runname + ": nothing to do"
     elif .mode == "issues" then runname as $run |
       ([(.issues_due // [])[] | issue as $i
-         | ({retest: "Retest ", ac_changed: "Retest ", takeover: "Resume "}[.kind] // "Test ") + $i
+         | ({retest: "Retest ", ac_changed: "Retest ", takeover: "Resume ", rerun: "Rerun "}[.kind] // "Test ") + $i
            + (if .kind == "ac_changed" then " (ACs changed)" else "" end)]
        + [(.reports_due // [])[] | "Deliver report for " + issue]
        + [(.scenarios_due // [])[] | (.id | safe) as $s | select($s)
          | ({takeover: "Resume ", report: "Deliver report for "}[.kind] // "Test ") + "scenario " + $s]
+       + [(.found_due // [])[] | issue as $i | select($i) | "Recheck the fix of found " + $i]
        + [(.jobs_due // [])[] | (.id | safe) as $j | select($j) | "Hand on dashboard job " + $j]
        + [(.jobs_stuck // [])[] | (.id | safe) as $j | select($j) | "Close dashboard job " + $j]
        + notices) | few($run)

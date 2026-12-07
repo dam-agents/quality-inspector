@@ -39,7 +39,8 @@
 #   write-outside    Write Edit MultiEdit NotebookEdit  a path outside work/ and /tmp/quality-inspector-* —
 #                                          the live definition included: a change to it is a patch
 #                                          (docs/self-modification.md §8)
-#   run-mode         Write Edit …          work/env/RUN_MODE (only `precheck.sh slack <n>` writes it)
+#   run-mode         Write Edit …          work/env/RUN_MODE.d/ and its files, the old work/env/RUN_MODE
+#                                          (only `precheck.sh slack <n>` writes a marker)
 #   scheduled-def    Write Edit … (sched.) work/CONFIG.md, work/OPERATOR.md (the operator's standing preferences),
 #                                          work/FOCUS.md, work/design/DISMISSED.md, work/design/CATEGORIES.md,
 #                                          work/PROBLEMS.md (scripts/problems.mjs: a dashboard problem dismissed),
@@ -55,7 +56,7 @@
 #                                          bash reads literally (quotes, escapes, $"…", globs, braces,
 #                                          heredoc bodies) — unless it is one plain `github.sh <sub> <args>`
 #                                          (`comment|unlabel`: the delivery of a Slack-ordered "test #N",
-#                                          docs/slack.md: <n> written out, while RUN_MODE is
+#                                          docs/slack.md: <n> written out, while RUN_MODE.d/<session> is
 #                                          `slack <ISO> - <n> <session>` (precheck.sh slack <n>; <session>
 #                                          this one) and the work/QA.md row of <n> is report_pending)
 #                                          or one plain read-only grep|rg|cat|head|tail|wc|ls|git log…
@@ -161,11 +162,12 @@ channel_turn() { # lib/channel.sh → transcript_is_channel, once per call
   transcript_is_channel "$TRANSCRIPT" && CHAN=1
   [ "$CHAN" = 1 ]
 }
-# slack_test_issue <n>: the issue a Slack-ordered "test #N" delivers to — RUN_MODE is
-# `slack <ISO> <schedule> <n> <session>`, its session this one, and work/QA.md's row of <n>
-# is report_pending.
+# slack_test_issue <n>: the issue a Slack-ordered "test #N" delivers to — this session's marker
+# work/env/RUN_MODE.d/<session> is `slack <ISO> <schedule> <n> <session>`, its session this one,
+# and work/QA.md's row of <n> is report_pending.
 slack_test_issue() {
-  local f="$WORK/env/RUN_MODE" kind="" iso="" sid="" num="" sess=""
+  case "$SESSION" in (''|*[!A-Za-z0-9_-]*) return 1;; esac
+  local f="$WORK/env/RUN_MODE.d/$SESSION" kind="" iso="" sid="" num="" sess=""
   read -r kind iso sid num sess _ < "$f" 2>/dev/null
   [ "$kind" = slack ] && [ -n "$num" ] && [ "$num" = "$1" ] || return 1
   [ -n "$SESSION" ] && [ "$sess" = "$SESSION" ] || return 1
@@ -525,7 +527,8 @@ check_write() {
   norm "$FPATH"; local p="$N"
   [ -n "$CONTENT" ] && chan_names "$CONTENT" github && channel_turn \
     && deny channel-write "$p" "a channel turn writes no file that names github.sh (docs/slack.md)"
-  [ "$p" = "$WORK/env/RUN_MODE" ] && deny run-mode "$p" "only precheck.sh slack <n> writes the Slack marker"
+  case "$p" in ("$WORK/env/RUN_MODE"|"$WORK/env/RUN_MODE.d"|"$WORK/env/RUN_MODE.d/"*)
+    deny run-mode "$p" "only precheck.sh slack <n> writes the Slack marker";; esac
   if under "$p" "$WORK"; then
     case "$p" in ("$WORK/CONFIG.md"|"$WORK/OPERATOR.md"|"$WORK/FOCUS.md"|"$WORK/design/DISMISSED.md"|"$WORK/design/CATEGORIES.md"|"$WORK/PROBLEMS.md"|"$WORK/findings/DISMISSED.md"|"$WORK/FOUND.md"|"$WORK/RISKS.md"|"$WORK/KNOWLEDGE.md"|"$WORK/benchmark/cases.json"|"$WORK/dashboard/PEOPLE.md"|"$WORK/dashboard/jobs.jsonl"|"$WORK/TEST-NAMES.md")
       scheduled && deny scheduled-def "$p" "a scheduled run or a channel turn never changes the configuration, the operator's preferences, the focus queue, the design findings' triage, the dismissed problems and module findings, the tests' names, the found issues, the risk rules, the product knowledge, the benchmark cases, the dashboard's people or its jobs (their scripts write them: risks.mjs, knowledge.mjs, escapes.mjs, the dashboard server, dashboard/jobs.mjs)";; esac

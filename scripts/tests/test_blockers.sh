@@ -203,4 +203,19 @@ assert "audit: an old blocker and an untold notice warn" '.status == "warn" and 
 set_cell B-3 2 disk
 out="$(HOME="$SANDBOX" PF audit | jq -c '.checks[] | select(.id == "blockers")')"
 assert "audit: a malformed register fails" '.status == "fail" and (.detail | test("B-3: scope"))' "$out"
+# A fresh register.
+rm -f "$W/BLOCKERS.md"
+# A delivery row may name its reports; one that names none holds all, and never narrows.
+out="$(B open --scope delivery --test '#42' --owner product --stage comment --build c2 --signature-file "$(S 'issue is locked')")"
+assert "a delivery row naming one report" '.opened' "$out"; DL="$(jq -r .id <<<"$out")"
+assert "it holds #42 only" "[.held[] | select(.id == \"$DL\") | .tests] == [[\"#42\"]]" "$(B status)"
+B open --scope delivery --test '#43' --owner product --stage comment --build c2 --signature-file "$(S 'issue is locked')" >/dev/null
+assert "the same cause for another report: both named" "[.held[] | select(.id == \"$DL\") | .tests] == [[\"#42\",\"#43\"]]" "$(B status)"
+B hit "$DL" --build c3 >/dev/null
+assert "a hit without names keeps them" "[.held[] | select(.id == \"$DL\") | .tests] == [[\"#42\",\"#43\"]]" "$(B status)"
+B open --scope delivery --owner product --stage comment --build c3 --signature-file "$(S 'issue is locked')" >/dev/null
+assert "the same cause for every report: the row names none" "[.held[] | select(.id == \"$DL\") | .tests] == [[]]" "$(B status)"
+B resolve "$DL" >/dev/null
+assert_eq "an env row names no test" "2" "$(B open --scope env --test '#42' --owner agent --stage up --build c3 --signature-file "$(S 'x')" >/dev/null 2>&1; echo $?)"
+
 exit $FAILED

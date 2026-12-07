@@ -26,7 +26,20 @@
 // "environment" ({url, expires_utc, account?}: `env.sh keep`, docs/nested-env.md → Kept for a
 // person) the page and comment.md say where a person opens the build as the run left it, and
 // with which account — never its password.
+//
+// Refused, exit 2, before anything is written (an earlier report stays), one line per entry: a
+// verdict the runs or the rules of docs/reporting.md → Verdicts do not allow — a `verified` without
+// red-green in the runs, a `failed` whose cause is not `product`, a not-pass entry without
+// `expected` and `wrong`, an issue verdict the criteria's do not give, a verified scenario.
+// Every problem and every entry that is not a pass shows Evidence → Assessment → Recommended fix
+// (docs/reporting.md → The agent's analysis), on the page and in comment.md. An issue's comment.md
+// ends with its two hidden markers (docs/reporting.md → Delivery, step 2):
+//
+//   node render-report.mjs posted <report-dir> <list.json> <login>
+//     -> {"posted": true|false, "by": "marker"|"old-marker"|null}: whether an own comment of
+//        <login> in <list.json> (github.sh comments) already carries this report's verdicts.
 
+import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join } from 'node:path';
@@ -37,6 +50,34 @@ import { escHtml as esc } from './lib/util.mjs';
 import { checkOf } from './lib/walk.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+
+// The verdicts a comment carries, as its fingerprint: the first 8 hex digits of the SHA-256 of
+// {"acs": {<id>: <verdict>, … sorted by id}, "verdict": <issue verdict>}. A changed verdict on the
+// same build is a new marker, so a new comment; the same verdicts are the same marker.
+const verdictMap = (acs) => Object.fromEntries((acs ?? []).map((a) => [String(a.id), String(a.verdict)]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
+const fingerprint = (x) => createHash('sha256').update(JSON.stringify({ acs: verdictMap(x.acs), verdict: String(x.verdict) })).digest('hex').slice(0, 8);
+const MARKER = /^<!-- (\S+) issue=(\d+) ac=(\S+) build=(\S+) v=([0-9a-f]{8}) -->$/m;
+const sameMap = (a, b) => !!a && typeof a === 'object' && Object.keys(a).length === Object.keys(b).length && Object.entries(b).every(([k, x]) => a[k] === x);
+
+// posted: the marker of <report-dir>/comment.md in an own comment, or — a comment posted before the
+// fingerprint — its marker without v= whose -data copy carries the same AC verdicts.
+if (process.argv[2] === 'posted') {
+  const [dir, commentsPath, login] = process.argv.slice(3);
+  if (!dir || !commentsPath || !login) { console.error('usage: render-report.mjs posted <report-dir> <list.json> <login>'); process.exit(2); }
+  let body, comments;
+  try { body = readFileSync(join(dir, 'comment.md'), 'utf8'); comments = JSON.parse(readFileSync(commentsPath, 'utf8')); } catch (e) { console.error(`render-report: cannot read: ${e.message}`); process.exit(2); }
+  const m = MARKER.exec(body);
+  const data = m && /^<!-- \S+-data (\{.*\}) -->$/m.exec(body);
+  let mine = null; try { mine = JSON.parse(data?.[1] ?? 'null')?.verdicts ?? null; } catch { /* below */ }
+  if (!m || !mine || !Array.isArray(comments)) { console.error('render-report: no markers in comment.md, or the list is not a JSON array'); process.exit(2); }
+  const old = `<!-- ${m[1]} issue=${m[2]} ac=${m[3]} build=${m[4]} -->`;
+  const own = comments.filter((c) => String(c?.user ?? '').toLowerCase() === login.toLowerCase()).map((c) => String(c.body ?? ''));
+  const oldData = (b) => [...b.matchAll(/<!-- (\S+)-data (\{[^\n]*?\}) -->/g)].filter((d) => d[1] === m[1])
+    .some((d) => { try { const j = JSON.parse(d[2]); return String(j.build) === m[4] && String(j.ac) === m[3] && sameMap(j.verdicts, mine); } catch { return false; } });
+  const by = own.some((b) => b.includes(m[0])) ? 'marker' : own.some((b) => b.includes(old) && oldData(b)) ? 'old-marker' : null;
+  console.log(JSON.stringify({ posted: !!by, by }));
+  process.exit(0);
+}
 
 const [verdictsPath, outDir] = process.argv.slice(2);
 if (!verdictsPath || !outDir) {
@@ -83,9 +124,6 @@ function loadRun(label) {
 }
 const resolve = (run, rel) => run.roots.map((r) => join(r, rel)).find((p) => existsSync(p));
 
-rmSync(outDir, { recursive: true, force: true });
-mkdirSync(join(outDir, 'media'), { recursive: true });
-
 function copyMedia(run, rel, acId) {
   const src = resolve(run, rel);
   if (!src) return null;
@@ -123,12 +161,17 @@ const srcTag = (ac) => (/^#\d+$/.test(owner(ac).name) ? `${sourceHtml(ac)} ` : '
 
 // The evidence of one AC on one side: the last attempt of the test tagged with its owner
 // + ac-<k> (an exploration: issue-<n>-ex + ex-<k>).
-function evidence(run, ac, suffix = '') {
+function resultOf(run, ac, suffix = '') {
   if (!run) return { state: 'not-run' };
   if (run.missing) return { state: 'missing', label: run.label };
-  const tags = ac.tag ? [ac.tag] : [`${owner(ac).tag}${suffix}`, ac.id.toLowerCase()];
+  const tags = ac.tag ? [ac.tag] : [`${owner(ac).tag}${suffix}`, String(ac.id).toLowerCase()];
   const res = run.results.find((r) => tags.every((t) => (r.tags ?? []).includes(t)));
-  if (!res) return { state: 'no-test', label: run.label };
+  return res ? { state: checkOf(res, ac.id), res } : { state: 'no-test', label: run.label };
+}
+function evidence(run, ac, suffix = '') {
+  const found = resultOf(run, ac, suffix);
+  if (!found.res) return found;
+  const { res } = found;
   const att = res.attempts?.at(-1) ?? {};
   const arts = att.artifacts ?? [];
   const byId = new Map(arts.map((a) => [a.id, a]));
@@ -209,6 +252,49 @@ if (runs.candidate) runs.candidate.side = 'candidate';
 if (runs.baseline) runs.baseline.side = 'baseline';
 if (runs.explore) runs.explore.side = 'explore';
 
+// The issue verdict from its criteria' (docs/reporting.md → Verdicts): a tie of inconclusive and
+// blocked is blocked.
+function issueVerdictOf(list) {
+  if (list.some((a) => a.verdict === 'failed')) return 'failed';
+  const t = list.filter((a) => a.testable !== false && a.verdict !== 'not-testable');
+  if (!t.length) return 'not-testable';
+  if (t.every((a) => a.verdict === 'verified')) return 'verified';
+  if (t.some((a) => a.verdict === 'verified')) return 'partial';
+  const inc = t.filter((a) => a.verdict === 'inconclusive').length;
+  return inc > t.length - inc ? 'inconclusive' : 'blocked';
+}
+// The mechanical guards: what the runs show and the rules allow, checked before anything is written.
+const refused = [];
+const refuse = (x, why) => refused.push(`${x.id ?? '?'}: ${why}`);
+const RAN = (s) => !['not-run', 'missing', 'no-test'].includes(s);
+if (v.mode !== 'security') {
+  const entries = [...(v.acs ?? []), ...(v.intents ?? []), ...(v.explorations ?? [])];
+  for (const x of entries) {
+    if (x.verdict === 'failed' && x.cause !== 'product') refuse(x, `failed needs cause product (a failed claims a product defect), not ${x.cause ?? 'none'}; in doubt it is blocked`);
+    if (['failed', 'blocked', 'flaky'].includes(x.verdict) && !(String(x.expected ?? '').trim() && String(x.wrong ?? '').trim())) refuse(x, `${x.verdict} needs expected and wrong`);
+  }
+  if (!scenario && !regression) {
+    for (const x of [...(v.acs ?? []), ...(v.intents ?? [])].filter((e) => e.verdict === 'verified')) {
+      const cand = resultOf(runs.candidate, x).state, base = resultOf(runs.baseline, x).state, why = x.baseline_blocked_reason ?? null;
+      if (cand !== 'passed') refuse(x, `verified, but the candidate run shows ${cand}`);
+      if (x.error_at_check) refuse(x, 'verified with an error at the check: that is blocked');
+      if (x.intervened?.kind === 'flow') refuse(x, 'verified after a flow step-in: the operator has not accepted the step (docs/stepping-in.md)');
+      if (!RAN(base)) refuse(x, `verified, but the baseline shows ${base}: no red-green`);
+      else if (base === 'passed') refuse(x, 'verified, but the baseline passed: that is inconclusive');
+      else if (why && why !== 'absent') refuse(x, `verified, but the baseline stopped for ${why}: that is blocked`);
+      else if (!why && base !== 'failed') refuse(x, `verified, but the baseline shows ${base}, not failed, and no baseline_blocked_reason absent`);
+    }
+    const want = issueVerdictOf(v.acs ?? []);
+    if (v.verdict !== want) refused.push(`issue verdict: ${v.verdict ?? 'none'}, but its criteria give ${want}`);
+  }
+}
+if (refused.length) {
+  console.error(`render-report: refused — the verdicts do not follow docs/reporting.md → Verdicts:\n${refused.map((r) => `  ${r}`).join('\n')}`);
+  process.exit(2);
+}
+rmSync(outDir, { recursive: true, force: true });
+mkdirSync(join(outDir, 'media'), { recursive: true });
+
 const VERDICT = {
   verified: ['Verified', 'ok'], failed: ['Failed', 'bad'], partial: ['Partial', 'warn'],
   inconclusive: ['Inconclusive', 'warn'], blocked: ['Blocked', 'muted'], 'not-testable': ['Not testable', 'muted'],
@@ -279,6 +365,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;background:var(--
 pre.error{color:var(--bad)}details{margin:6px 0}summary{cursor:pointer;color:var(--dim)}
 .steps{margin:6px 0;padding-left:22px;font-size:13px}.steps li.failed{color:var(--bad)}.steps code{font-size:12px}
 .agent{margin:16px 0;padding:12px 16px;border:1px solid var(--line);border-left:4px solid var(--link);border-radius:8px;background:var(--card)}.agent h2{margin:0 0 8px;font-size:18px}.problem{margin:10px 0;padding:8px 12px;background:var(--bg);border:1px solid var(--line);border-radius:6px}.problem h3{margin:0 0 4px;font-size:15px}.problem dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:6px 0 0}.problem dt{color:var(--dim)}.problem dd{margin:0}
+.eaf dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 12px;margin:4px 0 0}.eaf dt{color:var(--dim)}.eaf dd{margin:0;overflow-wrap:anywhere}.eaf h4,.problem h4{display:block;margin:12px 0 2px;font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--dim)}.eaf{margin:0 0 12px}.stepin{margin:0 0 12px}
 .note{font-style:italic;color:var(--dim)}.quote{margin:0 0 12px;padding:6px 10px;border-left:3px solid var(--line);color:var(--dim)}.signals li{margin:0 0 12px}.sigshot{max-width:320px;margin-top:6px}footer{color:var(--dim);font-size:13px;margin-top:32px}
 ${VIEWER_CSS}`;
 
@@ -311,6 +398,77 @@ const acs = (v.acs ?? []).map((ac) => {
   return agentMark({ ...ac, before, cand: ac.testable === false ? null : evidence(runs.candidate, ac), base: ac.testable === false || regression ? null : evidence(runs.baseline, ac) });
 });
 
+// Evidence → Assessment → Recommended fix (docs/reporting.md → The agent's analysis): the one shape of
+// a problem and of an entry that is not a pass, on the page and in comment.md. Evidence first — the
+// frozen criterion and the runs as they are; then the agent's reading; then the repair and its owner.
+const CAUSE_TEXT = { product: '💥 Product defect', test: '🔧 Test defect', environment: '🏗️ Environment problem' };
+const CAUSE_WORDS = { product: 'product defect', test: 'test defect', environment: 'environment problem' };
+const OWNER_WORDS = { product: 'the product team', operator: 'the operator', profile: "the profile's owner", agent: "the agent's next run" };
+const OWNER_OF_CAUSE = { product: 'product', test: 'operator', environment: 'operator' }; // a file without `owner`
+const PROBLEM_SEVERITY = ['critical', 'high', 'medium', 'low']; // their badges: VERDICT above
+const PASS = new Set(['verified', 'passed', 'unchanged', 'relearned', 'healed', 'reworked', 'superseded', 'observed-ok']);
+const FAILING = ['failed', 'blocked', 'flaky', 'regression', 'needs-review'];
+const an = v.analysis && typeof v.analysis === 'object' ? v.analysis : null;
+const anProblems = (Array.isArray(an?.problems) ? an.problems : []).filter((p) => p && p.title);
+const fixOwner = (p) => (OWNER_WORDS[p?.owner] ? p.owner : OWNER_OF_CAUSE[p?.cause] ?? 'operator');
+const refOf = (x) => `${owner(x).name} ${x.id}`;
+const problemOf = (x) => anProblems.find((p) => (Array.isArray(p.about) ? p.about : []).some((r) => r === refOf(x) || r === x.id)) ?? null;
+const one = (s, n = 300) => { const t = String(s ?? '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n - 1)}…` : t; };
+const STATE_TEXT = { 'not-run': 'not run', missing: 'run missing', 'no-test': 'no test', 'not-reached': 'not reached' };
+const sideWord = (ev) => STATE_TEXT[ev?.state ?? 'not-run'] ?? ev.state;
+const failStep = (ev) => { const i = (ev?.steps ?? []).findIndex((s) => ['failed', 'timed-out'].includes(s.status)); return i < 0 ? null : `step ${i + 1}: ${ev.steps[i].api} ${ev.steps[i].label ?? ''}`; };
+const seen = (f) => (f?.build ? `${f.build}${f.utc ? ` at ${f.utc}` : ''}` : null);
+const pairs = (list) => list.filter(([, t]) => t != null && t !== false && String(t).trim()).map(([k, t]) => [k, one(t)]);
+const suspects = (p) => (Array.isArray(p?.suspects) ? p.suspects.filter((s) => s?.ref).map((s) => `${s.ref}${s.why ? ` — ${s.why}` : ''}`).join('; ') : null);
+// Evidence: what the criterion and the runs hold, never reworded.
+function factsOf(x) {
+  const err = x.cand?.error ?? x.base?.error;
+  const at = failStep(x.cand) ? `candidate ${failStep(x.cand)}` : failStep(x.base) ? `baseline ${failStep(x.base)}` : null;
+  const side = regression ? 'build' : 'candidate';
+  return pairs([
+    ['From the source', x.quote && `“${x.quote}”`], ['Then', x.then], ['Expected', x.expected], ['What was wrong', x.wrong ?? x.mark?.saw],
+    ['Error at the check', x.error_at_check && `“${x.error_at_check}”. The screen showed this error when the test made its check, so the pass does not count.`],
+    ['Error', err && `${err.code ?? ''}: ${String(err.message ?? '').split('\n')[0]}`], ['Failing step', at],
+    ['Builds', x.testable === false || !x.cand ? null : `${side} ${v.candidate ?? '–'}: ${sideWord(x.cand)}${x.base ? `, baseline ${v.baseline ?? '–'}: ${sideWord(x.base)}` : ''}`],
+    ['Baseline', x.baseline_blocked_reason && (BLOCKED[x.baseline_blocked_reason] ?? `On the baseline, the test stopped before the check (${x.baseline_blocked_reason}).`)], ['First seen', seen(x.first_seen)],
+  ]);
+}
+const problemAssess = (p) => [['Cause', CAUSE_WORDS[p.cause] ?? 'not known'], ['Certainty', p.certainty], ['Why', p.why],
+  ['Pre-existing', p.pre_existing === true && 'Yes. The problem was there before this change.'], ['Suspects', suspects(p)]];
+function assessOf(x, p) {
+  const rb = x.regressed_between;
+  return pairs([
+    ['Cause', FAILING.includes(x.verdict) || p ? CAUSE_WORDS[x.cause ?? p?.cause] ?? 'not known' : null],
+    ...(p ? problemAssess(p).slice(1) : []), ['Why', !p?.why && x.explanation && `${x.explanation}${x.because_issue ? ` — see #${x.because_issue}` : ''}`], ['Note', x.note],
+    ['Regressed between', rb && `${rb.from} (passes) and ${rb.to} (fails)${rb.builds_between == null ? '' : rb.builds_between ? `, ${rb.builds_between} untested builds in between` : ', adjacent builds'}`],
+    ['Check repaired', x.heal && `${x.heal.from} → ${x.heal.to}`],
+    ['Judge', x.judge && `${x.judge.agree ? 'agrees' : 'disagrees'}${x.judge.call && x.judge.call !== '-' ? ` (${x.judge.call})` : ''} — ${x.judge.reason ?? ''}`],
+  ]);
+}
+// Recommended fix: an entry's from the problem that names it; the run's `next` when it has one problem.
+const fixOf = (p, runNext = true) => (p ? pairs([['Fix', p.fix], ['Owner', OWNER_WORDS[fixOwner(p)]], ['Next', p.next ?? (runNext && anProblems.length === 1 ? an?.next : null)]]) : []);
+const dl = (list) => (list.length ? `<dl>${list.map(([k, t]) => `<dt>${esc(k)}</dt><dd>${esc(t)}</dd>`).join('')}</dl>` : '');
+const markedShot = (x) => {
+  const s = ((x.mark?.side === 'baseline' ? x.base : x.cand)?.shots ?? []).find((t) => t.marked);
+  return s ? `<figure class="sigshot"><img loading="lazy" src="${esc(s.src)}" alt="${esc(s.caption)}"><figcaption>${esc(s.caption)}</figcaption></figure>` : '';
+};
+const eafHtml = (ev, as, fx) => `<h4>Evidence</h4>${ev || '<p class="dim">No evidence was recorded.</p>'}<h4>Assessment</h4>${as || '<p class="dim">The agent gives no assessment.</p>'}<h4>Recommended fix</h4>${fx || '<p class="dim">The agent gives no repair.</p>'}`;
+const entryEaf = (x) => (PASS.has(x.verdict) ? '' : `<div class="eaf">${eafHtml(dl(factsOf(x)) + markedShot(x), dl(assessOf(x, problemOf(x))), dl(fixOf(problemOf(x))))}</div>`);
+// Where the agent stepped in (docs/stepping-in.md → Record and tell): on a pass too.
+const stepIn = (x) => (['setup', 'flow'].includes(x.intervened?.kind) ? x.intervened : null);
+const stepInHtml = (x) => { const s = stepIn(x); return s ? `<p class="stepin"><span class="badge warn">Stepped in</span> The agent stepped in (${esc(s.kind)})${Number.isInteger(s.at) ? ` at step ${esc(s.at)}` : ''}. <b>It saw:</b> ${esc(s.saw)} <b>It did:</b> ${esc(s.did)}</p>` : ''; };
+// A pass: its source, the agent's note and reading, as before.
+const passHtml = (x) => [
+  x.quote ? `<p class="quote"><b>From the source</b> “${esc(x.quote)}”</p>` : '',
+  x.note ? `<p class="note">${esc(x.note)}</p>` : '',
+  x.explanation ? `<p><b>Why:</b> ${esc(x.explanation)}${x.because_issue ? ` — see #${esc(x.because_issue)}` : ''}</p>` : '',
+  x.heal ? `<p class="dim">Check repaired: <code>${esc(x.heal.from)}</code> → <code>${esc(x.heal.to)}</code></p>` : '',
+  x.judge ? `<p class="dim"><b>Judge:</b> ${x.judge.agree ? 'agrees' : 'disagrees'}${x.judge.call && x.judge.call !== '-' ? ` (${esc(x.judge.call)})` : ''} — ${esc(x.judge.reason)}</p>` : '',
+  errorAtCheck(x),
+  x.baseline_blocked_reason ? `<p class="dim">${BLOCKED[x.baseline_blocked_reason] ?? `On the baseline, the test stopped before the check (${esc(x.baseline_blocked_reason)}).`}</p>` : '',
+].filter(Boolean).join('\n  ');
+const stepInBadge = (x) => (stepIn(x) ? ' <span class="badge warn">Stepped in</span>' : '');
+
 // Explorations: candidate only, never part of the verdict (docs/explorations.md).
 // A risk check in observe mode (docs/risks.md) ran and counts in work/RISKS.md, but no reader sees it yet.
 const observed = (v.explorations ?? []).filter((ex) => ex.risk && ex.mode === 'observe');
@@ -324,9 +482,10 @@ const exHtml = !exps.length ? '' : `
 <table><thead><tr><th>EX</th><th>From</th><th>Heuristic</th><th>Candidate</th><th>Result</th></tr></thead><tbody>${exps.map((ex) => `<tr><td><a href="#${esc(slug(key(ex)))}">${esc(ex.id)}</a></td><td>${esc(ex.from_ac)}</td><td>${esc(heur(ex))}</td><td>${stateBadge(ex.cand?.state ?? 'not-run')}</td><td>${badge(ex.verdict)} ${sevBadge(ex.severity)}</td></tr>`).join('')}</tbody></table>
 ${exps.map((ex) => `
 <article class="ac" id="${esc(slug(key(ex)))}">
-  <header><h3>${esc(ex.id)} <span class="dim">from ${esc(ex.from_ac)} · ${esc(heur(ex))}${ex.surface ? ` · ${esc(ex.surface)}` : ''}</span></h3><span>${badge(ex.verdict)} ${sevBadge(ex.severity)}</span></header>
+  <header><h3>${esc(ex.id)} <span class="dim">from ${esc(ex.from_ac)} · ${esc(heur(ex))}${ex.surface ? ` · ${esc(ex.surface)}` : ''}</span></h3><span>${badge(ex.verdict)} ${sevBadge(ex.severity)}${stepInBadge(ex)}</span></header>
   <blockquote>${ex.given ? `<b>Given</b> ${esc(ex.given)}<br>` : ''}${ex.when ? `<b>When</b> ${esc(ex.when)}<br>` : ''}${ex.expected ? `<b>Expected</b> ${esc(ex.expected)}` : ''}</blockquote>
-  ${ex.note ? `<p class="note">${esc(ex.note)}</p>` : ''}
+  ${stepInHtml(ex)}
+  ${PASS.has(ex.verdict) ? (ex.note ? `<p class="note">${esc(ex.note)}</p>` : '') : entryEaf(ex)}
   <div class="sides">${sideHtml(`Candidate ${v.candidate ?? ''}`, ex.cand)}</div>
 </article>`).join('')}
 </section>`;
@@ -346,11 +505,10 @@ ${lettersOnly ? '<p><b>The criteria are true, but the goal is not met.</b> Exami
 ${intents.length ? `<table><thead><tr><th>IN</th><th>Journey</th><th>Candidate</th><th>Baseline</th><th>Verdict</th></tr></thead><tbody>${intents.map((x) => `<tr><td><a href="#${esc(slug(key(x)))}">${esc(x.id)}</a></td><td>${esc(x.name)}</td><td>${stateBadge(x.cand?.state ?? 'not-run')}</td><td>${stateBadge(x.base?.state ?? 'not-run')}</td><td>${badge(x.verdict)}</td></tr>`).join('')}</tbody></table>` : '<p class="dim">The issue states no purpose beyond its criteria.</p>'}
 ${intents.map((x) => `
 <article class="ac" id="${esc(slug(key(x)))}">
-  <header><h3>${esc(x.id)} — ${esc(x.name)}${(x.covers ?? []).length ? ` <span class="dim">covers ${esc([x.covers].flat().join(', '))}</span>` : ''}</h3>${badge(x.verdict)}</header>
+  <header><h3>${esc(x.id)} — ${esc(x.name)}${(x.covers ?? []).length ? ` <span class="dim">covers ${esc([x.covers].flat().join(', '))}</span>` : ''}</h3><span>${badge(x.verdict)}${stepInBadge(x)}</span></header>
   <blockquote>${x.goal ? `<b>Goal</b> ${esc(x.goal)}<br>` : ''}${x.given ? `<b>Given</b> ${esc(x.given)}<br>` : ''}${x.when ? `<b>When</b> ${esc(x.when)}<br>` : ''}${x.then ? `<b>Then</b> ${esc(x.then)}` : ''}</blockquote>
-  ${x.note ? `<p class="note">${esc(x.note)}</p>` : ''}
-  ${errorAtCheck(x)}
-  ${x.baseline_blocked_reason ? `<p class="dim">${BLOCKED[x.baseline_blocked_reason] ?? `On the baseline, the test stopped before the check (${esc(x.baseline_blocked_reason)}).`}</p>` : ''}
+  ${stepInHtml(x)}
+  ${PASS.has(x.verdict) ? passHtml(x) : entryEaf(x)}
   ${x.testable === false ? '' : `<div class="sides">${sideHtml(`Candidate ${v.candidate ?? ''}`, x.cand)}${sideHtml(`Baseline ${v.baseline ?? ''}`, x.base)}</div>`}
 </article>`).join('')}
 </section>`;
@@ -399,35 +557,32 @@ ${ctx.iface_diff ? `<p><b>CLI and API difference</b></p><pre>${esc(ctx.iface_dif
 
 const acHtml = acs.map((ac) => `
 <article class="ac" id="${esc(slug(key(ac)))}">
-  <header><h3>${srcTag(ac)}${esc(ac.id)} — ${esc(ac.name)}</h3>${badge(ac.verdict)}</header>
+  <header><h3>${srcTag(ac)}${esc(ac.id)} — ${esc(ac.name)}</h3><span>${badge(ac.verdict)}${stepInBadge(ac)}</span></header>
   <blockquote>${ac.given ? `<b>Given</b> ${esc(ac.given)}<br>` : ''}${ac.when ? `<b>When</b> ${esc(ac.when)}<br>` : ''}${ac.then ? `<b>Then</b> ${esc(ac.then)}` : ''}</blockquote>
-  ${ac.quote ? `<p class="quote"><b>From the source</b> “${esc(ac.quote)}”</p>` : ''}
-  ${ac.note ? `<p class="note">${esc(ac.note)}</p>` : ''}
-  ${ac.explanation ? `<p><b>Why:</b> ${esc(ac.explanation)}${ac.because_issue ? ` — see #${esc(ac.because_issue)}` : ''}</p>` : ''}
-  ${ac.heal ? `<p class="dim">Check repaired: <code>${esc(ac.heal.from)}</code> → <code>${esc(ac.heal.to)}</code></p>` : ''}
-  ${ac.judge ? `<p class="dim"><b>Judge:</b> ${ac.judge.agree ? 'agrees' : 'disagrees'}${ac.judge.call && ac.judge.call !== '-' ? ` (${esc(ac.judge.call)})` : ''} — ${esc(ac.judge.reason)}</p>` : ''}
-  ${errorAtCheck(ac)}
-  ${ac.baseline_blocked_reason ? `<p class="dim">${BLOCKED[ac.baseline_blocked_reason] ?? `On the baseline, the test stopped before the check (${esc(ac.baseline_blocked_reason)}).`}</p>` : ''}
-  ${ac.regressed_between ? `<p><b>Regressed between</b> <code>${esc(ac.regressed_between.from)}</code> (passes) and <code>${esc(ac.regressed_between.to)}</code> (fails)${ac.regressed_between.builds_between == null ? '' : ac.regressed_between.builds_between ? ` · ${esc(ac.regressed_between.builds_between)} untested builds in between` : ' · adjacent builds'}</p>` : ''}
+  ${stepInHtml(ac)}
+  ${PASS.has(ac.verdict) ? passHtml(ac) : entryEaf(ac)}
   ${ac.testable === false ? '' : `<div class="sides">${sideHtml(`${regression ? 'Build' : 'Candidate'} ${v.candidate ?? ''}`, ac.cand)}${regression
     ? (ac.before ? `<section class="side"><h4>Previous build ${esc(ctx?.previous ?? '')}</h4><figure><img src="${esc(ac.before)}" alt="previous build"><figcaption>the same page on the previous build</figcaption></figure></section>` : '')
     : sideHtml(`Baseline ${v.baseline ?? ''}`, ac.base)}</div>`}
 </article>`).join('');
 
 // The agent's analysis (docs/reporting.md → The agent's analysis): first on the page, under the verdict —
-// what ran, why the result is what it is, each problem with what happened, where, the cause and the repair.
-const CAUSE_TEXT = { product: '💥 Product defect', test: '🔧 Test defect', environment: '🏗️ Environment problem' };
-const PROBLEM_SEVERITY = ['critical', 'high', 'medium', 'low']; // their badges: VERDICT above
-const an = v.analysis && typeof v.analysis === 'object' ? v.analysis : null;
-const anProblems = (Array.isArray(an?.problems) ? an.problems : []).filter((p) => p && p.title);
-const anRow = (k, x) => (x ? `<dt>${k}</dt><dd>${esc(x)}</dd>` : '');
+// what ran, why the result is what it is, and each problem as Evidence → Assessment → Recommended fix,
+// its evidence the facts of every entry its `about` names first.
+const entryOf = (r) => [...acs, ...intents, ...exps].find((x) => refOf(x) === r) ?? [...acs, ...intents, ...exps].find((x) => x.id === r) ?? null;
+const problemHtml = (p) => {
+  const about = (Array.isArray(p.about) ? p.about : []).map((r) => [r, entryOf(r)]).filter(([, x]) => x);
+  const ev = about.map(([r, x]) => `<p><b>${esc(r)}</b> ${badge(x.verdict)}</p>${dl(factsOf(x))}${markedShot(x)}`).join('')
+    + dl(pairs([['What the agent saw', p.what], ['Where', p.where], ['First seen', seen(p.first_seen)]]));
+  return `<div class="problem"><h3>${CAUSE_TEXT[p.cause] ? `<span class="badge warn">${esc(CAUSE_TEXT[p.cause])}</span> ` : ''}${PROBLEM_SEVERITY.includes(p.severity) ? `${badge(p.severity)} ` : ''}${p.pre_existing === true ? '<span class="badge muted" title="The baseline shows it too: it was there before this change">Pre-existing</span> ' : ''}${esc(p.title)}</h3>
+${(p.about ?? []).length ? `<p class="dim">About: ${p.about.map((r) => esc(r)).join(', ')}</p>` : ''}
+${eafHtml(ev, dl(pairs(problemAssess(p))), dl(fixOf(p, false)))}</div>`;
+};
 const analysisHtml = !an || !(an.summary || anProblems.length || an.next) ? '' : `
 <section class="agent" id="analysis">
 <h2>What the agent found</h2>
 ${an.summary ? `<p>${esc(an.summary)}</p>` : ''}
-${anProblems.map((p) => `<div class="problem"><h3>${CAUSE_TEXT[p.cause] ? `<span class="badge warn">${esc(CAUSE_TEXT[p.cause])}</span> ` : ''}${PROBLEM_SEVERITY.includes(p.severity) ? `${badge(p.severity)} ` : ''}${p.pre_existing === true ? '<span class="badge muted" title="The baseline shows it too: it was there before this change">Pre-existing</span> ' : ''}${esc(p.title)}</h3>
-${(p.about ?? []).length ? `<p class="dim">About: ${p.about.map((r) => esc(r)).join(', ')}</p>` : ''}
-<dl>${anRow('What happened', p.what)}${anRow('Where', p.where)}${anRow('Probable cause', p.why ? `${p.why}${p.certainty ? ` (certainty: ${p.certainty})` : ''}` : null)}${anRow('How to repair it', p.fix)}</dl></div>`).join('')}
+${anProblems.map(problemHtml).join('')}
 ${an.next ? `<p><b>Next step:</b> ${esc(an.next)}</p>` : ''}
 </section>`;
 
@@ -502,10 +657,37 @@ ${(v.notes ?? []).length ? `<h3>Notes</h3><ul>${v.notes.map((n) => `<li>${esc(n)
 `;
 writeFileSync(join(outDir, 'index.html'), html);
 
+// comment.md's text: one line each; `<` and `>` as entities (a quoted marker or tag stays text), an @
+// that notifies no one. Each entry that is not a pass gets its Evidence, Assessment and Recommended fix.
+const md = (s, n) => one(s, n).replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/@(?=\w)/g, '@\u200b');
+const mdPairs = (list) => (list.length ? list.map(([k, t]) => `${k}: ${md(t)}`).join(' · ') : 'not given');
+const eafText = (x, h, lead) => { const p = problemOf(x); return [[factsOf(x), 'Evidence'], [assessOf(x, p), 'Assessment'], [fixOf(p), 'Recommended fix']].map(([l, k]) => `${lead}${h(k)} — ${mdPairs(l)}`); };
+const stepInLines = (list) => list.filter(stepIn).map((x) => { const s = stepIn(x); return `Stepped in: ${x.id}${Number.isInteger(s.at) ? ` at step ${s.at}` : ''} (${s.kind}). It saw: ${md(s.saw)} It did: ${md(s.did)}`; });
+// What waits on a person: each open question with both statements, each criterion that did not run with
+// the one action that lets it run and whose task it is.
+const needed = [
+  ...questions.map((q) => `- **${md(q.id, 20)}**${q.ac ? ` (${md(q.ac, 20)})` : ''}: ${md(q.question)} ${(q.variants ?? []).map((x) => `${md(x.source, 80)}: “${md(x.quote)}”`).join(' · ')}. Who answers: the operator decides; the issue's author can make the issue clear.`),
+  ...acs.filter((a) => ['blocked', 'flaky', 'not-testable'].includes(a.verdict)).map((a) => {
+    const p = problemOf(a), nt = a.verdict === 'not-testable';
+    const act = p?.next ?? p?.fix ?? (nt ? 'Write the criterion in the issue as a result that a user can see.' : 'The agent names no action. Examine the evidence.');
+    return `- **${a.id}** (${a.verdict}): ${md(act)} Owner: ${p ? OWNER_WORDS[fixOwner(p)] : nt ? "the issue's author" : 'the operator'}.`;
+  }),
+];
+// The hidden markers of an issue comment (docs/reporting.md → Delivery, step 2): the dedup marker with the
+// verdicts' fingerprint, and the machine copy.
+const prefix = (() => { const p = cfgOf('marker_prefix'); return /^[\w.:-]+$/.test(p) ? p : 'quality-inspector'; })();
+const fp = fingerprint(v);
+const markers = scenario || regression ? [] : [
+  `<!-- ${prefix} issue=${v.issue} ac=${v.ac_hash} build=${v.candidate} v=${fp} -->`,
+  `<!-- ${prefix}-data ${JSON.stringify({ issue: v.issue, ac: v.ac_hash, build: v.candidate, v: fp, verdict: v.verdict, verdicts: verdictMap(v.acs) }).replace(/--/g, '-\\u002d')} -->`,
+];
+
 // A scenario's comment.md is the channel reply's body (docs/scenarios.md → The reply).
 const comment = scenario ? [
   `*${v.scenario} — ${v.title}*: ${(VERDICT[v.verdict] ?? [v.verdict])[0]} on \`${v.candidate ?? '–'}\``,
-  ...acs.map((ac) => `• ${ac.id} ${ac.name} — ${ac.verdict}${ac.judge && !ac.judge.agree ? ' (the judge disagrees)' : ''}${ac.note ? ` — ${ac.note}` : ''}`),
+  ...acs.flatMap((ac) => [`• ${ac.id} ${ac.name} — ${ac.verdict}${ac.judge && !ac.judge.agree ? ' (the judge disagrees)' : ''}${ac.note ? ` — ${ac.note}` : ''}`,
+    ...(PASS.has(ac.verdict) ? [] : eafText(ac, (k) => `*${k}*`, '    '))]),
+  ...stepInLines(acs),
   ...keptLine,
   'Evidence (videos, screenshots, steps): EVIDENCE_LINK',
 ].join('\n') : [
@@ -514,14 +696,18 @@ const comment = scenario ? [
   '',
   '| AC | criterion | candidate | baseline | verdict |',
   '| --- | --- | --- | --- | --- |',
-  ...acs.map((ac) => `| ${ac.id} | ${String(ac.name).replace(/\|/g, '\\|')} | ${ac.cand?.state ?? 'not run'} | ${ac.base?.state ?? 'not run'} | ${ac.verdict} |`),
+  ...acs.map((ac) => `| ${ac.id} | ${md(ac.name, 120).replace(/\|/g, '\\|')} | ${ac.cand?.state ?? 'not run'} | ${ac.base?.state ?? 'not run'} | ${ac.verdict} |`),
   '',
+  ...acs.filter((ac) => ac.verdict !== 'verified').flatMap((ac) => [`**${ac.id} — ${md(ac.name, 120)}: ${(VERDICT[ac.verdict] ?? [ac.verdict])[0]}**`, ...eafText(ac, (k) => `**${k}**`, '- '), '']),
+  ...(stepInLines(acs).length ? [...stepInLines(acs), ''] : []),
+  ...(needed.length ? ['### What is needed', ...needed, ''] : []),
   ...(intentVerdict ? [`Intent (what the author wanted): ${INTENT[intentVerdict]}${intents.length ? ` — ${intents.map((x) => `${x.id} ${x.verdict}`).join(', ')}` : ''}${lettersOnly ? '. The criteria are true, but the goal is not met.' : ''}`, ''] : []),
   ...(exps.length ? [`${exps.length} explorations beyond the criteria: ${observations} observations (see evidence)`, ''] : []),
   ...(noticed.length ? [`${noticed.length} noticed in passing, not tested (see evidence)`, ''] : []),
   ...prLine,
   ...(kept ? [...keptLine, ''] : []),
   'Evidence (videos, screenshots, step traces): EVIDENCE_LINK',
+  ...markers,
 ].join('\n');
 writeFileSync(join(outDir, 'comment.md'), `${comment}\n`);
 // proof.json: the screenshots that back the verdicts, for a channel answer's one picture

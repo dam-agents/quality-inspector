@@ -133,9 +133,9 @@ by the policy hook ([black-box.md](black-box.md) → **Enforcement layers**) and
 - **Channel turn**: the platform's Slack frame (`<how-to-respond>`) in a prompt, whoever sent
   the message. Its one GitHub write, a Slack-ordered "test #N"'s delivery, is
   [slack.md](slack.md) → **Run the test** (rule `channel-write`). `precheck.sh slack <n>` writes
-  that delivery's marker, `slack <ISO> - <n> <session>`, to `work/env/RUN_MODE` only when the
-  shell knows its session id; that marker is all `RUN_MODE` holds (an old `scheduled …` line
-  there means nothing).
+  that delivery's marker, `slack <ISO> - <n> <session>`, to `work/env/RUN_MODE.d/<session>` only
+  when the shell knows its session id — one file a session, so two Slack turns never overwrite each
+  other's; an old `work/env/RUN_MODE` means nothing.
 - **A shared person's button press**: framed by the platform (`<viewer> sent this from a button
   on the interactive artifact "…"`), it counts as a channel turn ([modules.md](modules.md) →
   **Control**); its job `do dashboard job J-<n>` goes to a fresh session by **the viewer's handoff**
@@ -201,11 +201,13 @@ no answer, the viewer sees none.
 **A job that waits.** The page sends a job's ping once, and nothing tells it when the ping is
 lost: the session it went to was closed, busy with a run, or refused it. The job then stays
 *Waiting for Quality Inspector*. Its presser or an admin can press **Send again** on the page
-([dashboard-page.md](dashboard-page.md) → Commands); the issues run is the safety net. Its
-worklist holds `jobs_due[]` and `jobs_stuck[]` (`{id, waited_min, handoffs}`;
-`dashboard/jobs.mjs waiting`): the jobs still queued whose ping went 15 minutes ago or more —
-also in a run that finds the environment busy, which then holds only them. Before the rest of
-the worklist:
+([dashboard-page.md](dashboard-page.md) → Commands); the issues run is the safety net. A job that
+started stays *Working* when its session ends first: `jobs.mjs start` records that session. Its
+worklist holds `jobs_due[]` and `jobs_stuck[]` (`{id, waited_min, handoffs}`, a stuck one also `state`
+and `reason`; `dashboard/jobs.mjs waiting`): the jobs still queued whose ping went 15 minutes ago or
+more, and the started ones whose session the runtime says ended (`session_ended`) or that started
+`max_wallclock_min_per_issue` or more minutes ago (`too_long`) — also in a run that finds the
+environment busy, which then holds only them. Before the rest of the worklist:
 
 1. Each `jobs_due` entry: one `schedule_once` call with `name: "qi-handoff"`, `task` the line
    `<qi-job-handoff>`, a newline, and `do dashboard job J-<n>` — nothing else. The hook lets a
@@ -213,9 +215,11 @@ the worklist:
    Then `node "$HOME/scripts/dashboard/jobs.mjs" handoff J-<n>` records it, so the next run waits
    15 minutes again. Log `dashboard_job_handoff`. A refused call (the platform's limit of one-time
    tasks) records nothing: the next run tries again.
-2. Each `jobs_stuck` entry — handed on three times and never started: `jobs.mjs fail J-<n> <file>`
-   with "Quality Inspector could not start this job. Press the button again, or ask the
-   operator." The person reads it in their notifications. Name it in the run's summary.
+2. Each `jobs_stuck` entry: `jobs.mjs fail J-<n> <file>` — handed on three times and never started
+   (`not_started`) with "Quality Inspector could not start this job. Press the button again, or ask
+   the operator."; `session_ended` or `too_long` with "Quality Inspector started this job, but the work
+   stopped before it was done. Press the button again, or ask the operator." The person reads it in
+   their notifications. Name it in the run's summary.
 
 Neither is the job's work: the run does not do the job itself, and it reads no more of it than
 its number.

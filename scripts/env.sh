@@ -16,7 +16,8 @@
 #                                            Environment `down` only closes the forward)
 #   env.sh where                 {"target":"vm"} or {"target":"environment", name, url, forward}
 #   env.sh keep <label> [<days>] the active Environment stays as the run left it, for a person
-#                                (default 3 days); prints its row {name, label, build, url, …}
+#                                (default 3 days); prints its row {name, label, build, url, …};
+#                                `regression-<build>` only while it runs <build> (exit 1 otherwise)
 #   env.sh extend <label> <days> a kept Environment stays <days> more from now
 #   env.sh release <label|name>  delete a kept Environment (or the active one)
 #   env.sh kept                  the kept Environments, a JSON array (work/ENVIRONMENTS.json)

@@ -1,15 +1,26 @@
-// problems.mjs (lib) — the dashboard's problems F-<k>, their numbers, and the one writer of their dismissals,
-// work/PROBLEMS.md `| problem | dismissed_utc | reason | by | note |` (docs/dashboard-page.md → Problems;
-// the rows' shape: lib/dismissals.mjs). scripts/problems.mjs calls it in the operator's direct session; the
-// dashboard server for a press on the page (docs/modules.md → Control).
+// problems.mjs (lib) — the dashboard's problems F-<k>: what one problem is, its number, whether it is still
+// there, and the one writer of their dismissals, work/PROBLEMS.md `| problem | dismissed_utc | reason | by | note |`
+// (docs/dashboard-page.md → Problems; the rows' shape: lib/dismissals.mjs). The catalog build writes the list
+// into the data (`problems`), so the new page and the old page show the same model; scripts/problems.mjs calls
+// it in the operator's direct session, the dashboard server for a press on the page (docs/modules.md → Control).
 //
-// A problem is one by its words: its title and where it is (its key, `<title>|<where>`). The catalog build
-// numbers them (numberProblems): a key keeps the number it got first, work/catalog/problem-ids.json; a new
-// key gets the highest number given + 1, new keys in the order a run found each first. The data carries the
-// numbers (`problem_ids`); the server and the page read them from there, so F-<k> in a command names the
-// problem the page showed. Without the file (an earlier version), the first build numbers by first-seen
-// order over the runs kept, as the page did: no number changes on the upgrade. The row keeps the problem's
-// words, not its number.
+// A problem is one by its fingerprint (its key, 16 hex characters): its cause and its sorted `about` refs — a
+// reworded title is the same problem; a problem with no `about` by its cause and its title; a run whose product
+// did not start by its stage. Its key of an earlier version, `<title>|<where>`, stays one of its `keys`: a number
+// or a dismissal kept by it holds. The catalog build numbers the problems (numberProblems): a key keeps the
+// number it got first, work/catalog/problem-ids.json; a key the file lacks takes the number of an old key of
+// the same problem (the upgrade), else the highest number given + 1, in the order the runs found them. The
+// data carries the numbers (`problem_ids`); the server and the page read them from there, so F-<k> in a
+// command names the problem the page showed.
+//
+// Still there (`state`, problemState): `open` while a check it names still shows it on its newest decisive
+// result — a pass, or a failure (of its cause, or of no known cause); a result that decides nothing (not run,
+// changed since promoted, blocked for no known cause or another one) is passed over, so a test that did not run
+// never closes it. `gone` when every check passes or fails for another cause. `replaced` when no check it
+// names still runs: retired, replaced by a newer issue, or no longer a test. A problem with no check: open
+// while the newest run of its kind (for the same issue or scenario; a night whose product did not start
+// skipped, unless it is that problem) still names it.
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { REASONS, changeDismissal, dismissals } from './dismissals.mjs';
@@ -27,52 +38,160 @@ function ordered(runs) {
 }
 const F_RE = /^F-[1-9]\d{0,5}$/;
 const known = (ids) => (ids && typeof ids === 'object' && !Array.isArray(ids) ? ids : null);
-// [{id: "F-<k>", key: "<title>|<where>", title, about}] — the problems of the runs, oldest first. `ids`
-// ({key: "F-<k>"}, the data's problem_ids) gives a known key its number; a key it lacks gets the highest + 1.
-// Without `ids`: first-seen order.
-export function problemIds(runs, ids = null) {
-  const keys = new Map();
+const hash = (parts) => createHash('sha256').update(parts.map((x) => String(x ?? '')).join('\u0000')).digest('hex').slice(0, 16);
+const norm = (t) => String(t ?? '').toLowerCase().replace(/\s+/g, ' ').trim();
+const CAUSES = ['product', 'test', 'environment'];
+export const START_TITLE = 'The product could not start';
+
+// Whose task the fix is (docs/reporting.md → The agent's analysis): the problem's own `owner`, else by its cause.
+export const OWNERS = ['product', 'operator', 'profile', 'agent'];
+export const ownerOf = (p) => (OWNERS.includes(p?.owner) ? p.owner : p?.cause === 'product' ? 'product' : 'operator');
+// A problem's fingerprint, and its key before 3.84.0.
+export function keyOf(p) {
+  if (p.env) return hash(['start', p.stage ?? '', 'environment']);
+  const about = [...new Set(Array.isArray(p.about) ? p.about : [])].sort();
+  return hash(['problem', CAUSES.includes(p.cause) ? p.cause : 'unknown', ...(about.length ? about : ['title', norm(p.title)])]);
+}
+export const legacyKeyOf = (p) => (p.env ? `${START_TITLE}|` : `${p.title}|${p.where || ''}`);
+// A run's problems: its analysis's, and a night whose product did not start (its `failure`, docs/regression.md step 2).
+export function runProblems(r) {
+  const out = (r?.analysis?.problems || []).filter((p) => p && typeof p.title === 'string' && p.title).map((p) => ({ ...p }));
+  if (r?.failure || (r?.type === 'regression' && r?.verdict === 'environment')) {
+    const f = r.failure || {};
+    out.push({ title: START_TITLE, env: true, stage: f.stage ?? null, cause: 'environment', what: f.cause ?? null, why: null, fix: f.next ?? null,
+      tried: f.repair ?? null, evidence: Array.isArray(f.evidence) ? f.evidence : [], where: f.stage ? `environment stage: ${f.stage}` : null, severity: 'high', about: [], owner: 'operator' });
+  }
+  return out.map((p) => ({ ...p, key: keyOf(p), legacy: legacyKeyOf(p) }));
+}
+const WORDS = ['title', 'what', 'where', 'why', 'fix', 'severity', 'certainty', 'owner', 'pre_existing', 'suspects', 'first_seen', 'tried', 'evidence'];
+// [{key, legacy: [old keys], title, cause, …, about, runs: [run], first, last, kind}] — the problems of the
+// runs, each one time, oldest first. The newest run's words stand: what it saw last.
+export function collect(runs) {
+  const by = new Map();
   for (const r of ordered(runs)) {
-    const found = [...(r.analysis?.problems || []), ...(r.failure ? [{ title: 'The product could not start', where: null }] : [])];
-    for (const p of found) {
-      const k = `${p.title}|${p.where || ''}`;
-      const had = keys.get(k) ?? keys.set(k, { title: p.title, about: new Set() }).get(k);
+    for (const p of runProblems(r)) {
+      const had = by.get(p.key) ?? by.set(p.key, { key: p.key, legacy: new Set(), cause: p.cause ?? null, env: !!p.env, stage: p.stage ?? null, about: new Set(), runs: [], first: r.utc }).get(p.key);
+      had.legacy.add(p.legacy);
+      if (!had.runs.includes(r)) had.runs.push(r);
+      had.last = r.utc; had.kind = r.type;
+      for (const f of WORDS) if (p[f] != null && p[f] !== '' && !(Array.isArray(p[f]) && !p[f].length)) had[f] = p[f];
+      had.next = p.next ?? r.analysis?.next ?? had.next ?? null;
       for (const a of Array.isArray(p.about) ? p.about : []) had.about.add(a);
     }
   }
-  const map = known(ids);
-  const taken = map ? Object.values(map).filter((v) => F_RE.test(String(v))).map((v) => +v.slice(2)) : [];
-  let next = Math.max(0, ...taken) + 1;
-  return [...keys].map(([key, { title, about }], n) => ({
-    id: !map ? `F-${n + 1}` : Object.hasOwn(map, key) && F_RE.test(String(map[key])) ? map[key] : `F-${next++}`, key, title, about: [...about] }));
+  return [...by.values()].map((p) => ({ ...p, legacy: [...p.legacy], about: [...p.about] }));
 }
-// The catalog build's numbering: the numbers of work/catalog/problem-ids.json ({"ids": {key: "F-<k>"}}),
-// a new key added with the next one; the file written again when a key was added. → {key: "F-<k>"} of the runs.
+// [{id: "F-<k>", key, keys, title, about, …}] — the problems of the runs, oldest first. `ids` ({key: "F-<k>"},
+// the data's problem_ids or problem-ids.json's) gives a known key its number, else an old key's (the upgrade);
+// a problem with neither gets the highest + 1. Without `ids`: first-seen order. A number is never given twice.
+export function problemIds(runs, ids = null) {
+  const list = collect(runs);
+  const map = known(ids);
+  if (!map) return list.map((p, n) => ({ ...p, id: `F-${n + 1}`, keys: [p.key, ...p.legacy] }));
+  const ok = (k) => Object.hasOwn(map, k) && F_RE.test(String(map[k]));
+  const taken = new Set(), num = (f) => +String(f).slice(2);
+  for (const p of list) if (ok(p.key) && !taken.has(map[p.key])) { p.id = map[p.key]; taken.add(p.id); }
+  for (const p of list.filter((x) => !x.id)) {
+    const old = p.legacy.filter((k) => ok(k) && !taken.has(map[k])).map((k) => map[k]).sort((a, b) => num(a) - num(b))[0];
+    if (old) { p.id = old; taken.add(old); }
+  }
+  let next = Math.max(0, ...Object.values(map).filter((v) => F_RE.test(String(v))).map(num)) + 1;
+  for (const p of list.filter((x) => !x.id)) p.id = `F-${next++}`;
+  return list.map((p) => ({ ...p, keys: [p.key, ...p.legacy] }));
+}
+// The catalog build's numbering: the numbers of work/catalog/problem-ids.json ({"ids": {key: "F-<k>"}}), a
+// new key added with its number; the file written again when a key was added. → {key: "F-<k>"} of the runs.
 export function numberProblems(runs, file) {
   const kept = readJson(file);
   const ids = known(kept?.ids) ? { ...kept.ids } : {};
   const list = problemIds(runs, ids);
   let added = false;
-  for (const p of list) if (!Object.hasOwn(ids, p.key)) { ids[p.key] = p.id; added = true; }
+  for (const p of list) if (ids[p.key] !== p.id) { ids[p.key] = p.id; added = true; }
   if (added || !existsSync(file)) {
     mkdirSync(dirname(file), { recursive: true });
     writeFileSync(`${file}.tmp`, JSON.stringify({ ids })); renameSync(`${file}.tmp`, file);
   }
   return Object.fromEntries(list.map((p) => [p.key, p.id]));
 }
+
+// ------------------------------------------------------------------ still there
+const PASS = new Set(['verified', 'passed', 'unchanged', 'healed', 'relearned']);
+const FAIL = new Set(['failed', 'regression', 'partial', 'flaky', 'needs-review']);
+const STOPPED = new Set(['blocked', 'environment']);
+// A judged result with no cause of its own says one by its verdict; a raw result (a run by hand, a feature
+// run) never does: its cause is its own or the one catalog.mjs took from the check's last judged result.
+const RAW = new Set(['rerun', 'feature']);
+const CAUSE_BY_VERDICT = { failed: 'product', regression: 'product', partial: 'product', 'needs-review': 'test', flaky: 'test' };
+export const causeOfResult = (h) => (CAUSES.includes(h?.cause) ? h.cause : RAW.has(h?.run) ? null : CAUSE_BY_VERDICT[h?.value] ?? null);
+const refOf = (i) => `${i?.origin?.ref ?? ''} ${i?.id ?? ''}`;
+// The checks a problem names: one check (#42 AC-1), or every check of a test (#42, S-7, P-x) but its explorations.
+export function checksOf(p, items) {
+  const all = Array.isArray(items) ? items : [];
+  return [...new Set((p.about || []).flatMap((ref) => (/^(#\d+|S-\d+|P-[a-z0-9-]+)$/.test(ref)
+    ? all.filter((i) => i.file && i.origin?.ref === ref && i.kind !== 'exploration') : all.filter((i) => refOf(i) === ref))))];
+}
+// A check that still runs: a test, not retired, not replaced by a newer issue.
+export const liveCheck = (i) => !!i?.file && i.tier !== 'retired' && i.verdict?.value !== 'superseded';
+// Does the check still show a problem of cause `pc`? Its newest decisive result: `shows`, `passes` (a pass, or
+// a failure of another known cause), or `unknown` (no result decides it).
+export function showing(i, pc) {
+  const hist = Array.isArray(i?.history) && i.history.length ? i.history : i?.verdict ? [i.verdict] : [];
+  for (const h of hist.slice().reverse()) {
+    const c = causeOfResult(h);
+    if (PASS.has(h?.value)) return 'passes';
+    if (FAIL.has(h?.value)) return !pc || !c || c === pc ? 'shows' : 'passes';
+    if (STOPPED.has(h?.value) && c && c === pc) return 'shows';
+  }
+  return 'unknown';
+}
+// {state: open | gone | replaced, checks: [{key, state: shows | passes | unknown | gone}]} of one problem.
+export function problemState(p, items, runs) {
+  if ((p.about || []).length) {
+    const cs = checksOf(p, items), live = cs.filter(liveCheck);
+    const checks = cs.map((i) => ({ key: i.key, state: liveCheck(i) ? showing(i, p.cause) : 'gone' }));
+    if (!live.length) return { state: 'replaced', checks };
+    return { state: checks.some((c) => c.state === 'shows' || c.state === 'unknown') ? 'open' : 'gone', checks };
+  }
+  const last = p.runs.at(-1), all = ordered(runs).reverse();
+  const newest = all.find((r) => r.type === last.type && (r.type === 'regression' || r.ref === last.ref) && (p.env || !(r.failure || r.verdict === 'environment')));
+  return { state: newest && runProblems(newest).some((x) => x.key === p.key) ? 'open' : 'gone', checks: [] };
+}
+// The data's problems: each problem of the runs with its number, its words, its runs (R-<n>, oldest first),
+// its state now and its checks. `ids`: the build's numbers ({key: "F-<k>"}).
+export function problemsOf(runs, items, ids) {
+  return problemIds(runs, ids).map((p) => {
+    const { state, checks } = problemState(p, items, runs);
+    const out = { id: p.id, key: p.key, keys: p.keys, title: p.title, cause: p.cause, severity: p.severity ?? null, certainty: p.certainty ?? null,
+      about: p.about, what: p.what ?? null, where: p.where ?? null, why: p.why ?? null, fix: p.fix ?? null, next: p.next ?? null, owner: ownerOf(p),
+      pre_existing: p.pre_existing === true, suspects: p.suspects ?? [], first_seen: p.first_seen ?? null, env: p.env, stage: p.stage,
+      ...(p.env ? { tried: p.tried ?? null, evidence: p.evidence ?? [] } : {}),
+      runs: p.runs.map((r) => r.id), first: p.first, last: p.last, kind: p.kind, state, checks };
+    return out;
+  });
+}
+
 // [{key, utc, reason, by, note}] — the dismissed problems.
 export function dismissedProblems(file) {
   return dismissals(file).map(({ id, utc, reason, by, note }) => ({ key: id, utc, reason, by, note }));
 }
+// The row that dismisses a problem: one of its keys, the old one too.
+export const dismissalOf = (p, rows) => (rows ?? []).find((x) => (p.keys ?? [p.key]).includes(x.key)) ?? null;
 // dismiss|reopen F-<k> [reason]: by the runs of the catalog data and its numbers (`ids`: the data's
-// problem_ids). `by` the presser's role, `note` their words (lib/dismissals.mjs). Returns what it did.
+// problem_ids). `by` the presser's role, `note` their words (lib/dismissals.mjs). A dismissal is written by
+// the problem's key; a reopen takes out the rows of every key of it. Returns what it did.
 export function changeProblem(file, runs, cmd, id, reason, now, { by = null, note = null, ids = null } = {}) {
   if (!['dismiss', 'reopen'].includes(cmd)) throw new Error('dismiss or reopen');
   if (reason != null && !REASONS.includes(reason)) throw new Error(`"${reason}" is not a reason (${REASONS.join(', ')})`);
   const p = problemIds(runs, ids).find((x) => x.id === id);
   if (!p) throw new Error(`${id} is not a problem the page shows`);
-  const done = changeDismissal(file, SHAPE, cmd, p.key, { reason, by, note, now });
-  const { id: _key, ...rest } = done;
-  return { id, title: p.title, ...rest };
+  const rows = dismissedProblems(file).filter((x) => p.keys.includes(x.key));
+  if (cmd === 'dismiss') {
+    if (rows.length) return { id, title: p.title, dismissed: false, reason: 'already dismissed' };
+    const { id: _key, ...rest } = changeDismissal(file, SHAPE, cmd, p.key, { reason, by, note, now });
+    return { id, title: p.title, ...rest };
+  }
+  if (!rows.length) return { id, title: p.title, reopened: false, reason: 'not dismissed' };
+  for (const k of new Set(rows.map((x) => x.key))) changeDismissal(file, SHAPE, cmd, k, { now });
+  return { id, title: p.title, reopened: true };
 }
 export { ordered as orderedRuns };

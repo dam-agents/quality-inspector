@@ -6,18 +6,23 @@
 //   checksOf(result) -> [{ id, at, status }]   in the order of the walk
 //     id      AC-k, IN-k or EX-k, from the result's tags (ac-k, in-k, ex-k)
 //     at      the 0-based step of the check's still, null when the test took none
-//     status  the result's own status when the test checks one criterion — nothing changes for it;
-//             for several: 'passed' before the check that stopped the walk, that check the result's
-//             status ('failed' or 'timed-out'), 'not-reached' after it. A walk that stopped before
-//             its first check reaches none of them.
+//     status  'passed' before the check that stopped the walk, that check the result's status
+//             ('failed' or 'timed-out'), 'not-reached' after it. A walk that stopped before its
+//             first check reaches none of them. A passed walk keeps the result's own status.
 //
 // The check that stopped the walk: the one whose still `<id>: the failing check` the run took
-// (lib/criterion.ts marks it), else the last one whose still came at or before the step that failed.
+// (lib/criterion.ts takes it on every failure inside a block). Without that still (a run of an older
+// criterion.ts, a check whose screenshot failed) the failed step decides: a check step (`expect…`,
+// `agent.assert`) stopped the last check whose still came at or before it; any other step (an action,
+// a page open) failed on the way between two checks, so the checks before it passed and none stopped —
+// a passed check is never reported failed for a step that is not its own. A test of one check that
+// took no still keeps the result's own status unless an action failed (then it was not reached).
 // Pure: no file access, so the catalog, the reports and the reruns read a walk the same way.
 
 const TAG = /^(ac|in|ex)-(\d+)$/;
 const STILL = /^((?:AC|IN|EX)-\d+):/;
 const STOPPED = /^((?:AC|IN|EX)-\d+): the failing check\b/;
+const CHECK = /^(expect\b|agent\.assert$)/; // the steps of a check: e2e's `expect` (and `expect.soft`, …), the judged Then
 
 export const idsOf = (result) => [...new Set((result?.tags ?? []).map((t) => TAG.exec(String(t))).filter(Boolean).map((m) => `${m[1].toUpperCase()}-${m[2]}`))];
 
@@ -30,13 +35,20 @@ export function checksOf(result) {
   const order = ids.slice().sort((a, b) => pos(a) - pos(b));
   const st = result?.status ?? null;
   const one = (id, status) => ({ id, at: at.get(id) ?? null, status });
-  if (order.length < 2 || !['failed', 'timed-out'].includes(st)) return order.map((id) => one(id, st));
+  if (!['failed', 'timed-out'].includes(st)) return order.map((id) => one(id, st));
   let stop = null;
   for (const s of steps) { const m = STOPPED.exec(String(s?.label ?? '')); if (m && ids.includes(m[1])) stop = m[1]; }
   if (!stop) {
     const failed = steps.findIndex((s) => s?.status === 'failed' || s?.status === 'timed-out');
     const n = failed >= 0 ? failed : steps.length;
-    stop = order.filter((id) => at.has(id) && at.get(id) <= n).at(-1) ?? null;
+    const last = order.filter((id) => at.has(id) && at.get(id) <= n).at(-1) ?? null;
+    if (failed >= 0 && !CHECK.test(String(steps[failed]?.api ?? ''))) {
+      // A step between two checks failed: the checks before it passed, the rest were not reached.
+      return order.map((id) => one(id, at.has(id) && at.get(id) <= n ? 'passed' : 'not-reached'));
+    }
+    // A test of one check that took no still: no step says where its block began.
+    if (!last && order.length === 1 && !at.size) return order.map((id) => one(id, st));
+    stop = last;
   }
   if (!stop) return order.map((id) => one(id, 'not-reached'));
   return order.map((id) => one(id, id === stop ? st : pos(id) < pos(stop) ? 'passed' : 'not-reached'));

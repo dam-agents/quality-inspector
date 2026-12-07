@@ -144,6 +144,11 @@ cmd_run() {
   esac
   [ -d "$SUITE/node_modules/e2e" ] || die "suite not initialized — run: bash \"\$HOME/scripts/suite.sh\" init"
   [ -f "$CRED" ] || die "work/env/credentials.env missing — run: bash \"\$HOME/scripts/env.sh\" init"
+  # lib/criterion.ts belongs to the definition, not to the suite: the run uses the skeleton's copy,
+  # so a walk's stills are what scripts/lib/walk.mjs reads (docs/test-authoring.md → One walk, several checks).
+  cmp -s "$SCRIPT_DIR/suite-skeleton/lib/criterion.ts" "$SUITE/lib/criterion.ts" \
+    || { mkdir -p "$SUITE/lib" && cp "$SCRIPT_DIR/suite-skeleton/lib/criterion.ts" "$SUITE/lib/criterion.ts"; } \
+    || die "cannot refresh work/suite/lib/criterion.ts"
   # A config from before 2.22.0 sends a key the gateway never swaps (CHANGELOG.md → 2.22.0).
   [ ! -f "$SUITE/e2e.config.ts" ] || grep -q 'createAnthropic' "$SUITE/e2e.config.ts" \
     || die "work/suite/e2e.config.ts predates 2.22.0 and sends no model credential — apply CHANGELOG.md → 2.22.0"

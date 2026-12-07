@@ -3,14 +3,23 @@
 // (catalog.mjs) writes work/catalog/bugs.json from the found issues listing; the dashboard server reads its
 // events into the notifications of every person (server.mjs → notifications). Local only; never a write to GitHub.
 //
-// bugs.json: {"stages": {"<n>": {"stage", "seq"}}, "events": [{"issue", "seq", "from", "to", "pr", "item", "utc", "closed_utc"}]}
+// bugs.json: {"stages": {"<n>": {"stage", "seq", "utc"}}, "events": [{"issue", "seq", "from", "to", "pr", "item", "utc", "closed_utc"}]}
 // The first stage seen of an issue is no event (no flood on the upgrade); a stage the listing did not answer
-// for is not changed. EVENTS_MAX newest events are kept. An event's `utc` is the build that saw the move, so
+// for is not changed. A stage's `utc` is the build that first saw it (a stage kept from before it was recorded
+// gets the build that sees it next) — at or after the change: the recheck of a fix waits for a candidate
+// published after it. EVENTS_MAX newest events are kept. An event's `utc` is the build that saw the move, so
 // it is newer than what a person saw before (the server's unread mark); `closed_utc` is GitHub's close time
 // of a close (null for other moves), for display only.
+//
+// The recheck of a fix (docs/issue-qa.md → A found issue's fix), the issues pre-flight and the run:
+//   node lib/bugs.mjs due --candidate <c> --built <iso> [--max <k>]   -> [{"ref","issue","stage","since","command"}]:
+//      each work/FOUND.md ref whose issue is fix-merged or closed-completed since `since`, on a candidate
+//      published at or after it, not rechecked for that move yet (work/found/rechecks.json); at most <k> (2)
+//   node lib/bugs.mjs rechecked <ref> --build <c> --result <passed|failed|blocked>   -> its rechecks.json entry
+// rechecks.json: {"<ref>": {"issue", "stage", "since", "build", "result", "utc"}}. Exit 2: usage.
 import { mkdirSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { readJson } from './util.mjs';
+import { dirname, join } from 'node:path';
+import { WORK, now, read, readJson, tableRows } from './util.mjs';
 
 export const STAGES = ['open', 'assigned', 'fix-open', 'fix-merged', 'closed-completed', 'closed-not-planned', 'closed-duplicate'];
 const EVENTS_MAX = 300;
@@ -67,14 +76,14 @@ export function track(file, found, itemOf, now) {
     const to = stageOf(m);
     if (!to) continue;
     const had = stages[n] && typeof stages[n] === 'object' ? stages[n] : null;
-    if (had?.stage === to) continue;
+    if (had?.stage === to) { if (typeof had.utc !== 'string') { stages[n] = { ...had, utc: now }; changed = true; } continue; }
     const seq = Number.isInteger(had?.seq) ? had.seq : 0;
     if (tells(had?.stage ?? null, to)) {
       const e = { issue: n, seq: seq + 1, from: had.stage, to, pr: prOf(m, to), item: itemOf(n) ?? null,
         utc: now, closed_utc: closed(to) && typeof m.closed_utc === 'string' ? m.closed_utc : null };
       added.push(e); events.push(e);
-      stages[n] = { stage: to, seq: seq + 1 };
-    } else stages[n] = { stage: to, seq };
+      stages[n] = { stage: to, seq: seq + 1, utc: now };
+    } else stages[n] = { stage: to, seq, utc: now };
     changed = true;
   }
   if (changed) {
@@ -91,4 +100,63 @@ export function bugNotes(file, since) {
     .map((e) => ({ id: `bug:${e.issue}-${e.seq}`, utc: e.utc, kind: 'bug', mine: true, ...words(e), who: null,
       item: typeof e.item === 'string' ? e.item : null, issue: e.issue, stage: e.to, pr: Number.isInteger(e.pr) ? e.pr : null, ref: `#${e.issue}`,
       closed_utc: typeof e.closed_utc === 'string' ? e.closed_utc : null }));
+}
+
+// The recheck of a fix. FIXED: the stages after which the problem should be gone.
+export const FIXED = ['fix-merged', 'closed-completed'];
+// The words that run a ref again (docs/on-demand.md): a test, a design finding, a validation case, a property.
+export function recheckCommand(ref) {
+  if (/^(#\d{1,7}( (AC|IN|EX)-\d{1,3})?|S-\d{1,6}( AC-\d{1,3})?|P-[a-z0-9][a-z0-9-]{0,40}( AC-\d{1,3})?)$/.test(ref)) return `run ${ref}`;
+  if (/^(D|VAL)-\d{1,6}$/.test(ref)) return `recheck ${ref}`;
+  if (/^PROP-\d{1,4}$/.test(ref)) return `replay ${ref}`;
+  return null;
+}
+// Each found ref with its issue and the move it waits on: [{ref, issue, stage, since}] (stage null: not fixed).
+function fixedRefs(work) {
+  const kept = readJson(join(work, 'catalog', 'bugs.json'));
+  const stages = kept?.stages && typeof kept.stages === 'object' ? kept.stages : {};
+  const events = Array.isArray(kept?.events) ? kept.events : [];
+  const seen = new Set(); const out = [];
+  for (const r of tableRows(read(join(work, 'FOUND.md')))) {
+    const ref = r[0]; const n = Number(/^#(\d+)$/.exec(r[1] ?? '')?.[1]);
+    if (!ref || !Number.isInteger(n) || seen.has(ref)) continue;
+    seen.add(ref);
+    const st = stages[n]; const stage = FIXED.includes(st?.stage) ? st.stage : null;
+    const ev = events.filter((e) => e?.issue === n && e.to === stage).pop();
+    const since = stage ? (typeof st.utc === 'string' ? st.utc : ev?.closed_utc ?? ev?.utc ?? null) : null;
+    out.push({ ref, issue: n, stage, since });
+  }
+  return out;
+}
+export function dueRechecks(work, built, max = 2) {
+  const done = readJson(join(work, 'found', 'rechecks.json')) ?? {};
+  const t = Date.parse(built);
+  if (!Number.isFinite(t)) return [];
+  return fixedRefs(work).filter((f) => f.stage && Number.isFinite(Date.parse(f.since)) && Date.parse(f.since) <= t
+    && done[f.ref]?.since !== f.since && recheckCommand(f.ref)).slice(0, max).map((f) => ({ ...f, command: recheckCommand(f.ref) }));
+}
+export function recordRecheck(work, ref, build, result, utc) {
+  const f = fixedRefs(work).find((x) => x.ref === ref);
+  if (!f?.stage) throw new Error(`${ref}: no found issue of it is fixed (work/FOUND.md, work/catalog/bugs.json)`);
+  const file = join(work, 'found', 'rechecks.json');
+  const all = readJson(file) ?? {};
+  all[ref] = { issue: f.issue, stage: f.stage, since: f.since, build, result, utc };
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(`${file}.tmp`, JSON.stringify(all)); renameSync(`${file}.tmp`, file);
+  return { ref, ...all[ref] };
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const [cmd, ...rest] = process.argv.slice(2);
+  const opt = (k) => { const i = rest.indexOf(`--${k}`); return i >= 0 ? rest[i + 1] : undefined; };
+  const die = (m) => { process.stderr.write(`bugs.mjs: ${m}\n`); process.exit(2); };
+  const build = opt('build') ?? opt('candidate');
+  if (build !== undefined && !/^[A-Za-z0-9._+-]{1,80}$/.test(build)) die('the build is not a build id');
+  if (cmd === 'due') {
+    const max = Number(opt('max') ?? 2);
+    if (!Number.isInteger(max) || max < 0) die('--max is a number');
+    process.stdout.write(`${JSON.stringify(dueRechecks(WORK, opt('built') ?? '', max))}\n`);
+  } else if (cmd === 'rechecked' && rest[0] && build && ['passed', 'failed', 'blocked'].includes(opt('result'))) {
+    try { process.stdout.write(`${JSON.stringify(recordRecheck(WORK, rest[0], build, opt('result'), now()))}\n`); } catch (e) { die(e.message); }
+  } else die('usage: bugs.mjs due --candidate <c> --built <iso> [--max <k>] | rechecked <ref> --build <c> --result <passed|failed|blocked>');
 }

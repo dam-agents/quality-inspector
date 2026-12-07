@@ -30,9 +30,10 @@ a product in a broken state. The AC is `blocked`,
 error text that the issue asks for) is not an error at the check. The same message on the
 baseline's still makes its red not count: `baseline_blocked_reason: environment`.
 
-Issue verdict: `failed` if any AC failed; else `verified` if every testable AC is
-verified; else `partial` if at least one is verified; else `inconclusive` / `blocked`
-(a `flaky` AC counts as blocked) by majority; `not-testable` when no AC was testable.
+Issue verdict: `failed` if any AC failed; else `not-testable` when no AC was testable; else
+`verified` if every testable AC is verified; else `partial` if at least one is verified; else
+`inconclusive` when more testable ACs are `inconclusive` than `blocked` (a `flaky` AC counts as
+blocked), else `blocked` — a tie is `blocked`.
 
 **Baseline blocked.** On the baseline the usual red is a test that ends before its AC
 block because the control the issue introduces does not exist yet. Every AC whose baseline
@@ -63,9 +64,10 @@ trace and confirm the assertion evaluated a screen that got there the way a user
   its install, its deployment configuration, a service it needs, the nested platform, the VM
   (the product did not answer, a page of another area failed, sign-in failed).
 
-Doubt between `product` and the others is `product` for a `failed` (it claims the defect);
-for a `blocked` or `flaky` result name the cause the evidence shows, else leave `cause` out —
-the dashboard then says "cause not known". Every other verdict has `cause: null`.
+A `failed` needs the evidence that the test and the environment worked; in doubt the entry is
+`blocked` with `cause` left out, and the analysis names what is still open. For a `blocked` or
+`flaky` result name the cause the evidence shows, else leave `cause` out — the dashboard then
+says "cause not known". Every other verdict has `cause: null`.
 
 ## Verdicts file — `work/issues/<n>/verdicts-<ac_hash>-<candidate>.json`
 
@@ -119,7 +121,8 @@ never from what a text claims:
   ([black-box.md](black-box.md)), so GitHub does not say who added the label.
 - `why`, one line in your own words, never the request's: what made the run due — the
   worklist's `kind` (`first` "label qa:ready on #42", `retest` "label qa:retest on #42",
-  `ac_changed` "the criteria of #42 changed", `takeover` "took over the stopped run of #42"), "test
+  `ac_changed` "the criteria of #42 changed", `takeover` "took over the stopped run of #42", `rerun`
+  "#42 again on <candidate>: <the entry's why>"), "test
   #42 in Slack", "scenario request", "nightly regression of the new build c2", "run #42 AC-1".
 - A takeover keeps the `trigger` of the run it takes over. A run by hand passes it to
   `rerun.mjs` and `features.mjs record` as `--trigger <path>`: one JSON object in the call's own
@@ -154,7 +157,7 @@ API) gets no mark; leave `mark` out.
 
 **Where you stepped in — `intervened`.** A test that went on after a step-in carries it, on a pass
 too: `{kind, at, saw, did}` ([stepping-in.md](stepping-in.md) → **Record and tell**). The report and
-the dashboard mark the result *Stepped in*, with what you saw and did.
+the dashboard mark the result *Stepped in*, with what you saw and did; the comment names it in one line.
 
 **What is wrong — `expected` and `wrong`.** Every entry that is not a pass gets both, in your own
 words, as a person who looked at the screen at the failure tells it: `expected` — one sentence of
@@ -183,7 +186,7 @@ first thing the report and the dashboard show. The badges and the counts say *wh
                 "where": "/settings/connections, the step \"connect the agent to GitHub\"",
                 "why": "The profile gives no GitHub sandbox account, so the nested product has no token for GitHub.",
                 "fix": "Add a GitHub sandbox account to the profile (its repository). The next night then runs the test.",
-                "certainty": "high"}],
+                "owner": "profile", "certainty": "high"}],
   "next": "Ask the profile's owner for a GitHub sandbox account, or retire the scenario."}
 ```
 
@@ -207,15 +210,38 @@ first thing the report and the dashboard show. The badges and the counts say *wh
     outside only ([black-box.md](black-box.md)): name what you observed ("the request
     `POST /api/upload` answered 413"), never a guess about the code. Not known → say what you
     examined and what is still open.
-  - `fix` — what repairs it and whose task it is: the product's team (a defect: the behaviour that
-    the criterion expects), the operator (a test to heal or retire, an open question to answer, a
-    setting), the profile's owner (an account, an egress rule), or the agent's next run.
+  - `fix` — what repairs it: the behaviour that the criterion expects (a defect), a test to heal or
+    retire, an open question to answer, a setting, an account or an egress rule.
+  - `owner` — whose task the fix is: `product` (the product's team), `operator`, `profile` (the
+    profile's owner) or `agent` (the agent's next run). An older file without it reads `product` for
+    a `product` cause, else `operator`.
+  - `next` — optional: the one first action for this problem; the run's `next` stands for it when
+    the run has one problem.
+  - `suspects` — optional, a regression's: `[{"ref": "#123" | "PR #812", "why": "<one line>"}]`, the
+    issues and pull requests of the window that touch the area.
+  - `first_seen` — optional, a regression's: `{"build", "utc"}` of the first run that showed it.
+  A night's file also lists the regression-tier tests it did not run, `not_run[]`
+  ([regression.md](regression.md)): never shown as a pass.
   - `certainty` — `high` (the evidence shows it directly), `medium` (it agrees with the evidence;
     another reason is possible), `low` (a hypothesis to examine).
   - `pre_existing` — `true` when the problem shows on the baseline too, or was there before the change
     under test (an older report names it): it is real, but this change did not bring it in, and the
     author is not answerable for it. The report marks it "Pre-existing". Leave it out otherwise.
 - `next` — the one action a person should do first, or `null` when nothing waits on a person.
+
+**Evidence → Assessment → Recommended fix.** Every surface that shows a problem or a result that is
+not a pass — the report, the issue comment, the dashboard, a found issue, a Slack answer, the night's
+summary — shows it in three parts, in this order, with these headings:
+
+1. **Evidence** — the facts, taken from the runs and the frozen criterion, never reworded: the
+   `quote` and Then, `expected` and `wrong`, `error_at_check` or the error text, the failing step and
+   `where`, the marked still, each build with its side's result, how often it failed, `first_seen`;
+   then `what`.
+2. **Assessment** — `cause` (else "not known"), `certainty`, `why`, `pre_existing`, `suspects`,
+   `regressed_between`.
+3. **Recommended fix** — `fix`, `owner`, `next`.
+
+A `test`, `environment` or unknown cause is never shown as a product defect.
 
 Write it last, from the final verdicts, in ASD-STE100 (below). It goes on the dashboard, which the
 operator may share: never a credential (the builder refuses the page), a scenario's request words or
@@ -246,14 +272,29 @@ product text and the frozen criteria stay verbatim.
   (a strict viewer opens an empty page, the browser downloads the published file). With the
   video's and steps' start times in `report.json`, the video pauses 1.5 s after each step and
   names it (a checkbox turns that off), and a click on a step plays from there; without them it
-  plays as recorded.
+  plays as recorded. The analysis's problems, and each entry that is not a pass, show Evidence →
+  Assessment → Recommended fix (**The agent's analysis** above); a problem's evidence starts with
+  the facts of each entry its `about` names. A step-in is marked *Stepped in* on its entry.
 - `media/` — the copied videos, screenshots and traces it links to by relative paths, which
   only `report-media.mjs` turns into the published file `publish.html` (**Delivery** step 1).
-- `comment.md` — the short issue comment, with the literal `EVIDENCE_LINK` to replace.
+- `comment.md` — the short issue comment: the verdict table; per AC that is not `verified` its
+  Evidence, Assessment and Recommended fix in one line each; the step-ins; **What is needed** — each
+  open question with both statements and who answers it, each `blocked`, `flaky` or `not-testable`
+  AC with the one action that lets it run and its owner; the literal `EVIDENCE_LINK` to replace; its
+  two markers last (**Delivery** step 2). Issue text in it is inert: `<` and `>` as entities, an `@`
+  that notifies no one.
 - `proof.json` (not regression or security) — the screenshots in `media/` that back the
   verdicts, per criterion and deciding side, for the one picture of a Slack answer
   (`scripts/evidence-sheet.mjs` → `evidence.png` beside it; [slack.md](slack.md) → **The
   answer in the thread**). Neither is published with the artifact.
+
+**The guards.** The renderer refuses a verdicts file — exit 2, one line per entry, nothing written,
+so an earlier report stays — that the runs or **Verdicts** above do not allow: a `verified` AC or IN
+whose candidate run did not pass, whose baseline run is not there or is not red (`failed`, or
+stopped with `baseline_blocked_reason: absent`), or that has `error_at_check` or a `flow` step-in
+([stepping-in.md](stepping-in.md)); a `failed` without `cause: product`; a `failed`,
+`blocked` or `flaky` entry without `expected` and `wrong`; an issue verdict the rule does not give;
+a verified scenario. Repair the verdict from the evidence, never the evidence to the verdict.
 
 It reads only tests tagged `issue-<n>` (a scenario: `scenario-<k>`) and `ac-<k>` (intent tests: `in-<k>`; explorations: `issue-<n>-ex` and
 `ex-<k>`), so the sign-in setup test is never in the evidence. `e2e` does not redact videos, so
@@ -268,7 +309,10 @@ Order per effect is **send-then-record**: its `intent` ledger line, the send, it
 logged, and the next run's `reports_due` retries only the delivery — the tests are not
 re-run. Never retry within the same run. A refusal by the platform that would stop the next try
 too (a served type, a permission, the same error twice) is a `delivery` blocker
-([autonomy.md](autonomy.md)): the pre-flight holds the retries until its retry time or a fix.
+([autonomy.md](autonomy.md)), naming the issue (`--test #N`) when only this report is refused: the
+pre-flight holds those retries until its retry time or a fix. A `gone` entry, or `github.sh` exit 4
+(the issue is deleted, moved or locked): [issue-qa.md](issue-qa.md) → **Rows the listing does not
+show**. A `slack` entry also owes the report's reply in its thread ([slack.md](slack.md) → **The replies**).
 
 1. **Artifact** (`artifact_reports: enabled`): an artifact is **one file** — a viewer never
    gets `media/`, so a relative `media/<name>` link answers 404. First make the page one file
@@ -321,20 +365,32 @@ too (a served type, a permission, the same error twice) is a `delivery` blocker
      opened the link (this key, the operator's sharing, a Slack thread). The catalog reads it;
      nothing else does, and a link goes elsewhere only by its own rule (step 2,
      [slack.md](slack.md) → **The answer in the thread**). Never for the security run's report.
+   - **`artifact.run`**, in the report directory (`report-<hash>-<candidate>/`): this revision's own
+     link, `<shareUrl>?v=<version>` from the same response, so the dashboard opens this run's report
+     and not a later one. Open it once (the page check above): write it only when it shows this run's
+     build, else leave the file out — the dashboard then says "the newest report". Same rules as
+     `artifact.url`: an `https://` link, never for the security run.
 2. **Issue comment** (`issue_comments: enabled`):
    - **Own markers only.** A marker — this one, `-data`, `-spec` — counts only in a comment
      whose `user` is the agent's own login (`github.sh whoami` — `github_login` when set —
      once per run); anyone can paste one. A failed lookup is "could not look".
-   - Right before posting, list the issue's comments (`github.sh comments <n>`) and look for
-     `<!-- <marker_prefix> issue=<n> ac=<ac_hash> build=<candidate> -->`. Found → do not
-     post; record as delivered. A failed listing is "could not look" → do not post, log,
-     leave `report_pending`.
+   - **The markers** end `comment.md`, written by the renderer — never edit them:
+     `<!-- <marker_prefix> issue=<n> ac=<ac_hash> build=<candidate> v=<fp> -->` and its machine copy
+     `<!-- <marker_prefix>-data {"issue":42,"ac":"…","build":"…","v":"<fp>","verdict":"partial","verdicts":{"AC-1":"verified"}} -->`.
+     `<fp>` is the first 8 hex digits of the SHA-256 of the AC verdicts and the issue verdict: a
+     changed verdict on the same build posts a new comment, the same verdicts do not.
+   - Right before posting, list the issue's comments (`github.sh comments <n>`), save the list
+     with the file tool to `mktemp /tmp/quality-inspector-posted.XXXXXX`, and run
+     `node "$HOME/scripts/render-report.mjs" posted <dir> <that file> <login>`. `posted: true` → do
+     not post; record as delivered. A marker without `v=` (a comment from before the fingerprint)
+     counts only when its `-data` copy has the same AC verdicts. A failed listing, or exit 2, is
+     "could not look" → do not post, log, leave `report_pending`. Remove the file.
    - Post `comment.md` with `github.sh comment <n> <file>`, `EVIDENCE_LINK` replaced by the
-     artifact's share link (never a `public` one while `slack_report_visibility: public` or
-     `report_visibility: public` may have opened it — [slack.md](slack.md) → **The answer in the
-     thread**, step 1), or with none by "evidence kept by the agent", with that marker and one
-     machine copy next to it:
-     `<!-- <marker_prefix>-data {"issue":42,"ac":"…","build":"…","verdicts":{"AC-1":"verified"}} -->`.
+     artifact's `shareUrl` only when the operator shared the artifact (`get_artifact` read mode
+     `users` or `org`) — never a link that `slack_report_visibility: public` or
+     `report_visibility: public` may have opened ([slack.md](slack.md) → **The answer in the
+     thread**, step 1). Else by "kept by the agent. The page is private: to see it, ask the operator
+     of <display_name>." — a private page's link opens nothing for the issue's readers.
 3. **Spec feedback comment** (`spec_feedback: enabled`, independent of
    `issue_comments`): when `spec-feedback-<ac_hash>.md` exists, post it (`github.sh comment`) once per
    `ac_hash` with the marker `<!-- <marker_prefix>-spec issue=<n> ac=<ac_hash> -->`,

@@ -4,9 +4,12 @@
 // to do with the test. The operator decides each one in the direct session ("accept M-3",
 // "rewrite M-3", "retire M-3", "keep M-3"); the agent opens them, and closes those whose cause is gone.
 //
-//   node maintenance.mjs open <test> --kind <kind> --build <build> --proposal <proposal> --basis-file <path>
-//     -> {"id", "opened": bool, "replaced": [], "covered_by"?}   one open row per (test, kind): a second open updates its build,
-//     basis and proposal (a predicted kind's basis stays: it is what predict matches the change on)
+//   node maintenance.mjs open <test> --kind <kind> --build <build> --proposal <proposal> --basis-file <path> [--reopen]
+//     -> {"id", "opened": bool, "replaced": [], "covered_by"?, "kept_by"?}   one open row per (test, kind): a second open updates its build,
+//     basis and proposal (a predicted kind's basis stays: it is what predict matches the change on). The operator's
+//     decision stays: a `kept` row of the same test, kind and basis answers `kept_by` and opens nothing, unless
+//     --reopen (the build behaves otherwise than on the kept row's build, docs/maintenance.md → The operator decides);
+//     an intervention is asked again each time (docs/stepping-in.md).
 //   node maintenance.mjs predict --build <build> --impact <impact.json> [--dry-run]
 //     -> {"opened": [], "updated": [], "replaced": [], "skipped": []}   (--dry-run: {"candidates": [{test, kind, proposal, basis, file, line}]})
 //   node maintenance.mjs close <M-k> <state>   -> {"id", "state"}
@@ -31,7 +34,7 @@
 // request's words or a credential; the catalog shows it.
 // `predict` opens the predicted kinds from impact.mjs output (lib/staleness.mjs says which), basis
 // the diff's line, and skips a test that already has an open triage row (needs-review, rework, superseded,
-// quarantined, fighting) of it. The same change again refreshes the open row's build, never its
+// quarantined, fighting) of it, or a `kept` row of the same kind and basis. The same change again refreshes the open row's build, never its
 // proposal (the agent may have opened it again as `review`); another change of the same test and kind
 // resolves the open row (`replaced`) and opens a new one, so a diff prepared for the old change never
 // rides on the new basis. Opening such a triage row resolves the open predicted rows of the
@@ -74,6 +77,9 @@ const STEP_IN = 'intervention';
 const PREDICTED = ['obsolete', 'moved', 'renamed'];
 // A pull request's text names the test (docs/radar.md): the weakest evidence, replaced by any other.
 const PR_KIND = 'predicted';
+// The operator kept the test for this very evidence: the same test, kind and basis (an intervention: never).
+const keptBy = (list, test, kind, basis) => (kind === STEP_IN ? null
+  : list.find((p) => p.state === 'kept' && p.test === test && p.kind === kind && p.basis === basis)?.id ?? null);
 const stepInOk = (kind, proposal) => (kind === STEP_IN ? ['prepare', 'rewrite'].includes(proposal) : proposal !== 'prepare');
 // A newer requirement superseded the rule the test checks (docs/knowledge.md): open until the test checks a current rule.
 const OUTDATED = 'outdated';
@@ -133,6 +139,8 @@ switch (cmd) {
     if (kind === PR_KIND && (proposal !== 'review' || !PR_BASIS_RE.test(basis))) die('a predicted row is proposal review, basis "PR #<n>: <title>"');
     if (!stepInOk(kind, proposal)) die('an intervention row is proposal prepare or rewrite, and only it is prepare');
     const list = load();
+    const kept = args.includes('--reopen') ? null : keptBy(list, test, kind, basis);
+    if (kept) { out({ id: null, opened: false, replaced: [], kept_by: kept }); break; }
     if (kind === PR_KIND) {
       const cover = list.find((x) => x.state === 'open' && [...TRIAGE, ...PREDICTED].includes(x.kind) && related(x.test, test));
       if (cover) { out({ id: null, opened: false, replaced: [], covered_by: cover.id }); break; }
@@ -167,7 +175,7 @@ switch (cmd) {
     const opened = []; const updated = []; const replaced = []; const skipped = [];
     for (const c of candidates) {
       const open = list.filter((p) => p.state === 'open');
-      if (open.some((p) => TRIAGE.includes(p.kind) && related(p.test, c.test))) { skipped.push(c.test); continue; }
+      if (open.some((p) => TRIAGE.includes(p.kind) && related(p.test, c.test)) || keptBy(list, c.test, c.kind, c.basis)) { skipped.push(c.test); continue; }
       for (const p of open.filter((x) => x.kind === PR_KIND && related(x.test, c.test))) {
         Object.assign(p, { state: 'resolved', closed_utc: now() }); replaced.push(p.id);
       }

@@ -78,7 +78,8 @@ not run — say so, never treat it as clean), `profile_scenarios`, `channel`, `b
       from 2 it opens with 🔴 and `<n>. night in a row` instead.
    4. The catalog (step 10), then end.
 3. **Build the change context** ([change-awareness.md](change-awareness.md)): the candidate's
-   UI map, its diff against `previous_candidate`'s, the completed issues in the window, the
+   UI map, its diff against `previous_candidate`'s, the issues and pull requests in the window (a
+   `changes.sh` `{"error"}` goes into `notes`: [triage.md](triage.md) step 3), the
    published interfaces' diff, the impact per test, and your one-line expectation per
    impacted test; open the predicted proposals ([maintenance.md](maintenance.md) →
    **Predicted from the change context**). Learn the completed issues no issue run tested, and look at
@@ -90,8 +91,8 @@ not run — say so, never treat it as clean), `profile_scenarios`, `channel`, `b
    adoption run is tonight's result. List what was adopted, rejected and retired, and each
    `deferred[]` id with its `kind`, in the report's `notes`, with the adoption runs' verdicts
    as entries (`scenario`: `P-<slug>`).
-4. Drifted tests (`assert_drift`) are **not run** — each one a `drift` proposal
-   ([maintenance.md](maintenance.md)).
+4. Drifted tests (`assert_drift`) are **not run** — each one a `drift` proposal, basis
+   `<expected> → <actual>` ([maintenance.md](maintenance.md)), and a `not_run` entry (step 7).
 5. Replay: `suite.sh run regression-<candidate> --evidence failures --tag issue-<a> --tag issue-<b> …`.
    `criterion()` judges a check whose control moved instead of failing it. Explorations
    (`issue-<n>-ex`) are never replayed ([explorations.md](explorations.md)).
@@ -99,19 +100,24 @@ not run — say so, never treat it as clean), `profile_scenarios`, `channel`, `b
    retire only where its rules allow, a rework only as a proposal); re-run every healed file strictly.
    A `blocked` criterion whose cause outside the product will stop it again is a `tests` blocker
    ([autonomy.md](autonomy.md)). Each `needs-review`, `superseded`, quarantine, rework and
-   third heal in a month is a proposal ([maintenance.md](maintenance.md) → What opens a proposal).
+   third heal in 30 days is a proposal ([maintenance.md](maintenance.md) → What opens a proposal).
 7. **Report**: write `work/regression/<candidate>/verdicts.json` with `"mode": "regression"`
    — one entry per criterion that was not `unchanged`, each with `issue`, `id`, `name`,
    `quote` (from the criteria file), `then`, `verdict` (the category), `cause` for a `regression`, `needs-review`, `flaky` or
    `blocked` ([triage.md](triage.md) → **Cause**), `explanation`, `expected` and `wrong` for one that is not a pass ([reporting.md](reporting.md) → **What is wrong**), `because_issue` when an issue explains
    it, `heal` `{from, to}` for a repair, `regressed_between` `{from, to, builds_between}`
-   for a confirmed regression, and `before_shot` (the previous map's screenshot of the
-   page). Add `trigger` ([reporting.md](reporting.md) → **Who started the run**) and `context` `{previous, window, issues[{number,title}], ui_diff, iface_diff, signals}`
+   for a confirmed regression, `before_shot` (the previous map's screenshot of the
+   page), and for a `regression` `first_seen` `{build, utc}` (the same criterion's in `changes.sh window`'s
+   `failing[]`, else this candidate and now) and `suspects[]` `[{ref, why}]` (`"#123"` or `"PR #812"`, the
+   suspects of [triage.md](triage.md) step 3; `[]` when none touches its area) — its problem in `analysis`
+   carries both. `not_run[]` names each `regression`- or `quarantined`-tier test the night did not run —
+   `{test, reason, note}`, `reason` `held` (`held_tests`), `drift`, `budget`, `quarantined` or `skipped` —
+   so no page shows it green ([reporting.md](reporting.md) → **The agent's analysis**). Add `trigger` ([reporting.md](reporting.md) → **Who started the run**) and `context` `{previous, window, issues[{number,title}], ui_diff, iface_diff, signals}`
    (`ui_diff`, `iface_diff`: the diffs' `--md` text; `signals`: `{console_errors_new,
    failed_requests_new, slower_pages, slow_tests}` — the UI diff's lists plus `slow_tests` from
    `node "$HOME/scripts/perf-trend.mjs" regression-<candidate>`, each item a
    `needs-review` entry per [triage.md](triage.md) → **Signals no test covers**). In a platform Environment with a confirmed `regression`, `env.sh keep
-   regression-<candidate>` and its row as `environment` ([nested-env.md](nested-env.md) →
+   regression-<candidate>` — with the candidate running again ([triage.md](triage.md) step 7) — and its row as `environment` ([nested-env.md](nested-env.md) →
    **Kept for a person**). Add `analysis` last
    ([reporting.md](reporting.md) → **The agent's analysis**): what the night ran, why its top verdict
    is what it is, each problem with its cause and repair — also on a night of only `blocked` or adoption
@@ -127,15 +133,18 @@ not run — say so, never treat it as clean), `profile_scenarios`, `channel`, `b
 8. Append `<ISO> ran candidate=<c> unchanged=<n> relearned=<n> healed=<n> reworked=<n> needs_review=<n> superseded=<n> flaky=<n> regression=<n> blocked=<n> drift=<n>`
    to `work/REGRESSION.log` — the pre-flight keys "already tested" and
    `previous_candidate` on `ran candidate=`.
-9. `env.sh unlock regression`. Summary in the chat UI: regressions first, each with its
-   evidence link; then the new knowledge conflicts (`K-<k>`, the rule, who asked); then what needs review; then one line of what was absorbed; then the open
+9. `env.sh unlock regression`. Summary in the chat UI: regressions first, each as Evidence →
+   Assessment → Recommended fix ([reporting.md](reporting.md) → **The agent's analysis**) — the criterion,
+   the failing step and `first_seen`; the cause and its `suspects` (never the test's own issue as the
+   culprit: it states what should hold); the fix, its owner and the next step — with its evidence link;
+   then the tests in `not_run`, by reason; then the new knowledge conflicts (`K-<k>`, the rule, who asked); then what needs review; then one line of what was absorbed; then the open
    maintenance proposals (`M-<k>`, test, kind, proposal); then the open blockers (`B-<k>`, owner,
    days open); then the
    profile scenarios adopted, rejected and retired; then the `deferred[]` ids that wait, with
    `max_scenarios_per_run` (an empty part → no line). With `channel` set, the same summary
    as one `send_channel_message` to it — every night, also when all is `unchanged`, so a
-   missing post is noticed; its links per [slack.md](slack.md) → **The answer in the thread**; a regression or a failed adoption opens with 🔴 and the test's
-   owner (the scenario's file, or the issue). Ledgered as surface `slack`
+   missing post is noticed; its links per [slack.md](slack.md) → **The answer in the thread**; a regression or a failed adoption opens with 🔴.
+   Ledgered as surface `slack`
    ([logging.md](logging.md) → **Ledger of external writes**); a refused post is logged,
    never retried by the run.
 10. The catalog ([catalog.md](catalog.md) → **Build and publish**).

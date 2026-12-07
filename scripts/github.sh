@@ -6,7 +6,8 @@
 #
 #   github.sh whoami                       -> the agent's login (github_login, else the token's)
 #   github.sh check                        -> exit 0 when the target's issues are readable
-#   github.sh list                         -> issues carrying qa_label, open and closed, as JSON
+#   github.sh list                         -> issues carrying qa_label, open and closed, as JSON (every page,
+#                                             at most QI_LIST_PAGES (30) of 100)
 #   github.sh prs [--since <iso>]          -> {"prs": [...], "truncated", "last_updated_at"}: the pull requests
 #                                             the issues listing names, updated since <iso>, newest first —
 #                                             their text alone, sanitized (lib/pr-text.mjs; the Change radar,
@@ -40,7 +41,10 @@
 # credential value or token in it (lib/secrets.mjs), the research in draft.json (skills/create-issue →
 # Research; always — --again does not replace it) whose decision is clear or reappeared unless --again
 # (unsearched: the issues or pull requests were not read, or not all of them),
-# and once per problem unless --again. Exit: 0 done, 1 failed, 2 usage, 3 refused.
+# and once per problem unless --again. Exit: 0 done, 1 failed, 2 usage, 3 refused, 4 gone: GitHub answers
+# that the issue is no longer there (HTTP 404, 410) or, for a comment, that it is locked — final for a
+# delivery (docs/issue-qa.md → Rows the listing does not show). unlabel of a label the issue does not
+# carry is done (exit 0): there is nothing to take off.
 
 set -u
 export LC_ALL=C
@@ -66,6 +70,18 @@ need_target() {
   printf '%s' "$RP" | grep -qE '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$' || refuse "target_repo '$TARGET' is not [<host>/]<owner>/<repo>"
 }
 enabled() { [ "$(cfg "$1")" = enabled ]; }
+# call <api args…>: api, exit 4 when GitHub answers the issue is gone (404, 410) or locked.
+call() {
+  local e o rc
+  e="$(mktemp /tmp/quality-inspector-gh.XXXXXX 2>/dev/null)" || { api "$@"; return; }
+  o="$(api "$@" 2>"$e")"; rc=$?
+  if [ "$rc" != 0 ]; then
+    cat "$e" >&2
+    if grep -qE 'HTTP (404|410)|is locked' "$e"; then rm -f "$e"; echo "github.sh: gone: GitHub answers that the issue is no longer there or is locked" >&2; exit 4; fi
+    rm -f "$e"; return "$rc"
+  fi
+  rm -f "$e"; printf '%s' "$o"
+}
 PRS_PAGES="${QI_PRS_PAGES:-10}"; case "$PRS_PAGES" in (''|*[!0-9]*|0) PRS_PAGES=10;; esac
 # The whole issues listing, newest update first, [--since <iso>] (the radar's prs, issues-all), in `all`
 # (one JSON array) with `truncated`. The issues listing names pull requests too; no /pulls endpoint is ever
@@ -89,10 +105,10 @@ list_all() {
   done
   all="$(printf '%s' "$all" | jq -cs 'add // []')" || exit 1
 }
-# Of a pull request, nothing but the text `prs` reads: no comments, no write (docs/radar.md).
+# Of a pull request, nothing but the text `prs` reads: no comments, no write (docs/radar.md). ISSUE: the issue.
 not_pr() {
-  local o; o="$(api "repos/$RP/issues/$1")" || exit 1
-  printf '%s' "$o" | jq -e 'type == "object" and (has("pull_request") | not)' >/dev/null 2>&1 \
+  ISSUE="$(call "repos/$RP/issues/$1")" || exit 1
+  printf '%s' "$ISSUE" | jq -e 'type == "object" and (has("pull_request") | not)' >/dev/null 2>&1 \
     || refuse "#$1 is a pull request, not an issue"
 }
 # The refs a found issue may be about (skills/create-issue): a criterion, intent test or exploration of an issue,
@@ -170,9 +186,17 @@ case "$cmd" in
   (whoami) agent_login ${HA[@]+"${HA[@]}"} || exit 1 ;;
   (check) need_target; api -X GET "repos/$RP/issues" -f per_page=1 >/dev/null ;;
   (list)
-    need_target; l="$(cfg qa_label)"
-    out="$(api -X GET "repos/$RP/issues" -f labels="${l:-qa:ready}" -f state=all -f per_page=100)" || exit 1
-    printf '%s' "$out" | jq -c '[.[] | select(has("pull_request") | not) | {number, title, state, labels: [.labels[]?.name]}]' ;;
+    need_target; l="$(cfg qa_label)"; all=""
+    lp="${QI_LIST_PAGES:-30}"; case "$lp" in (''|*[!0-9]*|0) lp=30;; esac
+    # Explicit pages, as list_all: labelled issues only grow, and the oldest must not drop out.
+    for page in $(seq 1 "$lp"); do
+      c="$(api -X GET "repos/$RP/issues" -f labels="${l:-qa:ready}" -f state=all -f per_page=100 -f page="$page")" || exit 1
+      printf '%s' "$c" | jq -e 'type == "array"' >/dev/null 2>&1 || exit 1
+      all="$all$c"$'\n'
+      [ "$(jq length <<<"$c")" -lt 100 ] && break
+      [ "$page" = "$lp" ] && echo "github.sh: list: more than $lp pages — the oldest issues are not listed" >&2
+    done
+    printf '%s' "$all" | jq -cs 'add // [] | [.[] | select(has("pull_request") | not) | {number, title, state, labels: [.labels[]?.name]}]' ;;
   (prs)
     need_target; list_all "$@"
     # Cut past PRS_PAGES pages: `truncated`, and the update time of its last item, issue or pull
@@ -198,7 +222,7 @@ case "$cmd" in
       || exit 1 ;;
   (issue)
     need_target; num "${1:-}"
-    out="$(api "repos/$RP/issues/$1")" || exit 1
+    out="$(call "repos/$RP/issues/$1")" || exit 1
     printf '%s' "$out" | jq -e 'has("pull_request") | not' >/dev/null 2>&1 \
       || refuse "#$1 is a pull request, not an issue"
     printf '%s' "$out" | jq -c '{number, title, body, state, state_reason, author_association,
@@ -228,12 +252,15 @@ case "$cmd" in
     need_target; num "${1:-}"; [ -f "${2:-}" ] || usage
     enabled issue_comments || enabled spec_feedback || refuse "issue_comments and spec_feedback are disabled"
     not_pr "$1"
-    api -X POST "repos/$RP/issues/$1/comments" -F body=@"$2" --jq .html_url ;;
+    call -X POST "repos/$RP/issues/$1/comments" -F body=@"$2" --jq .html_url ;;
   (unlabel)
     need_target; num "${1:-}"
     not_pr "$1"
-    l="$(cfg retest_label)"; l="$(jq -rn --arg l "${l:-qa:retest}" '$l | @uri')"
-    api -X DELETE "repos/$RP/issues/$1/labels/$l" >/dev/null ;;
+    l="$(cfg retest_label)"; l="${l:-qa:retest}"
+    # A label someone else took off already: nothing to remove (GitHub would answer 404 for it).
+    jq -e --arg l "$l" '[.labels[]? | .name? // .] | index($l)' >/dev/null 2>&1 <<<"$ISSUE" \
+      || { echo "github.sh: #$1 does not carry $l — nothing to remove" >&2; exit 0; }
+    call -X DELETE "repos/$RP/issues/$1/labels/$(jq -rn --arg l "$l" '$l | @uri')" >/dev/null ;;
   (create-issue) create_issue "$@" ;;
   (*) usage ;;
 esac

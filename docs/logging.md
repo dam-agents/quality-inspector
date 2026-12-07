@@ -7,13 +7,13 @@ Two layers under `work/`, both append-only, never loaded whole into context (`ta
 
 | File | Writer | Line |
 | --- | --- | --- |
-| `work/ISSUES.log` | pre-flight (every call, declined ones included) and you (`ran …`) | `<ISO> candidate=<c> baseline=<b> due=<n> reports=<n> deferred=<n> scenarios=<n>` / `<ISO> ran issues=<…> verdicts=<…>` / `<ISO> busy holder=<o>` |
-| `work/REGRESSION.log` | pre-flight and you | `<ISO> due candidate=<c> tests=<n>` / `<ISO> ran candidate=<c> passed=… failed=… drift=… replayed=… handed_off=… missed=…` |
+| `work/ISSUES.log` | pre-flight (every call, declined ones included) and you (`ran …`) | `<ISO> candidate=<c> baseline=<b> due=<n> reports=<n> deferred=<n> waiting=<n> scenarios=<n> found=<n>` / `<ISO> ran issues=<…> verdicts=<…>` / `<ISO> busy holder=<o>` |
+| `work/REGRESSION.log` | pre-flight and you | `<ISO> due candidate=<c> tests=<n> replay=<bool> profile_scenarios=<n>` / `<ISO> skip=<why> …` / `<ISO> ran candidate=<c> unchanged=<n> …` ([regression.md](regression.md) step 8 holds its keys; `scripts/catalog.mjs` reads them) / `<ISO> ERROR: environment candidate=<c>` |
 | `work/SECURITY.log` | pre-flight and you | `<ISO> due candidate=<c> inventory=<yes\|no>` / `<ISO> ran candidate=<c> critical=<n> high=<n> medium=<n> low=<n> info=<n> skipped=<n>` |
 | `work/DISCOVERY.log` | pre-flight and you | `<ISO> due candidate=<c> budget=<n>` / `<ISO> ran candidate=<c> proposed=<n> rejected=<n> passed=<n> failed=<n> regression=<n>` |
 | `work/RADAR.log` | pre-flight and you | `<ISO> since=<iso> due=<n> new=<n> changed=<n> merged=<n> closed=<n> plain=<n> deferred=<n> truncated=<bool>` (kinds with none left out; `since` the window's start, `plain` the rows it wrote) / `<ISO> ran prs=<n> predicted=<n> resolved=<n>` ([radar.md](radar.md)) |
 | `work/MODULES.log` | pre-flight and `scripts/modules.sh ran` | `<ISO> due candidate=<c> modules=<ids> focus=<n>` / `<ISO> ran module=<id> candidate=<c> <counts>` ([modules.md](modules.md)) |
-| `work/AUDIT.log` | you | `<ISO> ok=<n> warn=<n> red=<n> sent=chat` |
+| `work/AUDIT.log` | you | `<ISO> ok=<n> warn=<n> red=<n> sent=chat drafted=<hash,…\|->` |
 
 A failure line starts `<ISO> ERROR: ` — one grep finds them. The pre-flight keys
 "already regression-tested", "already security-tested", "already explored" and a module's "already ran" on `ran candidate=` / `ran module=`; never write
@@ -57,7 +57,7 @@ run type (`issues`, `regression`, `security`, `modules`, `radar`, `scenario`, `d
 | `issue_abort` | you | `issue=<n> reason=<environment\|label_removed\|…>` |
 | `issue_injection_suspect` | you, at the freeze | `issue=<n> sentences=<k> urls=<n> fences=<n> comments=<n>` ([acceptance-criteria.md](acceptance-criteria.md) → Injection suspects) |
 | `issue_done` | you | `issue=<n> verdict=<v> minutes=<m> model_steps=<k>` — the audit's `stats.cost_7d` |
-| `report_delivered` / `report_failed` | you | `issue=<n> surface=<artifact\|comment> …` |
+| `report_delivered` / `report_failed` | you | `issue=<n> surface=<artifact\|comment\|label\|slack_test> …`; `final=1` when the issue is gone or locked ([issue-qa.md](issue-qa.md) → **Rows the listing does not show**) |
 | `external_write` / `ledger_start` | you | **Ledger of external writes** below / free text |
 | `issue_budget_exceeded` | you | `issue=<n> budget=<wallclock\|model_steps> used=<n> limit=<n>` |
 | `triage` | you | `issue=<n> ac=<k> category=<c> basis=<…>` |
@@ -80,7 +80,7 @@ run type (`issues`, `regression`, `security`, `modules`, `radar`, `scenario`, `d
 | `env_up` / `env_reset` / `env_failed` / `env_lock_takeover` / `env_resume` / `env_build_info` | `scripts/env.sh` | free text; `env_up` ends `took_s=<seconds>`; `env_build_info`: the profile's `bin/build-info` failed or answered nothing for the build, so its version and commit stay unknown; a failed `up` / `reset` / resume names its output, `work/env/last-<cmd>.log` (`last-resume.log`); `env_resume`: a resume after a VM restart started, ended, or was stopped ([nested-env.md](nested-env.md) → **After a VM restart**) |
 | `escape_received` / `escape_analysed` | you | `id=E-<k> ref=<ref> origin=<#n\|none> severity=<s>` / `id=E-<k> phase=<phase> risk=<R-k\|->` ([escapes.md](escapes.md)) |
 | `alignment` | you | `issue=<n> prs=<k> conflicts=<k>` — pull requests compared with the issue they close ([pr-alignment.md](pr-alignment.md)) |
-| `slack_test` | you, when a Slack test starts | `issue=<n>` or `feature=<id>`, `user=<sender id>` — counted against `slack_tests_per_day` ([slack.md](slack.md)) |
+| `slack_test` | you, once a Slack test holds the lock | `issue=<n>` or `feature=<id>`, `user=<sender id>` — counted against `slack_tests_per_day` ([slack.md](slack.md)) |
 | `feature_run` | you, after a feature run | `feature=<id> build=<b> passed=<n> failed=<n> blocked=<n>` ([features.md](features.md)) |
 | `suite_run` / `suite_failed` | `scripts/suite.sh` | `<label> exit=<rc>` / free text |
 | `onboarding_verify` | `scripts/verify-onboarding.sh` | free text |
@@ -116,26 +116,27 @@ The session's next prompt closes a turn that never reached Stop as `interrupted`
 ## Ledger of external writes
 
 Every outward effect — a verdict comment, a spec-feedback comment, a label removal, an
-artifact publish (create or revision, its uploads included), the audit's definition-repo
-issue, a found issue (surface `issue`, key `found@<slug>`, [skills/create-issue](../skills/create-issue/SKILL.md)),
-a Slack reply, a push of the `work/` backup — is one `external_write` pair: `intent` (`info`) as the last line before the send,
+artifact publish (create or revision, its uploads included), a found issue, a Slack reply or
+message (each of [slack.md](slack.md), [scenarios.md](scenarios.md) and the alerts), a push of the
+`work/` backup — is one `external_write` pair: `intent` (`info`) as the last line before the send,
 then `done` (`info`) or `failed` (`error`) as the first write after it returns (a create's
 `artifact.id` alone comes first — it is the dedup key), and only then the state flip.
 Never a body, a link with a token, or a credential. A marker found by the pre-post check
 is no send and gets no entry.
 
 `msg`: `surface=<s> action=<intent|done|failed> issue=<n> key=<k> target=<t>`; a value
-never holds a space (`%20`), and `intent` and its outcome share `surface`, `issue`, `key`.
+never holds a space (`%20`), and `intent` and its outcome share `surface`, `issue`, `key` (but a
+found issue's `done`, which names the new issue).
 
 | `surface` | `key` | `target` |
 | --- | --- | --- |
 | `comment` | `<ac_hash>@<candidate>` (the marker's `ac`, `build`) | `target_repo` |
 | `spec_comment` | `<ac_hash>` | `target_repo` |
 | `label` | the label name | `target_repo` |
-| `artifact` | `<ac_hash>@<candidate>`; regression: `issue=-`, `regression@<candidate>`; the test catalog: `issue=-`, `catalog@<hash>`, its live page `catalog-page@<page_hash>` | `artifact:<id>`, `artifact:new` before a first create |
-| `definition_issue` | 12-hex sha256 of the `failures[]` signature; `issue=-` | `<definition repo>`, `#<n>` appended on `done` |
+| `artifact` | `<ac_hash>@<candidate>`; regression: `issue=-`, `regression@<candidate>`; the test catalog: `issue=-`, `catalog@<hash>`, its live page `catalog-page@<page_hash>`; a found issue's evidence: `issue=-`, `found-evidence@<slug>` | `artifact:<id>`, `artifact:new` before a first create |
+| `issue` | a found issue `found@<slug>` ([skills/create-issue](../skills/create-issue/SKILL.md)); `issue=-` on `intent`, the new issue's number on `done` | `target_repo` |
 | `slack` | a scenario's answer `S-<k>:<spec_hash>`, a digest `digest@<candidate>`, a black-box breach alert `breach@<hash>` (the gate's `key`), the Change radar's `radar@<M-k>-<M-k>`, a pull request against its issue `align@<n>-<p>:<pr_hash>` ([pr-alignment.md](pr-alignment.md)), a design finding to the Design Desk `design@<ref>` ([design-checks.md](design-checks.md)), a blocker's notice `blocker@B-<k>:<opened\|resolved>` ([autonomy.md](autonomy.md)), the answer to an escaped defect `escape@E-<k>` ([escapes.md](escapes.md)); `issue=-` | the conversation id |
-| `slack_test` | `start` or `report` of a Slack-ordered "test #N" or "test feature …" ([slack.md](slack.md)) | `slack:<slack_channel>` |
+| `slack_test` | `start`, `report` or `end` of a Slack-ordered "test #N" or "test feature …", a `status` answer, a `decline` ([slack.md](slack.md)) | `slack:<slack_channel>` |
 | `backup` | the pushed tree's sha, 12 hex; `issue=-`; written by `scripts/work-backup.sh` | `work_repo` |
 
 A scenario's artifact is surface `artifact`, `issue=-`, key `S-<k>:<spec_hash>@<build>`.

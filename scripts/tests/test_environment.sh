@@ -192,6 +192,8 @@ assert_eq "resume, gone: logged" 1 "$(cat "$WORK_DIR"/logs/events-*.jsonl | jq -
 cp "$SANDBOX/st.keep" "$ST"; rm -f "$R"
 sed -i.bak 's/^- nested_target: vm$/- nested_target: auto/' "$WORK_DIR/CONFIG.md"
 
+# keep: a night's Environment only on its candidate (after a bisect it may run an older build).
+assert_eq "keep: regression label on another build refused" "1" "$(E keep regression-1.0.2 >/dev/null 2>&1; echo $?)"
 # keep: a row with the account's username (never a password); the next up makes a new one.
 k="$(E keep issue-7 2>/dev/null)"
 assert "keep: the row" '.name == "'"$n"'" and .label == "issue-7" and .build == "1.0.1" and .account == "qa-viewer" and (.url | startswith("https://app-")) and (.expires_utc | test("^20"))' "$k"

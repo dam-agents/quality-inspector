@@ -616,7 +616,7 @@ function fillImages() {
   }
 }
 if (LIVE) new MutationObserver(() => requestAnimationFrame(fillImages)).observe(document.body, { childList: true, subtree: true });
-// The sharp copy where the page has room for it, else the small one (docs/catalog.md → Images).
+// The sharp copy where the page has room for it, else the small one (docs/catalog.md → Build and publish).
 const sharp = (x, k) => img(x && x[`${k}_sharp`]) || img(x && x[k]);
 // A screenshot at its own size, over the page: a click on the image changes between "fit" and
 // "real size"; Esc, Close or a click outside it closes it.
@@ -642,7 +642,7 @@ const VAL = {
   verified: ['Verified', 'ok'], passed: ['Passed', 'ok'], unchanged: ['Unchanged', 'ok'], relearned: ['UI changed · steps re-learned', 'ok'], 'observed-ok': ['Observed OK', 'ok'],
   healed: ['UI changed · check repaired', 'warn'], reworked: ['UI changed · steps rewritten', 'warn'], 'needs-review': ['Needs review', 'warn'], flaky: ['Flaky', 'warn'], inconclusive: ['Inconclusive', 'warn'], partial: ['Partial', 'warn'], observation: ['Observation', 'warn'],
   failed: ['Failed', 'bad'], regression: ['Regression', 'bad'],
-  blocked: ['Blocked', 'muted'], environment: ['Environment failed — no results', 'muted'], superseded: ['Superseded by a change', 'muted'], 'not-testable': ['Not testable', 'muted'], drift: ['Drift — not run', 'muted'],
+  blocked: ['Blocked', 'muted'], environment: ['Environment failed — no results', 'muted'], superseded: ['Superseded by a change', 'muted'], 'not-testable': ['Not testable', 'muted'], drift: ['Drift — not run', 'muted'], 'not-run': ['Not run', 'muted'],
 };
 // What each result means, in plain words: the badge's tooltip and the legend.
 const VAL_HELP = {
@@ -664,6 +664,7 @@ const VAL_HELP = {
   environment: 'The product did not start for this run. The agent did not test.',
   superseded: 'A newer issue changed this function intentionally. This test does not apply now.',
   'not-testable': 'The agent cannot do this check from outside the product. The check needs the code or an internal state.',
+  'not-run': 'The nightly run did not run this test: it was held by a blocker, over the budget, quarantined or skipped. The night says nothing about it. It is not a pass.',
   drift: 'A person changed the checks of the test after its promotion. The test does not run at night until a person promotes it again.',
   '': 'This test has no result yet.',
 };
@@ -929,11 +930,11 @@ const trigText = (t) => (t ? [VIA[t.via][1], t.who].filter(Boolean).join(' · ')
 const trigCell = (t) => (t ? [h('span', { title: VIA[t.via][2] }, `${VIA[t.via][0]} ${trigText(t)}`), t.why ? h('div', { class: 'meta', style: 'max-width:260px;white-space:normal' }, t.why) : null]
   : h('span', { class: 'muted-t', title: TRIG_HELP }, 'not recorded'));
 const runs = arr(D.runs).filter((r) => r && typeof r === 'object' && r.utc && own(RUNTYPE, r.type)).map((r) => ({
-  ...r, type: str(r.type), ref: r.ref == null ? '' : str(r.ref), build: str(r.build), utc: str(r.utc), entries: arr(r.entries).filter((e) => e && e.key).map((e) => ({ key: str(e.key), value: str(e.value), cause: e.cause == null ? null : str(e.cause), why: str(e.why) })), analysis: analysisIn(r.analysis),
+  ...r, type: str(r.type), ref: r.ref == null ? '' : str(r.ref), build: str(r.build), utc: str(r.utc), entries: arr(r.entries).filter((e) => e && e.key).map((e) => ({ key: str(e.key), value: str(e.value), cause: e.cause == null ? null : str(e.cause), why: str(e.why), reason: str(e.reason) })), analysis: analysisIn(r.analysis),
   issues: arr(r.issues).filter((x) => x && x.number != null), counts: r.counts && typeof r.counts === 'object' ? r.counts : null, signals: r.signals && typeof r.signals === 'object' ? r.signals : null,
   failure: r.failure && typeof r.failure === 'object' ? { ...r.failure, stage: str(r.failure.stage), cause: str(r.failure.cause), repair: str(r.failure.repair), next: str(r.failure.next), evidence: arr(r.failure.evidence).map(str) } : null,
   trigger: r.trigger && typeof r.trigger === 'object' && own(VIA, r.trigger.via) ? { via: str(r.trigger.via), who: str(r.trigger.who), why: str(r.trigger.why) } : null,
-  id: [r.type, r.ref, r.build, r.utc].map(str).join('~') }));
+  id: [r.type, r.ref, r.build, r.utc].map(str).join('~'), rid: /^R-\d+$/.test(str(r.id)) ? str(r.id) : '' }));
 const byRun = new Map(runs.map((r) => [r.id, r]));
 const nightOf = (build) => runs.find((r) => r.type === 'regression' && r.build === build && r.verdict !== 'environment') || runs.find((r) => r.type === 'regression' && r.build === build) || null;
 const runFor = (i, e) => (e.run === 'regression' ? nightOf(str(e.build))
@@ -2568,51 +2569,31 @@ function viewRuns() {
       h('td', {}, h('button', { class: 'rowgo', type: 'button', 'data-kind': 'panel', 'data-dest': placeOf({ r: r.id }), 'aria-label': `Open ${runName(r)}`, onclick: () => openRun(r) }, ico('panel')))))))));
   if (list.length > S.limit) v.append(h('div', { class: 'more-row' }, h('button', { class: 'btn', type: 'button', 'data-kind': 'local', onclick: () => { S.limit += 100; render(); } }, `Show more (${list.length - S.limit} left)`)));
 }
-// Problems found: every problem of every run in one list, the same problem across runs once
-// (docs/catalog.md → Content). A run's analysis gives its problems; a result that is not a pass and
-// that no problem of its run names is a problem of its own; a night whose product did not start is one too.
+// Problems found: the data's problems (docs/catalog.md → Problems found), the same model as the dashboard
+// page's (scripts/lib/problems.mjs): each problem one time across runs by its fingerprint (its cause and the
+// checks it is about), its number F-<k>, its state now (open, gone, replaced) and its runs (R-<n>). A
+// dismissal (problems_dismissed) holds by any key of the problem. At an earlier build: the problems with a
+// run up to that build; the state is the state now.
 const PS = { st: 'open', cause: '' };
-const normTitle = (t) => str(t).toLowerCase().replace(/\s+/g, ' ').trim();
+const runByRid = new Map(runs.filter((r) => r.rid).map((r) => [r.rid, r]));
+const DISMISSED = new Set(arr(D.problems_dismissed).map((x) => (x && typeof x === 'object' ? str(x.key) : '')).filter(Boolean));
+const PSTATE = { open: ['Still there', 'bad', 'A check of the problem still shows it, or the newest run of its kind still has it.'],
+  gone: ['Not seen now', 'ok', 'The newest results of its checks pass. A check that did not run does not make it gone.'],
+  replaced: ['Replaced', 'muted', 'Each check of the problem was retired or replaced by a newer change. Nothing tests it now.'],
+  dismissed: ['Dismissed', 'muted', 'A person dismissed the problem on the dashboard.'] };
 function problemsFound() {
-  const occ = [];
-  for (const r of runsAt.slice().reverse()) {
-    const ps = r.analysis ? r.analysis.problems : [];
-    const named = new Set();
-    for (const p of ps) { const cs = casesOf(p.about.filter((m) => /\s/.test(m.trim()))); for (const i of cs) named.add(i.key); occ.push({ r, p, cases: cs.map((i) => i.key) }); }
-    for (const e of r.entries) {
-      if (!CAUSE_OF.has(e.value) || named.has(e.key)) continue;
-      const i = byKey.get(e.key);
-      occ.push({ r, cases: [e.key], p: { title: i ? `${i.label}: ${str(i.name) || 'the check does not pass'}` : e.key, cause: own(CAUSE, str(e.cause)) && e.cause !== 'unknown' ? e.cause : null,
-        severity: null, certainty: null, about: i ? [i.label] : [], what: e.why, where: '', why: '', fix: '' } });
-    }
-    if (r.verdict === 'environment' && !ps.length) {
-      const f = r.failure;
-      occ.push({ r, cases: [], stage: f && f.stage, p: { title: f && f.stage ? `The product did not start: ${f.stage}` : 'The product did not start', cause: 'environment', severity: null, certainty: null, about: [],
-        what: f ? f.cause : '', where: '', why: '', fix: f ? f.repair : '' } });
-    }
-  }
-  // One problem across runs: the same cause and a shared test case, else the same cause and title.
-  const up = occ.map((_, k) => k);
-  const root = (k) => { while (up[k] !== k) k = up[k] = up[up[k]]; return k; };
-  const seen = new Map();
-  occ.forEach((o, k) => {
-    const c = o.p.cause || '?';
-    const toks = o.cases.length ? o.cases.map((x) => `${c}|k:${x}`) : [o.stage ? `${c}|s:${o.stage}` : `${c}|t:${normTitle(o.p.title)}`];
-    for (const t of toks) { if (seen.has(t)) up[root(k)] = root(seen.get(t)); else seen.set(t, k); }
-  });
-  const groups = new Map();
-  occ.forEach((o, k) => { const g = root(k); (groups.get(g) || groups.set(g, []).get(g)).push(o); });
-  const now = new Map(items.map((i) => [i.key, i]));
-  return [...groups.values()].map((os) => {
-    const last = os[os.length - 1]; const cause = last.p.cause;
-    const cases = [...new Set(os.flatMap((o) => o.cases))].map((k) => byKey.get(k)).filter(Boolean);
-    // Still there: a test case of it still fails for this cause; without test cases, the newest run of its kind still has it.
-    const open = cases.length ? cases.some((i) => { const n = now.get(i.key); const ck = n && causeKey(n.latest, n.verdict && n.verdict.cause); return ck && (!cause || ck === cause); })
-      : runsAt.find((r) => r.type === last.r.type && (r.type === 'regression' || r.ref === last.r.ref)) === last.r;
-    const sev = os.map((o) => o.p.severity).filter(Boolean).sort((a, b) => Object.keys(PROBLEM_SEV).indexOf(a) - Object.keys(PROBLEM_SEV).indexOf(b))[0] || null;
-    return { os, first: os[0], last, p: last.p, cause, sev, cases, open, runs: new Set(os.map((o) => o.r.id)).size,
-      refs: cases.map(problemRef).filter(Boolean) };
-  }).sort((a, b) => (b.open - a.open) || ((a.sev ? Object.keys(PROBLEM_SEV).indexOf(a.sev) : 9) - (b.sev ? Object.keys(PROBLEM_SEV).indexOf(b.sev) : 9)) || b.last.r.utc.localeCompare(a.last.r.utc));
+  const at = new Set(runsAt.map((r) => r.id));
+  return arr(D.problems).filter((x) => x && typeof x === 'object' && str(x.title)).map((x) => {
+    const rs = arr(x.runs).map((id) => runByRid.get(str(id))).filter((r) => r && at.has(r.id));
+    if (!rs.length) return null;
+    const p = { title: str(x.title), cause: own(CAUSE, str(x.cause)) ? str(x.cause) : null, severity: own(PROBLEM_SEV, str(x.severity)) ? str(x.severity) : null,
+      certainty: own(CERTAINTY, str(x.certainty)) ? str(x.certainty) : null, about: arr(x.about).map(str), what: str(x.what), where: str(x.where), why: str(x.why), fix: str(x.fix) };
+    const byCheck = arr(x.checks).map((c) => c && byKey.get(str(c.key))).filter(Boolean);
+    const cases = byCheck.length ? byCheck : casesOf(p.about.filter((m) => /\s/.test(m.trim())));
+    const st = arr(x.keys).some((k) => DISMISSED.has(str(k))) ? 'dismissed' : own(PSTATE, str(x.state)) ? str(x.state) : 'open';
+    return { id: str(x.id), os: rs.map((r) => ({ r })), first: { r: rs[0] }, last: { r: rs[rs.length - 1] }, p, cause: p.cause, sev: p.severity, cases, st, open: st === 'open',
+      runs: rs.length, refs: cases.map(problemRef).filter(Boolean) };
+  }).filter(Boolean).sort((a, b) => (b.open - a.open) || ((a.sev ? Object.keys(PROBLEM_SEV).indexOf(a.sev) : 9) - (b.sev ? Object.keys(PROBLEM_SEV).indexOf(b.sev) : 9)) || b.last.r.utc.localeCompare(a.last.r.utc));
 }
 function viewProblems() {
   const v = $('#view');
@@ -2622,7 +2603,7 @@ function viewProblems() {
   const list = inSt.filter((g) => !PS.cause || (g.cause || 'unknown') === PS.cause);
   const chip = (on, label, help, go) => h('button', { class: `chip${on ? ' on' : ''}`, type: 'button', 'aria-pressed': on ? 'true' : 'false', 'data-kind': 'local', title: help, onclick: () => { go(); render(); } }, label);
   v.append(h('div', { class: 'chips' },
-    [['open', 'Still there', 'A test case of the problem still fails, or the newest run of its kind still has it.'], ['gone', 'Not seen now', 'The newest results do not show the problem. Possibly it is repaired.'], ['all', 'All', 'All problems.']]
+    [['open', 'Still there', PSTATE.open[2]], ['gone', 'Not seen now', 'The newest results do not show the problem, each check of it was replaced, or a person dismissed it.'], ['all', 'All', 'All problems.']]
       .map(([k, l, t]) => chip(PS.st === k, `${l} (${k === 'all' ? all.length : all.filter((g) => (k === 'open') === g.open).length})`, t, () => { PS.st = k; })),
     h('span', { class: 'meta', style: 'margin:0 4px' }, '·'),
     chip(!PS.cause, `All causes (${inSt.length})`, 'Problems of all causes.', () => { PS.cause = ''; }),
@@ -2632,7 +2613,7 @@ function viewProblems() {
   if (!list.length) { v.append(h('p', { class: 'muted-t' }, 'No problem matches this filter.')); return; }
   const when = (o) => h('div', { class: 'nw' }, runLink(o.r, `${fmtDate(o.r.utc)}`), h('div', { class: 'meta' }, buildLink(o.r.build)));
   v.append(h('div', { class: 'tablewrap' }, h('table', { class: 'list' },
-    h('thead', {}, h('tr', {}, [[`${ENT.problem[1]} Problem`, 'The newest words of the agent about the problem. Open it for what happened, where, the probable cause and the repair.'], ['Status', 'Still there, or not seen in the newest results.'],
+    h('thead', {}, h('tr', {}, [[`${ENT.problem[1]} Problem`, 'The newest words of the agent about the problem. Open it for what happened, where, the probable cause and the repair.'], ['Status', 'Still there, not seen now, replaced or dismissed.'],
       [`${ENT.testcase[1]} Test cases`, 'The test cases that show the problem.'], ['First seen', 'The first test run that found the problem.'], ['Last seen', 'The newest test run that found the problem.'],
       [`${ENT.run[1]} Runs`, 'The number of test runs that found the problem.'], [`${ENT.bug[1]} Bug issue`, ENT.bug[2]]].map(([c, t]) => h('th', { scope: 'col', style: 'cursor:default', title: t }, c)))),
     h('tbody', {}, list.slice(0, S.limit).map((g) => h('tr', {},
@@ -2640,7 +2621,7 @@ function viewProblems() {
         h('summary', { style: 'cursor:pointer' }, g.cause ? causeB('failed', g.cause) : causeB('failed', 'unknown'), g.sev ? h('span', { class: `badge ${PROBLEM_SEV[g.sev][0]}`, style: 'margin:0 6px', title: `Severity ${g.sev}: ${PROBLEM_SEV[g.sev][1]}` }, g.sev) : ' ', g.p.title),
         problemCard(g.p),
         g.runs > 1 ? h('div', { class: 'meta', style: 'margin-top:6px;display:flex;gap:6px;flex-wrap:wrap' }, 'Found in: ', joinNodes([...new Map(g.os.map((o) => [o.r.id, o.r])).values()].reverse().slice(0, 20).map((r) => runLink(r, `${fmtDate(r.utc)} ${r.type === 'regression' ? '🌙' : RUNTYPE[r.type]}`)), ' ')) : null)),
-      h('td', { class: 'nw' }, g.open ? h('span', { class: 'badge bad' }, 'Still there') : h('span', { class: 'badge ok', title: 'The newest results do not show the problem.' }, 'Not seen now')),
+      h('td', { class: 'nw' }, h('span', { class: `badge ${PSTATE[g.st][1]}`, title: `${PSTATE[g.st][2]}${S.at ? ' This is the state now, not at the build you look at.' : ''}` }, PSTATE[g.st][0]), g.id ? h('div', { class: 'meta' }, g.id) : null),
       h('td', {}, g.cases.length ? joinNodes(g.cases.slice(0, 4).map((i) => h('span', { class: 'nw' }, g.open && !foundOf(problemRef(i)).length ? pickBox(problemRef(i)) : null, itemLink(i, false))), ' ') : h('span', { class: 'muted-t' }, '–'),
         g.cases.length > 4 ? h('span', { class: 'meta' }, ` +${g.cases.length - 4}`) : null),
       h('td', { class: 'nw' }, when(g.first)), h('td', { class: 'nw' }, when(g.last)), h('td', { class: 'nw' }, String(g.runs)),
