@@ -316,8 +316,33 @@ const pages = SCREENS.map(([pattern, title, covered], k) => {
   return { pattern, title, nav: title.toLowerCase(), covered, items: keys, shot: id, golden_path: k < 3, viewport: [1280, 800], hotspots, shot_sharp: null };
 });
 
+// Each walk's code (catalog.mjs → `code`, the server's copy): a test that does the steps of `side()` above,
+// so the page finds the line of a failed step by its words (docs/dashboard-page.md → The test's code).
+const code = {};
+const q = (t) => `'${String(t ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
+for (const i of items) {
+  const line = 12 + (Number(i.id.slice(3)) - 1) * 18;
+  i.code = `${i.file}:${line}`;
+  code[i.code] = [`test(${q(`${i.origin.ref} ${i.id}: ${i.name}`)}, { session: 'owner', tags: [${q(i.key.split('/')[0])}, ${q(i.id.toLowerCase())}] },`,
+    '  async ({ app, agent, screen }) => {',
+    `    await app.open(${q(i.pages[0].replace(':id', '12'))});`,
+    "    await expect(screen.getByRole('heading', { name: /^Providers$/i }).first()).toBeVisible();",
+    "    await screen.getByRole('button', { name: 'Create agent' }).first().click();",
+    "    await screen.getByRole('menuitem', { name: /^From a starter kit/ }).first().click();",
+    "    await screen.getByRole('textbox', { name: 'Name' }).first().fill('qa-agent');",
+    '    await screen.getByText(/^OK\\.?$/).first().waitFor();',
+    ...(i.given ? [`    await agent.act(${q(`Make sure: ${i.given}`)});`] : []),
+    `    await agent.act(${q(i.when)});`,
+    `    await app.screenshot(${q(`${i.id}: ${i.name}`)});`,
+    `    // ${i.id} begin`,
+    `    await criterion(${q(i.id)}, ${q(i.then)}, { agent, app }, async () => {`,
+    `      await agent.assert(${q(i.then)});`,
+    '    });',
+    `    // ${i.id} end`,
+    '  });'].join('\n');
+}
 const data = {
-  schema: 'qi-catalog/v1', agent: 2, product: 'Tasklane', target: 'acme/tasklane', issue_url: 'https://github.com/acme/tasklane/issues/{n}',
+  schema: 'qi-catalog/v1', code, agent: 2, product: 'Tasklane', target: 'acme/tasklane', issue_url: 'https://github.com/acme/tasklane/issues/{n}',
   builds: BUILDS, collections: [], features: [], maintenance: [], blockers: [], items, pages, uncovered_nav: [], nights: [], runs,
   modules: {}, design: [], findings: [], activity: {}, areas: [], found: [], drafts: [], issue_labels: { found: 'qa:found', fix: 'fix:architect' }, interactive: true, images, videos, generated_utc: iso(0),
 };

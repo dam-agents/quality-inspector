@@ -130,7 +130,10 @@ test('#42 AC-1, AC-3: a renamed project keeps its tasks and its link', { session
 - **A walk stops at the first check that fails.** That check gets the test's result; each check
   before it passed; each check after it is **not reached** — not judged by this run. A step that
   fails between two checks (an action, a page that does not open) stops no check: the checks before
-  it passed, the rest are not reached. Its verdict
+  it passed, the rest are not reached. A check before it passed only when a check step of it
+  (`expect…`, `agent.assert`) ran after its still: a still `<id>: …` taken earlier on the walk, before
+  the actions that lead to its block, does not make the check reached. Take a check's own still right
+  before its block, and other pictures of the walk without its id. Its verdict
   is `blocked` ([reporting.md](reporting.md) → Verdicts: "could not reach the AC block"), never a
   pass or a fail; a walk that stops before its first check reaches none. `scripts/suite.sh`'s
   summary gives each result its `checks` (`[{id, status}]`, `status` `passed`, `failed`,

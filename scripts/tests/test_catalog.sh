@@ -465,6 +465,11 @@ cp "$SANDBOX/scenario-7.e2e.ts" "$W/suite/tests/scenario-7.e2e.ts"
 printf "test('S-7 AC-2: token', {}, async ({ agent }) => { await agent.act('use ghp_%s'); });\n" "$(head -c 36 /dev/zero | tr '\0' 'a')" >> "$W/suite/tests/scenario-7.e2e.ts"
 node "$SCRIPTS/catalog.mjs" >/dev/null; assert_eq "a token refuses the page" 1 "$?"
 cp "$SANDBOX/scenario-7.e2e.ts" "$W/suite/tests/scenario-7.e2e.ts"
+# The walk's code goes only to the server's copy (`code`), and the scan reads it there too: a value in a
+# line no step names refuses the page as well.
+printf "test('S-7 AC-2: kept', {}, async ({ agent }) => {\n  const k = 's3cret-value';\n  await agent.act('sign in');\n});\n" >> "$W/suite/tests/scenario-7.e2e.ts"
+node "$SCRIPTS/catalog.mjs" >/dev/null; assert_eq "a credential value only in a walk's code refuses the page" 1 "$?"
+cp "$SANDBOX/scenario-7.e2e.ts" "$W/suite/tests/scenario-7.e2e.ts"
 node "$SCRIPTS/catalog.mjs" >/dev/null; assert_eq "a clean source builds again" 0 "$?"
 
 # The verifier: the CATALOG.md header and the test_catalog value.
@@ -823,6 +828,10 @@ grep -q '<script type="application/json" id="qi-catalog-data">{' "$W/catalog/ind
 ph="$(jq -r .page_hash <<<"$out")"; echo "$ph" > "$W/catalog/page.hash"
 assert "the same page: page_changed false" '.page_changed == false' "$(node "$SCRIPTS/catalog.mjs")"
 grep -o '"[^"]*_[a-z]*":"/[^"]*"' "$W/catalog/data.json" | head -1 | grep -q . && { echo "  data.json carries a private path field"; FAILED=1; }
+# The test's code (docs/dashboard-page.md → The test's code): each item names its walk by `<file>:<line>`,
+# data.json holds the walk from its `test(` line; the static page holds none.
+assert "data.json: an item's code is its walk, from its first line" '(.items[] | select(.key == "issue-42/AC-1") | .code) as $k | $k == "tests/issue-42.e2e.ts:9" and (.code[$k] | startswith("test(\u0027#42 AC-1:") and contains("criterion(\u0027AC-1\u0027") and (contains("EX-1") | not))' "$(cat "$W/catalog/data.json")"
+grep -q '"code":{"tests/' "$W/catalog/index.html" && { echo "  the static page carries the tests' code"; FAILED=1; }
 
 # The look (docs/catalog.md → The look): Design Desk's scale in the page's style sheet — text in five
 # sizes (a glyph's or a figure's own size aside), weights up to 600, no gradient, no white text on a fill.

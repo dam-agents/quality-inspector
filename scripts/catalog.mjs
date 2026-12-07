@@ -248,8 +248,10 @@ function parseTestFile(src) {
       steps.push({ kind: 'expect', text: `${m[1].replace(/\s+/g, ' ').trim()} ${m[2] ?? ''}${m[3]}(${m[4].replace(/\s+/g, ' ').trim()})`.slice(0, 240), at: body.indexOf(m[0]) });
     }
     steps.sort((a, b) => a.at - b.at);
+    // Where the test starts in its file (1-based), for its code on the page (docs/dashboard-page.md → The test's code).
+    const lead = body.length - body.trimStart().length, line = src.slice(0, s + lead).split('\n').length;
     return {
-      title, id: ids[0] ?? id, ids, session, tags,
+      title, id: ids[0] ?? id, ids, session, tags, line,
       steps: steps.map(({ kind, text }) => ({ kind, text })),
       checks: { expects: (inBlock.match(/\bexpect\(/g) ?? []).length, agent_asserts: (body.match(/\bagent\.assert\(/g) ?? []).length },
       pages: [...new Set(steps.filter((x) => x.kind === 'open' && x.text.startsWith('/')).map((x) => x.text.replace(/\?.*$/, '')))],
@@ -836,6 +838,16 @@ const perf = readJson(join(work, 'perf', 'trend.json'))?.tests ?? {};
 const items = [];
 const plainSteps = new Map(); // test key (issue-42) -> the file's `@qi-scenario` bullets
 const SCENARIO_MAX = 12;
+// A test's code, for the server's copy only (docs/dashboard-page.md → The test's code): the walk's own
+// `test(…)` from its first line, at most CODE_LINES lines, each file's walk once. The item names it by
+// `<file>:<line>`; the static page has none. The secrets scan reads it with the data.
+const CODE_LINES = 250;
+const codes = {};
+const codeOf = (file, t) => {
+  const k = `${file}:${t.line}`;
+  if (!(k in codes)) codes[k] = t.body.trimStart().trimEnd().split('\n').slice(0, CODE_LINES).join('\n');
+  return k;
+};
 const testFiles = ls(join(work, 'suite', 'tests')).filter((f) => /^((issue|scenario)-\d+|profile-[a-z0-9][a-z0-9-]*)\.e2e\.ts$/.test(f)).sort((a, b) =>
   a.localeCompare(b, 'en', { numeric: true }));
 const origins = new Set([...testFiles.map((f) => f.replace(/\.e2e\.ts$/, '')),
@@ -912,6 +924,7 @@ for (const okey of [...origins].sort((a, b) => a.localeCompare(b, 'en', { numeri
       flaky: flaky.filter((f) => f.test === file && f.ac === id).map(({ utc, build, runs, passes }) => ({ utc, build, runs, passes })),
       duration_ms: perfKey ? (perf[perfKey].samples ?? []).map((s) => s.ms).filter(Number.isFinite) : [],
       still: null, marked: null, mark_saw: null, evidence: evidence.get(okey) ?? null, _body: t?.body ?? null,
+      code: t ? codeOf(file, t) : null,
     });
   }
 }
@@ -1437,6 +1450,7 @@ const videoOf = (x) => { const path = sideVideo.get(x);
   if (!path || !existsSync(path) || !path.startsWith(`${work}/`)) return null;
   const id = `v${videoSeq++}`; videoRefs[id] = path.slice(work.length + 1); return id; };
 const live = {
+  code: codes,
   items: items.map((i) => ({ ...i, ...pictureFields(i, 'still', i._thumb, i._sharp) })),
   pages: pages.map((p) => ({ ...p, ...pictureFields(p, 'shot', p._thumb, p._sharp) })),
   design: design.map((f) => ({ ...f, crop: refOf(f._crop) })),
@@ -1551,7 +1565,7 @@ if (!livePage) { console.error('catalog: scripts/dashboard/page.html missing'); 
 const scanDir = mkdtempSync(join(tmpdir(), 'quality-inspector-catalog-'));
 let leak = true;
 try {
-  writeFileSync(join(scanDir, 'data.json'), JSON.stringify({ ...data, images: {} }));
+  writeFileSync(join(scanDir, 'data.json'), JSON.stringify({ ...data, code: codes, images: {} }));
   const r = JSON.parse(execFileSync(process.execPath, [join(HERE, 'lib', 'secrets.mjs'), 'scan-all', join(work, 'env', 'credentials.env'), scanDir],
     { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
   leak = !Array.isArray(r.files) || r.files.length > 0;

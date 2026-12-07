@@ -210,13 +210,32 @@ new place is a page or a filter of these four tabs before it is a tab of its own
   The mark) — and under it **What is wrong** in two lines: *Expected* (the entry's `expected`, else the
   criterion's Then) and *Instead* (the mark's `saw`, else the entry's `wrong` — docs/reporting.md → What
   is wrong —, else the run's problem about that check — the analysis's `what`, by its `about`, or the
-  run's one problem when only that check did not pass —, else the step that failed in words). Beside it **How it should
-  look**: the screenshot of the same step where the test passes — the last release, else the newest
-  earlier run — when one is on the page. Under them **Expected** (Given, When, Then). The steps are
+  run's one problem when only that check did not pass —, else the step that failed in words), *Failed at* (the
+  step) and *In the test* (its line of the test's code, below). With no picture of the failure the
+  picture is the last one before it, and says so: *The run kept no picture of step 16, where it failed*.
+  Beside it **How it should look**: where the test passes — the last release, else the newest earlier
+  run — the first picture at the step that failed or after it, which is the screen that step should have
+  reached; the step is the one after the last step before it with the same words in both runs. It says
+  its step, and a run on the same build says *the result changes from run to run*. A picture from before
+  that step shows a moment both runs share, so it is never shown — but for a failed check (`expect…`,
+  `agent.assert`), which judges the screen as it is: there it is the passing run's picture right before
+  the check, with only checks between. When the passing run kept no such picture, a line says so and
+  the failure stands alone. Under them **Expected** (Given,
+  When, Then). The steps are
   folded (**All N steps · step k failed**): the agent's full note, then every step in order, each with
   the screenshot taken at it, the failed one red. In a report the two sides fold the same way. A click
   shows a picture at its full size. The steps' screenshots are catalog.mjs's `rep` (each with its step,
   `at`); a report built before that shows its pictures and steps apart.
+- **The test's code.** Under the steps of a problem's page and of a check's **What happened**, folded
+  (**The test's code · tests/<file>, from line N · step k is line M**): the walk's own `test(…)` as
+  Quality Inspector wrote it in `work/suite/`, with line numbers, and the line of the step that failed
+  in red. The line is found by the step's words: the steps before it go down the code, each to the next
+  line that names its words (a helper's step names none and is passed over); the failed step is the
+  next line that names its words and does what it did, else names its words, else does what it did
+  (`.waitFor(`). Not found: the fold says so.
+  catalog.mjs gives each item `code` (`<file>:<line>`) and the server's copy the map `code` (at most
+  250 lines a walk; the secrets scan reads it with the data); the static page has none. It is the
+  test's code only, never the product's.
 - **A step in words.** Each step of the walk says who did it and what, in plain words: a chip
   **Tester** for what the test did (opens a page, clicks, types, takes a picture) and a chip with the
   product's name (`profile.json` → `product`, else *The product*) for what the product showed or
