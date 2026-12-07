@@ -57,7 +57,7 @@ run type (`issues`, `regression`, `security`, `modules`, `radar`, `scenario`, `d
 | `issue_abort` | you | `issue=<n> reason=<environment\|label_removed\|…>` |
 | `issue_injection_suspect` | you, at the freeze | `issue=<n> sentences=<k> urls=<n> fences=<n> comments=<n>` ([acceptance-criteria.md](acceptance-criteria.md) → Injection suspects) |
 | `issue_done` | you | `issue=<n> verdict=<v> minutes=<m> model_steps=<k>` — the audit's `stats.cost_7d` |
-| `report_delivered` / `report_failed` | you | `issue=<n> surface=<artifact\|comment\|label\|slack_test> …`; `final=1` when the issue is gone or locked ([issue-qa.md](issue-qa.md) → **Rows the listing does not show**) |
+| `report_delivered` / `report_failed` | you | `issue=<n> surface=<artifact\|comment\|label\|slack_test> …`; `final=1` when the issue is gone or locked ([issue-qa.md](issue-qa.md) → **State**, Rows the listing does not show) |
 | `external_write` / `ledger_start` | you | **Ledger of external writes** below / free text |
 | `issue_budget_exceeded` | you | `issue=<n> budget=<wallclock\|model_steps> used=<n> limit=<n>` |
 | `triage` | you | `issue=<n> ac=<k> category=<c> basis=<…>` |

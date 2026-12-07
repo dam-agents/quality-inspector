@@ -53,7 +53,7 @@ Worklist keys → procedure:
 
 - `issues_due[]` (`issue`, `ac_hash`, `kind` first|retest|ac_changed|takeover|rerun, a rerun's `rerun_of`, `why`, `reruns`, `has_done_when`,
   `author_association`, `spec` lint incl. `injection_suspect` and `gherkin`, `via_pr`, `merged_at`), plus `candidate` / `candidate_built` / `baseline`; `issues_waiting[]` (not deployed yet: nothing to do) → [docs/issue-qa.md](docs/issue-qa.md).
-- `reports_due[]` (`issue`, `retest_label_present`, `retest_after`, `gone`, `slack`) — a finished report whose delivery failed → [docs/reporting.md](docs/reporting.md), [docs/issue-qa.md](docs/issue-qa.md) → **Rows the listing does not show**.
+- `reports_due[]` (`issue`, `retest_label_present`, `retest_after`, `gone`, `slack`) — a finished report whose delivery failed → [docs/reporting.md](docs/reporting.md), [docs/issue-qa.md](docs/issue-qa.md) → **State**, Rows the listing does not show.
 - `found_due[]` (`ref`, `issue`, `stage`, `since`, `command`) — a found issue whose fix merged, to recheck → [docs/issue-qa.md](docs/issue-qa.md) → **A found issue's fix**.
 - `jobs_due[]`, `jobs_stuck[]` (`id`, `waited_min`, `handoffs`, `state`, `reason`) — a dashboard job whose ping was lost, handed on or closed first → [docs/persistence.md](docs/persistence.md) → **A job that waits**.
 - `regression` mode: `tests[]`, `assert_drift[]`, `candidate`, `previous_candidate`, `replay`, `profile_scenarios` (the profile's `scenarios/` to adopt, retire or defer), `channel`, `confirm_regressions`, `bisect_max_steps` → [docs/regression.md](docs/regression.md).

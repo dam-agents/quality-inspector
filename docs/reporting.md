@@ -311,8 +311,9 @@ re-run. Never retry within the same run. A refusal by the platform that would st
 too (a served type, a permission, the same error twice) is a `delivery` blocker
 ([autonomy.md](autonomy.md)), naming the issue (`--test #N`) when only this report is refused: the
 pre-flight holds those retries until its retry time or a fix. A `gone` entry, or `github.sh` exit 4
-(the issue is deleted, moved or locked): [issue-qa.md](issue-qa.md) → **Rows the listing does not
-show**. A `slack` entry also owes the report's reply in its thread ([slack.md](slack.md) → **The replies**).
+(the issue is deleted, moved or locked): [issue-qa.md](issue-qa.md) → **State**, Rows the listing
+does not show. A `slack` entry also owes the report's reply in its thread
+([slack.md](slack.md) → **The replies**).
 
 1. **Artifact** (`artifact_reports: enabled`): an artifact is **one file** — a viewer never
    gets `media/`, so a relative `media/<name>` link answers 404. First make the page one file
