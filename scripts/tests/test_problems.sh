@@ -63,6 +63,24 @@ assert "still there: not run, drift and blocked decide nothing; replaced when no
   and .passed == "passes" and .other == "passes" and .judged == "shows" and .raw == "shows" and .rawCause == null and .judgedCause == "product" and .none == "unknown"
   and .open == "open" and .gone == "gone" and .retired == "replaced" and .superseded == "replaced" and .noFile == "replaced"' "$out"
 
+# An environment problem (the product as a whole did not work): a failure of no known cause does not show it —
+# the walk reached its check, so the product ran; a newer result that reached a check of it — a pass, or a
+# failure not of the environment — ends it, even where another check's newest result stopped before its check.
+out="$(run '
+const it = (id, history) => ({ key: "issue-5384/" + id, id, file: "tests/issue-5384.e2e.ts", tier: "candidate", origin: { ref: "#5384" }, history, verdict: history.at(-1) });
+const h = (value, cause, run, utc) => ({ value, cause, run, utc });
+const env = { about: ["#5384"], cause: "environment", runs: [] };
+const blockedEnv = h("blocked", "environment", "issue", "2026-12-01T13:00:00Z");
+const st = (items) => P.problemState(env, items, []);
+const later = [it("AC-1", [blockedEnv, h("passed", null, "rerun", "2026-12-02T13:08:00Z")]), it("AC-3", [blockedEnv, h("blocked", null, "rerun", "2026-12-02T13:20:00Z")])];
+const failOnly = [it("AC-3", [blockedEnv, h("failed", null, "rerun", "2026-12-02T13:20:00Z")])];
+const stillEnv = [it("AC-1", [blockedEnv, h("passed", null, "rerun", "2026-12-02T13:08:00Z")]), it("AC-3", [blockedEnv, h("blocked", "environment", "issue", "2026-12-02T14:00:00Z")])];
+const none = [it("AC-3", [blockedEnv, h("blocked", null, "rerun", "2026-12-02T13:20:00Z")])];
+process.stdout.write(JSON.stringify({ later: st(later), failOnly: st(failOnly).state, stillEnv: st(stillEnv).state, none: st(none).state,
+  rawFail: P.showing(failOnly[0], "environment"), rawFailProduct: P.showing(failOnly[0], "product") }));')"
+assert "environment: a failure of no known cause ends it; a newer pass of another check ends it; a newer environment stop keeps it" '.later.state == "gone" and (.later.checks | map(.state) == ["passes","passes"])
+  and .failOnly == "gone" and .stillEnv == "open" and .none == "open" and .rawFail == "passes" and .rawFailProduct == "shows"' "$out"
+
 # A problem with no check: open while the newest run of its kind has it; a night that did not start is skipped.
 out="$(run '
 const night = (utc, x) => ({ type: "regression", ref: null, utc, ...x });

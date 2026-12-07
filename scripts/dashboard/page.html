@@ -2911,13 +2911,15 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     // A scenario's result that needs a person: either its words were wrong (correct them) or the product is (a bug issue).
     const review = bad && i.verdict?.value === "needs-review" && /^S-\d+$/.test(whole || "");
     // The next step follows the cause: a defect gets a bug issue, a wrong test a repair, the environment a new run.
+    // When no other step comes first, the first button is the run again itself, and no second one repeats it.
+    const runFirst = !review && !defect(i) && cause !== "test" && !(i.tier === "promotable" && whole);
     const first = review ? correctBtn(i, r, true)
       : defect(i) ? bugBtn([ref], "Quality Inspector writes a draft of a bug issue for this defect, for you to read here", true)
       : cause === "test" ? cmdBtn(`repair ${ref}`, "Repair the test…", "[Opens a dialog] Quality Inspector finds the step where the test stops before its check and writes new steps up to the check. The check does not change. You accept the new steps first", true)
-      : i.tier === "promotable" && whole ? cmdBtn(`promote ${whole}`, "Keep it each night", "The tests of this issue or scenario join the nightly regression", true)
+      : !runFirst ? cmdBtn(`promote ${whole}`, "Keep it each night", "The tests of this issue or scenario join the nightly regression", true)
       : cmdBtn(`run ${ref}`, "Run it again", "Quality Inspector runs this test on the newest build", bad);
     const also = review ? (cause === "product" ? bugBtn([ref], "The product is wrong: Quality Inspector writes a draft of a bug issue for it, for you to read here") : "")
-      : cause && cause !== "environment" ? cmdBtn(`run ${ref}`, "Run it again", "Quality Inspector runs this test on the newest build") : "";
+      : !runFirst && cause && cause !== "environment" ? cmdBtn(`run ${ref}`, "Run it again", "Quality Inspector runs this test on the newest build") : "";
     const rest = [!["regression", "promotable", "retired"].includes(i.tier) && whole ? cmdBtn(`promote ${whole}`, "Keep it each night", "The tests of this issue or scenario join the nightly regression") : "",
       i.tier === "regression" && whole ? cmdBtn(`demote ${whole}`, "Stop running it each night", "The tests of this issue or scenario leave the nightly regression") : "",
       review ? cmdBtn(`run ${ref}`, "Run it again", "Quality Inspector runs this test on the newest build") : "",
@@ -3356,8 +3358,10 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   // A side's steps by its video, so the video's dialog shows them on the video (videoStepsDraw).
   const videoSteps = new Map();
   // `span`: the longer of a report's two sides, so both draw their time on one scale (timeHtml).
-  const videoBtn = (x, name, title, build) => { if (x.steps?.length) videoSteps.set(x.video, x.steps);
-    return `<button type="button" class="btn small" data-video="${esc(x.video)}" data-cap="${esc(`${name || ""} · ${title}${build ? `, build ${build}` : ""}`)}" title="[Opens a dialog] Plays the video of this test on the page">▶ Play the video${title === "Last release" ? " of the last release" : ""}</button>`; };
+  // `at`: the 0-based step the video starts a little before (the step that failed), else from the start.
+  const videoBtn = (x, name, title, build, at = -1) => { if (x.steps?.length) videoSteps.set(x.video, x.steps);
+    const from = at >= 0 && x.steps?.length > 1;
+    return `<button type="button" class="btn small" data-video="${esc(x.video)}"${from ? ` data-vat="${at}"` : ""} data-cap="${esc(`${name || ""} · ${title}${build ? `, build ${build}` : ""}`)}" title="[Opens a dialog] Plays the video of this test on the page${from ? `, from a little before step ${at + 1}, the step that failed` : ""}">▶ Play the video${from ? ` from step ${at + 1}` : title === "Last release" ? " of the last release" : ""}</button>`; };
   function sideHtml(x, title, build, name, stepAt = null, span = 0) {
     if (!x) return "";
     if (x.video && x.steps?.length) videoSteps.set(x.video, x.steps);
@@ -3376,7 +3380,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   // A shot's frames (catalog.mjs → frameOf): boxes as parts of the shot's width, drawn over it at any size.
   const framesHtml = (f) => f?.boxes?.length ? `<span class="qi-frames" data-by="${esc(f.by)}" aria-hidden="true">${f.boxes.map(([x, y, w, h]) => `<i style="left:${x * 100}%;width:${w * 100}%;margin-top:${y * 100}%;padding-top:${h * 100}%"></i>`).join("")}</span>` : "";
   // A shot button carries what the full-size view says beside it: what is wrong, where to look, the step.
-  const shotData = (sh, ctx) => [["frame", sh.frame ? JSON.stringify(sh.frame) : ""], ["wrong", ctx?.wrong], ["expected", ctx?.expected], ["where", ctx?.where], ["step", ctx?.step], ["nobox", ctx?.nobox]]
+  const shotData = (sh, ctx) => [["frame", sh.frame ? JSON.stringify(sh.frame) : ""], ["wrong", ctx?.wrong], ["expected", ctx?.expected], ["where", ctx?.where], ["step", ctx?.step], ["nobox", ctx?.nobox], ["stepexp", ctx?.stepexp]]
     .filter(([, v]) => v).map(([k, v]) => ` data-${k}="${esc(v)}"`).join("");
   const shotBtn = (sh, cls = "", ctx = null) => sh.img ? `<button type="button" class="qi-thumb${cls}" data-shot="${esc(sh.img)}" data-cap="${esc(sh.cap)}"${shotData(sh, ctx)} title="Shows the screenshot at its full size${ctx?.wrong ? ", with what is wrong" : ""}"><img data-img="${esc(sh.img)}" alt="${esc(sh.cap)}" />${framesHtml(sh.frame)}</button>` : `<div class="qi-thumb none">Not on this page</div>`;
   // A step in plain words (docs/dashboard-page.md → The walk): who did it — the tester, or the product
@@ -3503,7 +3507,8 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   // What is wrong, alone: what the frame shows, else the agent's `wrong`, else the step that failed.
   // What the agent expected and what was there instead (docs/reporting.md → `expected` and `wrong`); a run
   // without its words: the criterion's Then and the step that failed.
-  const wrongHtml = (expected, wrong, why = "", step = "", code = "") => `<dl class="qi-gwt qi-wrong">${expected ? `<dt title="What the criterion asks for: the issue's or the scenario's words">Expected</dt><dd>${esc(expected)}</dd>` : ""}${wrong || !why ? `<dt title="What the run saw on the screen">Instead</dt><dd>${wrong ? esc(wrong) : `<span class="k">Not described: the run kept only its result</span>`}</dd>` : ""}${why && why !== wrong ? `<dt title="The agent's note on this result">Why</dt><dd>${esc(why)}</dd>` : ""}${step ? `<dt title="The step of the run that failed: the steps are below">Failed at</dt><dd>${esc(step)}</dd>` : ""}${code ? `<dt title="The line of the test that did this step, found by its words: the test's code is below">In the test</dt><dd>${code}</dd>` : ""}</dl>`;
+  // `stepExp`: the walk stopped before its check, so what was expected is the failed step's, not the criterion's.
+  const wrongHtml = (expected, wrong, why = "", step = "", code = "", stepExp = false) => `<dl class="qi-gwt qi-wrong">${expected ? (stepExp ? `<dt title="What the step that failed waited for: the test stopped there, before its check">The step expected</dt>` : `<dt title="What the criterion asks for: the issue's or the scenario's words">Expected</dt>`) + `<dd>${esc(expected)}</dd>` : ""}${wrong || !why ? `<dt title="What the run saw on the screen">Instead</dt><dd>${wrong ? esc(wrong) : `<span class="k">Not described: the run kept only its result</span>`}</dd>` : ""}${why && why !== wrong ? `<dt title="The agent's note on this result">Why</dt><dd>${esc(why)}</dd>` : ""}${step ? `<dt title="The step of the run that failed: the steps are below">Failed at</dt><dd>${esc(step)}</dd>` : ""}${code ? `<dt title="The line of the test that did this step, found by its words: the test's code is below">In the test</dt><dd>${code}</dd>` : ""}</dl>`;
   function wrongOf(i, e, x, newest, r = null) {
     if (newest && i?.marked === "agent" && i.mark_saw) return i.mark_saw;
     if (e?.wrong) return e.wrong;
@@ -3601,15 +3606,20 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const now = marked ? { img: i.still_sharp || i.still, cap: `${testLabel(i)} — ${i.mark_saw || "the failing check"}` } : fs ? { ...fs, cap: `${testLabel(i)} — ${before ? `the last picture before the failure, step ${fs.at + 1}` : fs.fail || n >= 0 ? "the screen at the failure" : "the last screen of the run"}` } : null;
     const frame = marked ? (i.marked === "test" ? "The red frame marks the check that failed." : "The orange frame marks what is wrong.") : "";
     const cl = codeLine(i, x, n), code = cl >= 0 ? `<code class="qi-line">line ${codeStart(i) + cl}: ${esc(codeText(i).split("\n")[cl].trim())}</code>` : "";
-    const ctx = { wrong, expected: e?.expected || i.then || "", stepAt: e?.intervened?.at || null, where, step: fst ? `Step ${n + 1} · ${stepSay(fst[0], fst[1]).text}` : "", nobox: !marked && !now?.frame && /getBy/.test(String(fst?.[1] || "")) ? "1" : "" };
+    // The walk stopped before this check (lib/walk.mjs → not reached): what failed is a step on the way, so
+    // the page says what that step waited for, never the criterion's Then beside it — this run did not check it.
+    // An action that failed on the way expected nothing of the product: "Failed at" names it alone.
+    const unreached = x?.st === "not-reached" && !!fst, waited = unreached && /^(expect\b|agent\.assert$)/.test(String(fst[0] || ""));
+    const ctx = { wrong, expected: unreached ? (waited ? stepSay(fst[0], fst[1]).text : "") : e?.expected || i.then || "", stepexp: unreached ? "1" : "", stepAt: e?.intervened?.at || null, where, step: fst ? `Step ${n + 1} · ${stepSay(fst[0], fst[1]).text}` : "", nobox: !marked && !now?.frame && /getBy/.test(String(fst?.[1] || "")) ? "1" : "" };
     const pic = (sh, cls) => shotBtn(sh, cls, cls ? ctx : null);
     const exp = [i.given && ["Given", i.given], i.when && ["When", i.when], i.then && ["Then", i.then]].filter(Boolean);
+    const vid = x?.video && got?.r ? `<p class="qi-res-links">${videoBtn(x, i.name || i.id, `report ${got.r.id || ""}`.trim(), got.r.build, n)}</p>` : "";
     const pics = now || wrong || why ? `<div class="qi-fail${ok?.sh && now ? " two" : ""}">`
-      + `<figure class="now">${now ? pic(now, " fail") : ""}<figcaption><h4>What is wrong</h4>${wrongHtml(ctx.expected, wrong, why, ctx.step && x?.steps ? ctx.step.replace(/^Step (\d+)/, `Step $1 of ${x.steps.length + (x.more || 0)}`) : "", code)}${frame ? `<p class="k"><span class="mk" data-by="${esc(i.marked)}"></span>${frame}</p>` : ""}`
-      + `${before ? `<p class="k">The run kept no picture of step ${n + 1}, where it failed: this picture is of step ${fs.at + 1}, before it.</p>` : ""}${ok?.none && now ? `<p class="k">${ok.none}</p>` : ""}</figcaption></figure>`
+      + `<figure class="now">${now ? pic(now, " fail") : ""}<figcaption><h4>What is wrong</h4>${wrongHtml(ctx.expected, wrong, why, ctx.step && x?.steps ? ctx.step.replace(/^Step (\d+)/, `Step $1 of ${x.steps.length + (x.more || 0)}`) : "", code, unreached)}${unreached && i.then ? `<p class="k">The test stopped before its check: this run did not check “${esc(i.then)}”.</p>` : ""}${frame ? `<p class="k"><span class="mk" data-by="${esc(i.marked)}"></span>${frame}</p>` : ""}`
+      + `${before ? `<p class="k">The run kept no picture of step ${n + 1}, where it failed: this picture is of step ${fs.at + 1}, before it.</p>` : ""}${ok?.none && now ? `<p class="k">${ok.none}</p>` : ""}${vid}</figcaption></figure>`
       + (ok?.sh && now ? `<figure class="ok">${pic({ img: ok.sh.img, cap: `${testLabel(i)} — how it should look` }, "")}<figcaption><h4>How it should look</h4><p class="k">${ok.from}.</p></figcaption></figure>` : "")
       + `</div>` : "";
-    const gwt = exp.length && !noGwt ? `<div class="qi-exp"><h4>Expected</h4><dl class="qi-gwt">${exp.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>` : "";
+    const gwt = exp.length && !noGwt ? `<div class="qi-exp"><h4>${unreached ? "The check it did not reach" : "Expected"}</h4><dl class="qi-gwt">${exp.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>` : "";
     return pics + gwt;
   }
   // The steps, folded: their count, the step that failed, and the report they come from.
@@ -3721,7 +3731,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const ev = factDl(i ? resultFacts(i, { r, e, res: x }, { result: false }) : []) + failView(i, x?.c ? { r, x: x.c, e, res: x } : null, i && i.verdict?.utc === r.utc, "", e.why || "")
       + (e.why && !i ? `<p class="qi-note"><b>The agent's note:</b> ${esc(e.why)}</p>` : "");
     const as = notRun ? factDl([["Result", "No result decides it: a test that did not run never counts as a pass."]])
-      : factDl([["Cause", `<b>${esc(cw)}</b> <span class="k">— ${esc(e.cause_inherited ? "From its last judged result: a run by hand does not judge a cause." : ctip)}</span>`], ["Why", esc(p?.why || "")],
+      : factDl([["Cause", `<b>${esc(cw)}</b> <span class="k">— ${esc(e.cause_inherited ? "From its last judged failure: a run by hand does not judge a cause." : ctip)}</span>`], ["Why", esc(p?.why || "")],
         ["Certainty", esc(p ? CERTAINTY_WORD[p.certainty] || "" : "")], ["Regressed between", betweenHtml(e.regressed_between)], ["Suspects", suspectsHtml(e.suspects || p?.suspects)]]);
     const fx = notRun ? factDl([["What repairs it", esc(NOT_RUN_FIX[e.reason] || NOT_RUN_FIX.skipped)]])
       : factDl([["What repairs it", esc(p?.fix || fw)], ["Whose task", esc(OWNER_WORD[p ? p.owner || fo : fo] || "")]]);
@@ -3753,17 +3763,27 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
       : statusBox(p.open ? (hand ? "look" : p.env ? "blocked" : "fail") : p.replaced ? "none" : "pass", p.open ? (hand ? "In hand" : "Still there") : probWord(p),
         p.open ? (hand ? "Its newest results still show it, and somebody took it: a bug issue is open or being fixed, or Quality Inspector works on it." : "Its newest results still show it, and nobody took it yet.")
           : p.replaced ? "No test of it runs any more: its tests were retired, replaced by a newer issue, or deleted." : its.length ? "Its newest results do not show it: the tests that found it pass now." : "The newest run of its kind did not find it again.", actions, plural(p.runs.length, "run", "runs") + " found it");
-    // Evidence: the facts of the newest result of its first check, then what the run saw, then the screens and steps.
-    const first = (p.open ? now : its)[0], got = first ? newestEntry(first) : null, e = got?.e || {};
+    // Evidence: the facts, the screens and the steps of the run whose words the page shows — the newest run that
+    // found it — so the words and the pictures never come from two runs. A newer result of the check from a
+    // run that did not judge it (a run by hand, a run of another cause) is one line apart: what it says is its own.
+    const found = p.runs.slice().reverse();
+    const ownEntry = (i) => { for (const r of found) { const y = (r.entries || []).find((z) => z.key === i.key); if (y) return { r, e: y, res: r.rep?.results?.[i.key] || null }; } return null; };
+    const first = (p.open ? now : its)[0], got = first ? ownEntry(first) || newestEntry(first) : null, e = got?.e || {};
+    const latest = first ? newestEntry(first) : null;
+    const newer = latest && got && latest.r !== got.r && String(latest.r.utc) > String(got.r.utc) ? latest : null;
+    const newerLine = newer ? (() => { const [nw, ns] = verdictOf(newer.e.value);
+      return `${dot(ns, nw)} <b>${esc(nw)}</b> in ${runA(newer.r, `report ${newer.r.id || ""}`.trim())} · ${esc(RUN_KIND[newer.r.type] || "Run")}, build ${buildA(newer.r.build || "?")} · ${esc(dayWord(newer.r.utc))}`
+        + `<br><span class="k">${ns === "pass" ? "The check passes there." : RAW_RUN.has(newer.r.type) ? "A run by hand does not judge a cause: this problem's words are not about that run. Its report shows what it saw." : "That run judged it apart: its report shows what it saw."}</span>`; })() : "";
     const seen = p.first_seen || (firstRun ? { build: firstRun.build, utc: p.first } : null);
     const evidence = factDl([...(first ? resultFacts(first, got) : []),
       ["Where", p.where ? wherePath(p.where) : ""], ["Stage", p.env && p.stage ? esc(p.stage) : ""], ["Tried", p.env && p.tried ? esc(p.tried) : ""],
       ["First seen", seen ? `build ${buildA(seen.build || "?")}${seen.utc ? ` · ${esc(when(seen.utc))}` : ""}` : ""],
-      ["How often", `${plural(p.runs.length, "run", "runs")} found it${its.length ? ` · ${now.length} of ${its.length} ${its.length === 1 ? "check fails" : "checks fail"} now` : ""}`]])
+      ["How often", `${plural(p.runs.length, "run", "runs")} found it${its.length ? ` · ${now.length} of ${its.length} ${its.length === 1 ? "check fails" : "checks fail"} now` : ""}`],
+      ["Newest result", newerLine, "The check's newest result, from a run that is not one of the runs that found this problem"]])
       + (p.env && (p.evidence || []).length ? `<pre class="qi-log">${esc(p.evidence.join("\n"))}</pre>` : "")
       + (p.what ? `<p><b>What the run saw:</b> ${esc(p.what)}</p>` : "")
-      + (p.open ? probWalk(p, its.length ? now : about.map(byRef).filter(Boolean), runs())
-        : probWalk(p, its.length ? its : about.map(byRef).filter(Boolean), p.runs.slice().reverse(), true));
+      + (p.open ? probWalk(p, its.length ? now : about.map(byRef).filter(Boolean), found)
+        : probWalk(p, its.length ? its : about.map(byRef).filter(Boolean), found, true));
     const [cw, ctip] = causeWord(p.cause);
     const assessment = (lastRun ? `<p class="k qi-from">Quality Inspector's judgement from ${runA(lastRun, `report ${lastRun.id || ""}`.trim())}, build ${buildA(lastRun.build || "?")} · ${esc(dayWord(lastRun.utc))}. It does not see the product's code: the cause is what the evidence shows.</p>` : "")
       + factDl([["Cause", `<b>${esc(cw)}</b> <span class="k">— ${esc(ctip)}</span>`], ["Why", p.why ? esc(p.why) : ""], ["Certainty", esc(CERTAINTY_WORD[p.certainty] || "")],
@@ -3803,7 +3823,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const notRun = i.verdict?.value === "not-run" || i.verdict?.value === "drift";
     const evidence = factDl(resultFacts(i, got || (notRun ? { e: { value: i.verdict.value, reason: i.verdict.reason, why: i.verdict.why } } : null))) + happenedSect(i, s);
     const assessment = notRun ? factDl([["Result", `${esc(verdictOf(i.verdict.value)[0])}: no result decides it. A test that did not run never counts as a pass.`]])
-      : factDl([["Cause", `<b>${esc(cw)}</b> <span class="k">— ${esc(i.verdict?.cause_inherited ? "From its last judged result: a run by hand does not judge a cause." : ctip)}</span>`],
+      : factDl([["Cause", `<b>${esc(cw)}</b> <span class="k">— ${esc(i.verdict?.cause_inherited ? "From its last judged failure: a run by hand does not judge a cause." : ctip)}</span>`],
         ["Why", esc(e.why || i.verdict?.why || p?.why || "")], ["Certainty", esc(p ? CERTAINTY_WORD[p.certainty] || "" : "")],
         ["Before this change", p?.pre_existing ? "It was there before: the last release shows it too, or an older report names it." : ""],
         ["Regressed between", betweenHtml(e.regressed_between)], ["Suspects", suspectsHtml(e.suspects || p?.suspects)],
@@ -5022,6 +5042,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const b = e.target.closest?.("[data-video]"); if (!b) return;
     const dlg = $("#video-dialog"), player = $("#video-player"), load = $("#video-load"), id = b.dataset.video;
     videoWant = id; player.removeAttribute("src"); player.load(); videoStepsDraw(videoSteps.get(id) || []);
+    VS.at = /^\d+$/.test(b.dataset.vat || "") && +b.dataset.vat < VS.steps.length ? +b.dataset.vat : -1;
     $("#video-cap").textContent = b.dataset.cap || ""; load.hidden = false; load.textContent = "Loading the video…";
     dlg.showModal();
     try {
@@ -5030,12 +5051,15 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
       load.hidden = true; player.src = url; player.play().catch(() => {});
     } catch (err) { if (videoWant === id) { load.textContent = err instanceof Said ? err.message : "The video could not be loaded. Try again."; } }
   }));
-  $("#video-dialog").addEventListener("close", () => { videoWant = null; $("#video-player").pause(); videoStepsDraw([]); });
+  $("#video-dialog").addEventListener("close", () => { videoWant = null; VS.at = -1; $("#video-player").pause(); videoStepsDraw([]); });
   // The video, step by step (docs/dashboard-page.md → The video, step by step): each step at about the time
   // it started — the steps' lengths added up, squeezed to the video's length when they add up to more —
   // as a tick on a rail under the video and a row beside it. The row of the step on screen is marked; a
   // click on a row or a tick goes there in the video.
-  const VS = { steps: [], start: [], total: 0, n: -1, fix: false };
+  // `at`: the step to start at (videoBtn's data-vat), sought once the video says its length; -1 from the start.
+  const VS = { steps: [], start: [], total: 0, n: -1, fix: false, at: -1 };
+  const vStart = () => { const p = $("#video-player"); if (VS.at < 0 || !Number.isFinite(p.duration)) return false;
+    p.currentTime = Math.max(0, vTime(VS.at) - 2); VS.at = -1; return true; };
   const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
   const vScale = () => { const d = $("#video-player").duration, all = VS.total / 1000;
     return Number.isFinite(d) && d > 0 ? { span: d, f: all > d ? d / all : 1 } : { span: all, f: 1 }; };
@@ -5070,8 +5094,8 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   {
     const p = $("#video-player");
     // A recorded WebM may not say its length until the end is read: seek to the end once, then back.
-    p.addEventListener("loadedmetadata", () => { if (VS.steps.length && !Number.isFinite(p.duration)) { VS.fix = true; p.currentTime = 1e7; } videoStepsPlace(); });
-    p.addEventListener("durationchange", () => { if (VS.fix && Number.isFinite(p.duration)) { VS.fix = false; p.currentTime = 0; } videoStepsPlace(); });
+    p.addEventListener("loadedmetadata", () => { if (VS.steps.length && !Number.isFinite(p.duration)) { VS.fix = true; p.currentTime = 1e7; } else vStart(); videoStepsPlace(); });
+    p.addEventListener("durationchange", () => { if (VS.fix && Number.isFinite(p.duration)) { VS.fix = false; if (!vStart()) p.currentTime = 0; } videoStepsPlace(); });
     for (const ev of ["timeupdate", "seeked"]) p.addEventListener(ev, videoStepsNow);
     $("#video-dialog").addEventListener("click", (e) => { const b = e.target.closest?.("[data-vstep]"); if (!b) return;
       p.currentTime = vTime(+b.dataset.vstep) + 0.01; p.play().catch(() => {}); });
@@ -5088,7 +5112,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const mark = frame ? `<p class="qi-shotkey"><span class="mk" data-by="${esc(frame.by)}"></span>${frame.by === "test" ? "The red frame marks the check that failed." : "The orange frame marks what is wrong."}${frame.saw && frame.saw !== d.wrong ? ` ${esc(frame.saw)}` : ""}</p>`
       : burned ? `<p class="qi-shotkey">The frame on the picture marks what is wrong.</p>`
       : d.nobox ? `<p class="qi-shotkey k">No frame: what the test looked for is not on this screen. Look for where it should be.</p>` : "";
-    why.innerHTML = d.wrong || d.where || frame ? `<h4>What is wrong</h4>${wrongHtml(d.expected, d.wrong || frame?.saw || "")}${mark}`
+    why.innerHTML = d.wrong || d.where || frame ? `<h4>What is wrong</h4>${wrongHtml(d.expected, d.wrong || frame?.saw || "", "", "", "", d.stepexp === "1")}${mark}`
       + (d.where ? `<h4>Where to look</h4>${wherePath(d.where)}` : "") + (d.step ? `<h4>The step</h4><p class="k">${esc(d.step)}</p>` : "") : "";
     why.hidden = !why.innerHTML; $("#shot-dialog").classList.toggle("has-why", !why.hidden);
     $("#shot-dialog").showModal();

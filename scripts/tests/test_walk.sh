@@ -35,6 +35,24 @@ assert "a still of the check before its block, then an action failed: not reache
 assert "an action failed after one check ran, before the next block: passed, not reached" '.[10] == [{"id":"AC-17","status":"passed"},{"id":"AC-18","status":"not-reached"}]' "$r"
 assert_eq "a report that cannot be read: no checks" "[]" "$(node "$WALK" "$SANDBOX/none.json")"
 
+# A test of one check whose file takes its still: a check step that failed before the still is a wait of the
+# walk on the way (a reply it waits for), not the check — not reached. Without the file: its own status.
+mkdir -p "$SANDBOX/suite/tests"
+printf "test('#43 AC-1: x', { tags: ['issue-43', 'ac-1'] }, async ({ app }) => {\n  await expect(screen.getByText('OK')).toBeVisible();\n  await app.screenshot('AC-1: the reply');\n  // AC-1 begin\n});\ntest('#43 AC-2: y', { tags: ['issue-43', 'ac-2'] }, async () => {});\n" > "$SANDBOX/suite/tests/issue-43.e2e.ts"
+cat > "$SANDBOX/report43.json" <<JSON
+{"run":{"status":"failed","results":[
+ {"tags":["issue-43","ac-1"],"status":"failed","attempts":[{"steps":[{"api":"app.open","label":"/"},{"api":"expect","label":"getByText(/^OK$/)","status":"failed"}]}]},
+ {"tags":["issue-43","ac-2"],"status":"failed","attempts":[{"steps":[{"api":"expect","label":"e","status":"failed"}]}]},
+ {"tags":["issue-43-ex","ex-1"],"file":"/w/suite/tests/issue-43.e2e.ts","status":"failed","attempts":[{"steps":[{"api":"expect","label":"f","status":"failed"}]}]}]}}
+JSON
+r="$(node "$WALK" "$SANDBOX/report43.json" "$SANDBOX/suite")"
+assert "its file takes the still, the walk stopped before it: not reached; a check with no still in its file: its own status" '.[0] == [{"id":"AC-1","status":"not-reached"}] and .[1] == [{"id":"AC-2","status":"failed"}] and .[2] == [{"id":"EX-1","status":"failed"}]' "$r"
+assert "without the suite: the result's own status, as before" '.[0] == [{"id":"AC-1","status":"failed"}]' "$(node "$WALK" "$SANDBOX/report43.json")"
+r="$(cd "$SCRIPTS/lib" && node --input-type=module -e "import { stillsOf, fileOfResult } from './walk.mjs';
+process.stdout.write(JSON.stringify({ stills: [...stillsOf(\"await app.screenshot('AC-2: a');\\nawait app.screenshot(\\\"IN-1: b\\\"); app.screenshot('the page'); await app.screenshot(\\\`EX-3: c\\\`)\")],
+  tags: fileOfResult({ tags: ['ac-1', 'scenario-7'] }), ex: fileOfResult({ tags: ['issue-9-ex'] }), own: fileOfResult({ file: '/x/suite/tests/profile-a-b.e2e.ts', tags: ['issue-1'] }), none: fileOfResult({ tags: ['ac-1'] }) }));")"
+assert "stillsOf and fileOfResult" '.stills == ["AC-2","IN-1","EX-3"] and .tags == "tests/scenario-7.e2e.ts" and .ex == "tests/issue-9.e2e.ts" and .own == "tests/profile-a-b.e2e.ts" and .none == null' "$r"
+
 # rerun.mjs: each check its own row; only the check that stopped the walk carries the error.
 mkdir -p "$SANDBOX/work/suite/.e2e/runs/r1"; cp "$SANDBOX/report.json" "$SANDBOX/work/suite/.e2e/runs/r1/report.json"
 WORK_DIR="$SANDBOX/work" node "$SCRIPTS/rerun.mjs" r1 '#42' --build b1 >/dev/null 2>&1
@@ -42,4 +60,12 @@ f="$SANDBOX/work/reruns/issue-42/r1.json"
 if [ -f "$f" ]; then
   assert "rerun: passed, failed and blocked by the walk" '.results["AC-1"].status == "passed" and .results["AC-2"].status == "failed" and .results["AC-3"].status == "blocked" and (.results["AC-3"].error | test("not reached"))' "$(cat "$f")"
 else echo "  assertion failed: rerun.mjs wrote no file"; FAILED=1; fi
+# rerun.mjs reads the test file's stills from work/suite: a walk that stopped before its check's still is blocked.
+mkdir -p "$SANDBOX/work/suite/tests" "$SANDBOX/work/suite/.e2e/runs/r43"; cp "$SANDBOX/suite/tests/issue-43.e2e.ts" "$SANDBOX/work/suite/tests/"
+cp "$SANDBOX/report43.json" "$SANDBOX/work/suite/.e2e/runs/r43/report.json"
+WORK_DIR="$SANDBOX/work" node "$SCRIPTS/rerun.mjs" r43 '#43' --build b1 >/dev/null 2>&1
+f="$SANDBOX/work/reruns/issue-43/r43.json"
+if [ -f "$f" ]; then
+  assert "rerun: a stop before the check's still is blocked, a failed check stays failed" '.results["AC-1"].status == "blocked" and .results["AC-2"].status == "failed"' "$(cat "$f")"
+else echo "  assertion failed: rerun.mjs wrote no file for r43"; FAILED=1; fi
 exit $FAILED

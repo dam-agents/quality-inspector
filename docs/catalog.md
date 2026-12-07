@@ -29,7 +29,10 @@ The operator may share the page beyond themselves, so it carries only what conce
   when it is not a pass ([reporting.md](reporting.md) → **Cause of a failure**; without one, a judged
   `failed` or `regression` — an issue run, a scenario, a night — is `product`, a `needs-review` `test`, else
   not known; a run by hand's or a feature run's raw `failed` is never `product` by default: it takes the
-  cause of the check's last judged result, `cause_inherited: true`, else not known) and the agent's
+  cause of the check's last judged failure — a judged result that reached its check — `cause_inherited: true`,
+  else not known; a stop before the check (`blocked`, `environment`) gives it no cause, and a pass ends it; a
+  raw `failed` whose walk stopped before its check's still is read again from the run's report.json as
+  `blocked`, [test-authoring.md](test-authoring.md) → One walk, several checks) and the agent's
   sentence on it when it is not a pass (a night entry's `explanation`, else the criterion's `note`), heals (date,
   build, basis), flaky confirmations, durations, the AC still and the evidence artifact's
   reference, and the GitHub issue opened for its problem (work/FOUND.md: number, address,

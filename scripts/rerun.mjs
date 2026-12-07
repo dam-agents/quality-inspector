@@ -17,7 +17,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { takeTrigger } from './lib/trigger.mjs';
-import { checksOf } from './lib/walk.mjs';
+import { checksOf, stillsReader } from './lib/walk.mjs';
 
 const work = process.env.WORK_DIR ?? join(process.env.HOME ?? '/home/agent', 'work');
 const runsRoot = process.env.QI_RUNS_ROOT ?? join(work, 'suite', '.e2e', 'runs');
@@ -44,6 +44,8 @@ let report;
 try { report = JSON.parse(readFileSync(join(runsRoot, label, 'report.json'), 'utf8')); } catch { die(`no report.json for run ${label}`); }
 
 const results = {};
+// The test file's stills tell a walk that stopped before its check from a failed check (lib/walk.mjs).
+const stillsFor = stillsReader(join(work, 'suite'), (f) => readFileSync(f, 'utf8'));
 for (const r of report.run?.results ?? []) {
   const tags = r.tags ?? [];
   const ex = tags.includes(`${stem}-ex`);
@@ -51,7 +53,7 @@ for (const r of report.run?.results ?? []) {
   // One test case may check several criteria on one walk (lib/walk.mjs): each gets its own status;
   // a check the walk did not reach is blocked, and only the check that stopped it carries the error.
   const att = r.attempts?.at(-1) ?? {};
-  for (const c of checksOf(r)) {
+  for (const c of checksOf(r, { stills: stillsFor(r) })) {
     if (only && c.id !== only) continue;
     const status = c.status === 'passed' ? 'passed' : c.status === 'failed' ? 'failed' : 'blocked';
     const own = status !== 'passed' && c.status !== 'not-reached';

@@ -135,7 +135,10 @@ test('#42 AC-1, AC-3: a renamed project keeps its tasks and its link', { session
   the actions that lead to its block, does not make the check reached. Take a check's own still right
   before its block, and other pictures of the walk without its id. Its verdict
   is `blocked` ([reporting.md](reporting.md) → Verdicts: "could not reach the AC block"), never a
-  pass or a fail; a walk that stops before its first check reaches none. `scripts/suite.sh`'s
+  pass or a fail; a walk that stops before its first check reaches none. A wait or an `expect` of
+  the walk on the way (a reply it waits for before the check) is not the check: a test that takes
+  its check's still and stopped before it did not reach the check, also a test of one check — the
+  readers take the stills from the test file as it is now (`stillsOf`). `scripts/suite.sh`'s
   summary gives each result its `checks` (`[{id, status}]`, `status` `passed`, `failed`,
   `timed-out` or `not-reached`); the reports, the reruns, the features and the dashboard read
   them the same way.

@@ -734,11 +734,12 @@ assert "an intent test run by hand and in a feature run: in its history; a scena
 echo '{"label":"rerun-issue-42-c3-1600-1","ref":"#42 AC-1","build":"c3","utc":"2026-10-14T16:00:01Z","trigger":{"via":"chat","why":"run #42 AC-1"},"results":{"AC-1":{"status":"failed","error":null}}}' > "$W/reruns/issue-42/rerun-issue-42-c3-1600-1.json"
 echo '{"label":"rerun-issue-42-c3-1600-2","ref":"#42 AC-2","build":"c3","utc":"2026-10-14T16:00:02Z","trigger":{"via":"chat","why":"run #42 AC-2"},"results":{"AC-2":{"status":"passed","error":null}}}' > "$W/reruns/issue-42/rerun-issue-42-c3-1600-2.json"
 # A run by hand is a run like any other: its suite run's steps are its report on the page (docs/catalog.md).
+# The walk takes the still the test file takes before the AC-1 block, so its failure is in the check.
 mkdir -p "$W/suite/.e2e/runs/rerun-issue-42-c3-1600-1"
-echo '{"run":{"results":[{"tags":["issue-42","ac-1"],"status":"failed","attempts":[{"error":{"message":"the name stays old"},"steps":[{"api":"app.open","label":"/projects","status":"passed"},{"api":"agent.assert","label":"the new name shows","status":"failed"}]}]}]}}' > "$W/suite/.e2e/runs/rerun-issue-42-c3-1600-1/report.json"
+echo '{"run":{"results":[{"tags":["issue-42","ac-1"],"status":"failed","attempts":[{"error":{"message":"the name stays old"},"steps":[{"api":"app.open","label":"/projects","status":"passed"},{"api":"app.screenshot","label":"AC-1: the renamed project","status":"passed"},{"api":"agent.assert","label":"the new name shows","status":"failed"}]}]}]}}' > "$W/suite/.e2e/runs/rerun-issue-42-c3-1600-1/report.json"
 node "$SCRIPTS/catalog.mjs" >/dev/null; data="$(page_data)"
 assert "a run by hand shows its suite run's steps; a check whose suite run is gone says so" '[.runs[] | select(.type == "rerun" and .label == "rerun-issue-42-c3-1600")][0].rep.results
-  | (.["issue-42/AC-1"].c | .st == "failed" and (.steps | length) == 2 and (.err | test("the name stays old"))) and .["issue-42/AC-2"].c.st == "missing" and .["issue-42/AC-1"].b == null' "$data"
+  | (.["issue-42/AC-1"].c | .st == "failed" and (.steps | length) == 3 and (.err | test("the name stays old"))) and .["issue-42/AC-2"].c.st == "missing" and .["issue-42/AC-1"].b == null' "$data"
 rm -rf "$W/suite/.e2e/runs/rerun-issue-42-c3-1600-1"
 assert "the runs of one command by hand: one run, both checks, the last time, the refs as its scope" '([.runs[] | select(.type == "rerun" and (.label // "" | startswith("rerun-issue-42-c3-1600")))] | length == 1 and (.[0] | .utc == "2026-10-14T16:00:02Z" and .verdict == "failed" and .scope == "#42 AC-1, #42 AC-2" and .trigger.why == "run #42 AC-1, #42 AC-2" and ([.entries[].key] == ["issue-42/AC-1","issue-42/AC-2"])))
   and ([.runs[] | select(.type == "rerun" and .label == "rerun-issue-42-c3-1400")] | length == 1)
@@ -947,8 +948,8 @@ mkdir -p "$W/issues/55/report-h55-c6"; echo 'https://share.example/a/R55?v=7' > 
 echo '{"label":"rerun-issue-55-c6-1700","ref":"#55","build":"c6","utc":"2026-10-21T17:00:00Z","results":{"AC-1":{"status":"failed"},"AC-2":{"status":"failed"},"AC-3":{"status":"failed"}}}' > "$W/reruns/issue-55/rerun-issue-55-c6-1700.json"
 node "$SCRIPTS/catalog.mjs" >/dev/null; assert_eq "a build with issue 55" 0 "$?"
 data="$(page_data)"
-# Task: a raw failure is never the product's by default — the cause of the check's last judged result, else none.
-assert "a raw failure takes the cause of its check's last judged result, never the product by default" '[.items[] | select(.key | startswith("issue-55/")) | .key + ":" + ([.history[] | select(.run == "rerun")][0] | (.cause // "-") + ":" + ((.cause_inherited // false) | tostring))]
+# Task: a raw failure is never the product's by default — the cause of the check's last judged failure, else none.
+assert "a raw failure takes the cause of its check's last judged failure, never the product by default" '[.items[] | select(.key | startswith("issue-55/")) | .key + ":" + ([.history[] | select(.run == "rerun")][0] | (.cause // "-") + ":" + ((.cause_inherited // false) | tostring))]
     == ["issue-55/AC-1:test:true","issue-55/AC-2:product:true","issue-55/AC-3:-:false"]
   and ([.runs[] | select(.type == "rerun" and .ref == "#55")][0].entries | map(.cause // "-")) == ["test","product","-"]' "$data"
 # Earlier criteria: the run stays, marked, out of the history; an older run of one report links the newest report.
@@ -998,6 +999,35 @@ assert "not run: in the history with its reason, in the night's report; an older
     | index("c3:not-run:budget") != null and index("c5:unchanged:-") != null)
   and ([.runs[] | select(.type == "regression" and .build == "c3")][0].entries | map(select(.key == "issue-42/AC-1"))[0] | .value == "not-run" and .reason == "budget" and .why == "Over the time budget.")' "$data"
 rm -rf "$W/regression/c3"
+
+# Issue 57: an issue run stopped before every check (environment, no model provider); a run by hand later.
+# AC-1 failed in its check: it takes no cause of the stop (a stop says nothing about a failure in the check).
+# AC-2's record says failed, but its walk stopped on an `expect` before its check's still (a wait for a
+# reply): read again from the run's report.json, it is blocked. The environment problem is gone: AC-3 passed.
+mkdir -p "$W/issues/57" "$W/reruns/issue-57" "$W/suite/.e2e/runs/rerun-issue-57-c7-1700"
+{ printf '# #57 — Take back a prompt\nsource: body        frozen_utc: 2026-12-01T08:00:00Z        ac_hash: h57\n'
+  for k in 1 2 3; do printf '\n## AC-%s — check %s\nquote: The agent does not see it.\nGiven a prompt\nWhen the user takes it back\nThen check %s holds\nsurface: ui\ntestable: yes\n' "$k" "$k" "$k"; done; } > "$W/issues/57/criteria-h57.md"
+{ printf "import { test } from '@e2e-dev/web';\n"
+  for k in 1 2 3; do printf "test('#57 AC-%s: check', { session: 'owner', tags: ['issue-57', 'ac-%s'] }, async ({ app, agent }) => {\n  await expect(screen.getByText('OK')).toBeVisible();\n  await app.screenshot('AC-%s: the reply');\n  // AC-%s begin\n  await agent.assert('check %s holds');\n  // AC-%s end\n});\n" "$k" "$k" "$k" "$k" "$k" "$k"; done; } > "$W/suite/tests/issue-57.e2e.ts"
+printf '| tests/issue-57.e2e.ts | 57 | promotable | 5c5c5c5c5c5c | - |\n' >> "$W/SUITE.md"
+printf '| 57 | h57 | c7 | b1 | blocked | reported | 2026-12-01T13:00:00Z |\n' >> "$W/QA.md"
+jq -n '{issue:57,title:"Take back",ac_hash:"h57",candidate:"c7",verdict:"blocked",generated_utc:"2026-12-01T13:00:00Z",
+  acs:[{id:"AC-1",verdict:"blocked",cause:"environment"},{id:"AC-2",verdict:"blocked",cause:"environment"},{id:"AC-3",verdict:"blocked",cause:"environment"}],
+  analysis:{summary:"No provider.",problems:[{title:"The chat cannot send: no model provider",cause:"environment",about:["#57"],severity:"high",what:"The composer is disabled."}]}}' > "$W/issues/57/verdicts-h57-c7.json"
+echo '{"label":"rerun-issue-57-c7-1700","ref":"#57","build":"c8","utc":"2026-12-02T17:00:00Z","results":{"AC-1":{"status":"failed"},"AC-2":{"status":"failed"},"AC-3":{"status":"passed"}}}' > "$W/reruns/issue-57/rerun-issue-57-c7-1700.json"
+cat > "$W/suite/.e2e/runs/rerun-issue-57-c7-1700/report.json" <<'JSON'
+{"run":{"status":"failed","results":[
+ {"tags":["issue-57","ac-1"],"status":"failed","attempts":[{"steps":[{"api":"expect","label":"getByText('OK')"},{"api":"app.screenshot","label":"AC-1: the reply"},{"api":"agent.assert","label":"check 1 holds","status":"failed"},{"api":"app.screenshot","label":"AC-1: the failing check"}]}]},
+ {"tags":["issue-57","ac-2"],"status":"failed","attempts":[{"steps":[{"api":"app.open","label":"/"},{"api":"expect","label":"getByText(/^OK\\.?$/).first()","status":"failed"}]}]},
+ {"tags":["issue-57","ac-3"],"status":"passed","attempts":[{"steps":[]}]}]}}
+JSON
+node "$SCRIPTS/catalog.mjs" >/dev/null; assert_eq "a build with issue 57" 0 "$?"; data="$(page_data)"
+assert "a stop before the check gives no cause to a failure in it; a walk that stopped before its check's still is blocked" '[.items[] | select(.key | startswith("issue-57/")) | .key + ":" + ([.history[] | select(.run == "rerun")][0] | .value + ":" + (.cause // "-") + ":" + ((.cause_inherited // false) | tostring))]
+    == ["issue-57/AC-1:failed:-:false","issue-57/AC-2:blocked:-:false","issue-57/AC-3:passed:-:false"]
+  and ([.runs[] | select(.type == "rerun" and .ref == "#57")][0] | (.entries | map(.value)) == ["failed","blocked","passed"] and (.rep.results["issue-57/AC-2"].c.st == "not-reached"))' "$data"
+assert "the environment problem is gone: a later run reached a check of it" '[.problems[] | select(.title == "The chat cannot send: no model provider")][0] | .state == "gone" and (.checks | map(.state) | all(. == "passes"))' "$data"
+rm -rf "$W/issues/57" "$W/reruns/issue-57" "$W/suite/.e2e/runs/rerun-issue-57-c7-1700" "$W/suite/tests/issue-57.e2e.ts"
+sed -i.bak '/issue-57\.e2e\.ts/d' "$W/SUITE.md"; sed -i.bak '/^| 57 | h57 /d' "$W/QA.md"; rm -f "$W/SUITE.md.bak" "$W/QA.md.bak"
 
 # Listings page by page (scripts/github.sh → list_all): `page=<n>`, never gh's --paginate; a full page asks the
 # next, at most 20, then a note.

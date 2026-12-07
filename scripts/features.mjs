@@ -34,7 +34,7 @@ import { withMutex, writeAtomic } from './lib/mutex.mjs';
 import { takeTrigger } from './lib/trigger.mjs';
 import { takeWords } from './lib/words.mjs';
 import { now, read, tableRows as rows } from './lib/util.mjs';
-import { checksOf } from './lib/walk.mjs';
+import { checksOf, stillsReader } from './lib/walk.mjs';
 
 const work = process.env.WORK_DIR ?? join(process.env.HOME ?? '/home/agent', 'work');
 const runsRoot = process.env.QI_RUNS_ROOT ?? join(work, 'suite', '.e2e', 'runs');
@@ -221,11 +221,12 @@ switch (cmd) {
     try { report = JSON.parse(readFileSync(join(runsRoot, label, 'report.json'), 'utf8')); } catch { die(`no report.json for run ${label}`); }
     const wanted = f.runnable.map(memberOf);
     const results = {};
+    const stillsFor = stillsReader(join(work, 'suite'), (p) => readFileSync(p, 'utf8'));
     for (const r of report.run?.results ?? []) {
       const tags = r.tags ?? [];
       const att = r.attempts?.at(-1) ?? {};
       // Each check of the walk on its own (lib/walk.mjs); explorations are not recurring tests.
-      for (const c of checksOf(r).filter((x) => /^(AC|IN)-/.test(x.id))) {
+      for (const c of checksOf(r, { stills: stillsFor(r) }).filter((x) => /^(AC|IN)-/.test(x.id))) {
         const m = wanted.find((w) => tags.includes(w.stem) && (!w.ac || w.ac === c.id));
         if (!m) continue;
         const status = c.status === 'passed' ? 'passed' : c.status === 'failed' ? 'failed' : 'blocked';

@@ -7,6 +7,24 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 4.1.1 — 2026-12-07
+
+**Upgrade:**
+1. Nothing to run: the next catalog build reads the runs again. **Behaviour change — true reports:** a walk
+   that stopped before its check's still (a wait or an `expect` on the way, such as a reply it waits for)
+   did not reach the check, also in a test of one check: `rerun.mjs`, `features.mjs`, `render-report.mjs`,
+   `suite.sh` and the catalog read the stills from the test file (`lib/walk.mjs` → `stillsOf`), and the
+   catalog reads an older run by hand recorded `failed` again from its report.json as `blocked`. A raw
+   failure takes the cause of the check's last judged failure only, never of a stop before the check
+   (`blocked`, `environment`). An `environment` problem is not shown by a failure of no known cause, and a
+   newer result that reached any check of it ends it: such a problem moves from **Still there** to **Not
+   seen now** on the next build. A problem's page shows the words, the screens and the steps of one run
+   (the newest run that found it); a newer result from a run by hand is one line, *Newest result*. A walk
+   that did not reach its check says what the failed step expected, never the criterion's Then beside it,
+   and **▶ Play the video from step k** plays from the step that failed
+   ([docs/dashboard-page.md](docs/dashboard-page.md) → The walk).
+   A report or a test whose first button is **Run it again** no longer shows it twice.
+
 ## 4.1.0 — 2026-12-07
 
 **Upgrade:**
