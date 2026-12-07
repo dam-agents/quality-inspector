@@ -3539,7 +3539,8 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
       if (prev && steps.slice(prev.at + 1, at).every((s) => CHECK_STEP.test(String(s[0] || "")))) return prev; }
     return sh.find((y) => y.at >= at) || null;
   }
-  // `{sh, from}`: the picture and where it comes from; `{none}`: a run passed, but kept no picture of that moment.
+  // `{sh, from}`: the picture and where it comes from; `{none}`: why there is none — a run passed but kept no
+  // picture of that moment, the run where it passed has no pictures on the page, or it never passed.
   function howItShouldLook(i, got) {
     const x = got.x, n = failAt(x), b = got.res?.b, said = (sh) => `, at step ${sh.at + 1}${/^After step/.test(sh.cap) ? "" : `: ${esc(sh.cap.replace(/^[A-Z]{2}-\d+:\s*/, ""))}`}`;
     let passed = null;
@@ -3550,7 +3551,11 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
       passed = passed || runA(r);
       const same = r.build && r.build === got.r.build;
       const sh = okShot(c, x, n); if (sh) return { sh, from: `In ${runA(r)}, ${same ? `on the same build ${buildA(r.build)}, the test passed: the result changes from run to run` : `build ${buildA(r.build)}, where the test passed`}${said(sh)}` }; }
-    return passed ? { none: `No picture of how it should look: ${passed}, where the test passed, kept ${n >= 0 ? `none of step ${n + 1} or after it` : "no picture"}.` } : null;
+    if (passed) return { none: `No picture of how it should look: ${passed}, where the test passed, kept ${n >= 0 ? `none of step ${n + 1} or after it` : "no picture"}.` };
+    // No run on the page passed: say whether the check ever passed, so no picture reads as what it is.
+    const pass = (i.history || []).filter((h) => verdictOf(h.value)[1] === "pass").at(-1);
+    return { none: pass ? `No picture of how it should look: it passed last on build ${buildA(pass.build || "?")}${pass.utc ? ` · ${esc(day(pass.utc))}` : ""}, and that run has no pictures on this page.`
+      : "No picture of how it should look: no run in its history passed this check." };
   }
   // The test's code (docs/dashboard-page.md → The test's code): its walk, from the server's copy of the data
   // (`code`, by the item's `<file>:<line>`); the static page has none.

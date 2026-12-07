@@ -219,8 +219,10 @@ new place is a page or a filter of these four tabs before it is a tab of its own
   its step, and a run on the same build says *the result changes from run to run*. A picture from before
   that step shows a moment both runs share, so it is never shown — but for a failed check (`expect…`,
   `agent.assert`), which judges the screen as it is: there it is the passing run's picture right before
-  the check, with only checks between. When the passing run kept no such picture, a line says so and
-  the failure stands alone. Under them **Expected** (Given,
+  the check, with only checks between. With no such picture the failure stands alone, and a line under
+  **What is wrong** says why: the passing run kept no picture of that step or after it; the newest pass
+  (its build and day) has no pictures on the page; or *no run in its history passed this check* — a
+  check that never passed has nothing to show as how it should look. Under them **Expected** (Given,
   When, Then). The steps are
   folded (**All N steps · step k failed**): the agent's full note, then every step in order, each with
   the screenshot taken at it, the failed one red. In a report the two sides fold the same way. A click
