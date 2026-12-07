@@ -15,7 +15,9 @@
 // criterion.ts, a check whose screenshot failed) the failed step decides: a check step (`expect…`,
 // `agent.assert`) stopped the last check whose still came at or before it; any other step (an action,
 // a page open) failed on the way between two checks, so the checks before it passed and none stopped —
-// a passed check is never reported failed for a step that is not its own. A test of one check that
+// a passed check is never reported failed for a step that is not its own. A check before it passed only
+// when a check step ran after its still: a still of the check taken before its block, with no check
+// step after it, is not reached — a block that did not run never reads passed. A test of one check that
 // took no still keeps the result's own status unless an action failed (then it was not reached).
 // Pure: no file access, so the catalog, the reports and the reruns read a walk the same way.
 
@@ -43,8 +45,11 @@ export function checksOf(result) {
     const n = failed >= 0 ? failed : steps.length;
     const last = order.filter((id) => at.has(id) && at.get(id) <= n).at(-1) ?? null;
     if (failed >= 0 && !CHECK.test(String(steps[failed]?.api ?? ''))) {
-      // A step between two checks failed: the checks before it passed, the rest were not reached.
-      return order.map((id) => one(id, at.has(id) && at.get(id) <= n ? 'passed' : 'not-reached'));
+      // A step between two checks failed: the checks before it passed, the rest were not reached. A check
+      // passed only when a check step ran after its still: a still `<id>: …` taken earlier on the walk,
+      // before its block, does not make it reached.
+      const ran = (id) => at.has(id) && at.get(id) < n && steps.slice(at.get(id) + 1, n).some((s) => CHECK.test(String(s?.api ?? '')));
+      return order.map((id) => one(id, ran(id) ? 'passed' : 'not-reached'));
     }
     // A test of one check that took no still: no step says where its block began.
     if (!last && order.length === 1 && !at.size) return order.map((id) => one(id, st));

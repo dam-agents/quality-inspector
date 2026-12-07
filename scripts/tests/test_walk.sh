@@ -17,7 +17,9 @@ cat > "$SANDBOX/report.json" <<JSON
  {"tags":["issue-42","ac-10","ac-11"],"status":"failed","attempts":[{"steps":[$(st 'AC-10: x'),{"api":"expect","label":"d"},{"api":"agent.act","label":"open the next page","status":"failed"}]}]},
  {"tags":["issue-42","ac-12"],"status":"failed","attempts":[{"steps":[{"api":"app.open","label":"/","status":"failed"}]}]},
  {"tags":["issue-42","ac-13"],"status":"failed","attempts":[{"steps":[{"api":"expect","label":"e","status":"failed"}]}]},
- {"tags":["issue-42","ac-14","ac-15"],"status":"failed","attempts":[{"steps":[$(st 'AC-14: x'),{"api":"agent.act","label":"open","status":"failed"},$(st 'AC-14: the failing check')]}]}]}}
+ {"tags":["issue-42","ac-14","ac-15"],"status":"failed","attempts":[{"steps":[$(st 'AC-14: x'),{"api":"agent.act","label":"open","status":"failed"},$(st 'AC-14: the failing check')]}]},
+ {"tags":["issue-42","ac-16"],"status":"failed","attempts":[{"steps":[{"api":"locator.click","label":"a"},$(st 'AC-16: the picker open'),{"api":"locator.waitFor","label":"","status":"failed"}]}]},
+ {"tags":["issue-42","ac-17","ac-18"],"status":"failed","attempts":[{"steps":[$(st 'AC-17: x'),{"api":"expect.toBeVisible","label":"f"},$(st 'AC-18: before its block'),{"api":"locator.tap","label":"g","status":"failed"}]}]}]}}
 JSON
 r="$(node "$WALK" "$SANDBOX/report.json")"
 assert "in the walk's order; the failing check's still names it; after it not reached" '.[0] == [{"id":"AC-1","status":"passed"},{"id":"AC-2","status":"failed"},{"id":"AC-3","status":"not-reached"}]' "$r"
@@ -29,6 +31,8 @@ assert "an action between two checks failed: the check before it passed, none fa
 assert "one check, an action failed before its block: not reached" '.[6] == [{"id":"AC-12","status":"not-reached"}]' "$r"
 assert "one check that took no still, a check step failed: its own status" '.[7] == [{"id":"AC-13","status":"failed"}]' "$r"
 assert "the failing-check still without a mark still names the check" '.[8] == [{"id":"AC-14","status":"failed"},{"id":"AC-15","status":"not-reached"}]' "$r"
+assert "a still of the check before its block, then an action failed: not reached, never passed" '.[9] == [{"id":"AC-16","status":"not-reached"}]' "$r"
+assert "an action failed after one check ran, before the next block: passed, not reached" '.[10] == [{"id":"AC-17","status":"passed"},{"id":"AC-18","status":"not-reached"}]' "$r"
 assert_eq "a report that cannot be read: no checks" "[]" "$(node "$WALK" "$SANDBOX/none.json")"
 
 # rerun.mjs: each check its own row; only the check that stopped the walk carries the error.

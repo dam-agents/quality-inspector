@@ -1751,6 +1751,10 @@
   .qi-fail .mk { display: inline-block; vertical-align: -1px; margin-right: 6px; width: 14px; height: 10px; border: 2px solid var(--closed); border-radius: 2px; } .qi-fail .mk[data-by="agent"] { border-color: var(--warn); }
   .qi-exp { padding: 8px 12px; border-radius: var(--r-md); border-left: 3px solid var(--approved); background: var(--soft); margin: 0 0 8px; } .qi-exp h4 { margin: 0 0 4px; font-size: var(--fs-meta); }
   .qi-note { margin: 0 0 8px; }
+  .qi-src { margin: 8px 0 0; max-height: 32em; overflow: auto; background: var(--soft); border-radius: var(--r-sm); font: var(--fs-meta)/1.5 var(--mono); }
+  .qi-src > span { display: block; padding: 0 12px 0 0; white-space: pre; } .qi-src b { display: inline-block; min-width: 3.5em; padding: 0 10px 0 8px; text-align: right; color: var(--muted); font-weight: 400; user-select: none; }
+  .qi-src > span.bad { background: var(--closed-soft); box-shadow: inset 3px 0 0 var(--closed); } .qi-src > span.bad b { color: var(--closed); font-weight: 600; }
+  .qi-line { font: var(--fs-meta)/1.4 var(--mono); overflow-wrap: anywhere; }
   details.qi-fold { margin: 8px 0 0; } details.qi-fold > summary { cursor: pointer; font-size: var(--fs-meta); font-weight: 600; padding: 4px 0; }
   .qi-nospec { margin: 12px 0; padding: 12px 16px; border-radius: var(--r-md); border: 2px solid var(--warn); background: var(--waiting-soft); font-size: var(--fs-body, 15px); }
   .qi-nospec b { display: block; margin-bottom: 4px; color: var(--waiting); font-size: 1.05em; }
@@ -3499,7 +3503,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   // What is wrong, alone: what the frame shows, else the agent's `wrong`, else the step that failed.
   // What the agent expected and what was there instead (docs/reporting.md → `expected` and `wrong`); a run
   // without its words: the criterion's Then and the step that failed.
-  const wrongHtml = (expected, wrong, why = "", step = "") => `<dl class="qi-gwt qi-wrong">${expected ? `<dt title="What the criterion asks for: the issue's or the scenario's words">Expected</dt><dd>${esc(expected)}</dd>` : ""}${wrong || !why ? `<dt title="What the run saw on the screen">Instead</dt><dd>${wrong ? esc(wrong) : `<span class="k">Not described: the run kept only its result</span>`}</dd>` : ""}${why && why !== wrong ? `<dt title="The agent's note on this result">Why</dt><dd>${esc(why)}</dd>` : ""}${step ? `<dt title="The step of the run that failed: the steps are below">Failed at</dt><dd>${esc(step)}</dd>` : ""}</dl>`;
+  const wrongHtml = (expected, wrong, why = "", step = "", code = "") => `<dl class="qi-gwt qi-wrong">${expected ? `<dt title="What the criterion asks for: the issue's or the scenario's words">Expected</dt><dd>${esc(expected)}</dd>` : ""}${wrong || !why ? `<dt title="What the run saw on the screen">Instead</dt><dd>${wrong ? esc(wrong) : `<span class="k">Not described: the run kept only its result</span>`}</dd>` : ""}${why && why !== wrong ? `<dt title="The agent's note on this result">Why</dt><dd>${esc(why)}</dd>` : ""}${step ? `<dt title="The step of the run that failed: the steps are below">Failed at</dt><dd>${esc(step)}</dd>` : ""}${code ? `<dt title="The line of the test that did this step, found by its words: the test's code is below">In the test</dt><dd>${code}</dd>` : ""}</dl>`;
   function wrongOf(i, e, x, newest, r = null) {
     if (newest && i?.marked === "agent" && i.mark_saw) return i.mark_saw;
     if (e?.wrong) return e.wrong;
@@ -3512,35 +3516,98 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const err = String(x?.err || "").split(/\n|(?<=\.)\s/)[0];
     return err || "";
   }
-  // The same step on a side where the test passed: the step with the same words, else the shot nearest before it.
-  function okShot(ok, label, n) {
-    const sh = (ok?.shots || []).filter((y) => y.img && !y.fail); if (!sh.length) return null;
-    const k = (ok.steps || []).findIndex((s) => (s[1] || s[0]) === label), at = k >= 0 ? k : n;
-    return sh.find((y) => y.at === at) || sh.filter((y) => y.at <= at).at(-1) || sh.at(-1);
+  // Step n of a failing side on a side where the test passed: after the last step before n that has words
+  // and that the passing side did too (the same time it came), as many steps on; else step n.
+  function sameStep(x, ok, n) {
+    const a = x?.steps || [], b = ok?.steps || [], key = (s) => `${s[0]}|${s[1]}`;
+    for (let j = n - 1; j >= 0; j--) { if (!a[j][1]) continue;
+      const k = key(a[j]), nth = a.slice(0, j).filter((s) => key(s) === k).length;
+      const at = b.reduce((o, s, m) => (key(s) === k ? [...o, m] : o), [])[nth]; if (at != null) return at + n - j; }
+    return n;
   }
+  // How it should look: the first picture of the passing side at the step that failed or after it — the
+  // screen the failed step should have reached. A picture from before that step shows a moment both runs
+  // share, so it is never shown as how it should look — but for a failed check (`expect…`, `agent.assert`),
+  // which judges the screen as it is: there the passing side's picture right before it, with only checks
+  // between, is the screen it judged.
+  const CHECK_STEP = /^(expect\b|agent\.assert$)/;
+  function okShot(ok, x, n) {
+    const sh = (ok?.shots || []).filter((y) => y.img && !y.fail && Number.isInteger(y.at)); if (!sh.length) return null;
+    if (n < 0) return sh.at(-1);
+    const at = sameStep(x, ok, n), steps = ok.steps || [];
+    if (CHECK_STEP.test(String(x.steps[n]?.[0] || ""))) { const prev = sh.filter((y) => y.at < at).at(-1);
+      if (prev && steps.slice(prev.at + 1, at).every((s) => CHECK_STEP.test(String(s[0] || "")))) return prev; }
+    return sh.find((y) => y.at >= at) || null;
+  }
+  // `{sh, from}`: the picture and where it comes from; `{none}`: why there is none — a run passed but kept no
+  // picture of that moment, the run where it passed has no pictures on the page, or it never passed.
   function howItShouldLook(i, got) {
-    const n = failAt(got.x), st = got.x?.steps?.[n], label = st ? st[1] || st[0] : null;
-    const b = got.res?.b;
-    if (b?.st === "passed") { const sh = okShot(b, label, n); if (sh) return { sh, from: `On the last release${got.r.baseline ? `, build ${buildA(got.r.baseline)}` : ""}, where the test passes` }; }
+    const x = got.x, n = failAt(x), b = got.res?.b, said = (sh) => `, at step ${sh.at + 1}${/^After step/.test(sh.cap) ? "" : `: ${esc(sh.cap.replace(/^[A-Z]{2}-\d+:\s*/, ""))}`}`;
+    let passed = null;
+    if (b?.st === "passed") { passed = "the last release";
+      const sh = okShot(b, x, n); if (sh) return { sh, from: `On the last release${got.r.baseline ? `, build ${buildA(got.r.baseline)}` : ""}, where the test passes${said(sh)}` }; }
     const all = runs(), from = all.indexOf(got.r);
     for (const r of all.slice(from + 1)) { const c = r.rep?.results?.[i.key]?.c; if (c?.st !== "passed") continue;
-      const sh = okShot(c, label, n); if (sh) return { sh, from: `In ${runA(r)}, build ${buildA(r.build)}, where the test passed` }; }
-    return null;
+      passed = passed || runA(r);
+      const same = r.build && r.build === got.r.build;
+      const sh = okShot(c, x, n); if (sh) return { sh, from: `In ${runA(r)}, ${same ? `on the same build ${buildA(r.build)}, the test passed: the result changes from run to run` : `build ${buildA(r.build)}, where the test passed`}${said(sh)}` }; }
+    if (passed) return { none: `No picture of how it should look: ${passed}, where the test passed, kept ${n >= 0 ? `none of step ${n + 1} or after it` : "no picture"}.` };
+    // No run on the page passed: say whether the check ever passed, so no picture reads as what it is.
+    const pass = (i.history || []).filter((h) => verdictOf(h.value)[1] === "pass").at(-1);
+    return { none: pass ? `No picture of how it should look: it passed last on build ${buildA(pass.build || "?")}${pass.utc ? ` · ${esc(day(pass.utc))}` : ""}, and that run has no pictures on this page.`
+      : "No picture of how it should look: no run in its history passed this check." };
+  }
+  // The test's code (docs/dashboard-page.md → The test's code): its walk, from the server's copy of the data
+  // (`code`, by the item's `<file>:<line>`); the static page has none.
+  const codeText = (i) => (i?.code && (D().code || {})[i.code]) || "";
+  const codeStart = (i) => +String(i?.code || "").split(":").pop() || 1;
+  // A step's words that its line of code names: the picture's, the page's or the sentence's own words, else the locator's name, else its first quoted word.
+  const stepToken = (s) => { const l = String(s?.[1] || ""); if (!l) return "";
+    if (/^(app\.screenshot|app\.open|agent\.act|agent\.assert)$/.test(s[0])) return l.replace(/\s*\[mark [^\]]*\]$/, "");
+    const nm = /name: (?:"((?:\\.|[^"\\])*)"|(\/(?:\\.|[^/\\])+\/[a-z]*))/.exec(l); if (nm) return nm[1] ?? nm[2];
+    const q = /"((?:\\.|[^"\\])*)"/.exec(l); return q ? q[1] : ""; };
+  // The line of step n (0-based in the code, -1 when not found), found by its words: the steps before it go
+  // down the code, each to the next line that names its words (a step of a helper names none and is passed
+  // over); step n is the next line after that which names its words and does what it did, else names its
+  // words, else does what it did (`.waitFor(`).
+  function codeLine(i, x, n) {
+    const lines = codeText(i).split("\n"), steps = x?.steps || []; if (!lines[0] || n < 0 || !steps[n]) return -1;
+    const find = (from, test) => { for (let k = from; k < lines.length; k++) if (test(lines[k])) return k; return -1; };
+    let from = 0;
+    for (let j = 0; j < n; j++) { const w = stepToken(steps[j]); const k = w ? find(from, (l) => l.includes(w)) : -1; if (k >= 0) from = k + 1; }
+    const w = stepToken(steps[n]), verb = String(steps[n][0] || "").split(".").pop().replace(/\W/g, "");
+    const does = (l) => !!verb && (l.includes(`.${verb}(`) || (steps[n][0] === "app.screenshot" && /\bstill\(|\.screenshot\(/.test(l)));
+    const both = w ? find(from, (l) => l.includes(w) && does(l)) : -1; if (both >= 0) return both;
+    const byWords = w ? find(from, (l) => l.includes(w)) : -1; if (byWords >= 0) return byWords;
+    return verb ? find(from, does) : -1;
+  }
+  // The code, folded: the file, the line the walk starts at, and the failed step's line marked.
+  function codeFold(i, got) {
+    const t = codeText(i); if (!t) return "";
+    const x = got?.x, n = failAt(x), k = codeLine(i, x, n), at = codeStart(i), file = String(i.code).replace(/:\d+$/, "");
+    const rows = t.split("\n").map((l, j) => `<span${j === k ? ` class="bad" title="Step ${n + 1}, where the run failed"` : ""}><b>${at + j}</b>${esc(l) || " "}</span>`).join("");
+    return `<details class="qi-fold qi-code"><summary>The test's code<span class="k"> · ${esc(file)}, from line ${at}${k >= 0 ? ` · step ${n + 1} is line ${at + k}` : ""}</span></summary>`
+      + `<p class="k qi-from">What the test does, as Quality Inspector wrote it in work/suite/${esc(file)}. ${k >= 0 ? `The red line did step ${n + 1}, where the run failed: Quality Inspector found it by the step's words.` : n >= 0 ? `Quality Inspector could not find the line of step ${n + 1}: the step's words are not in this code (a helper of the test did it).` : ""}</p>`
+      + `<pre class="qi-src">${rows}</pre></details>`;
   }
   // `why`: the agent's note on the result, beside what is wrong (a run's page; a problem's page folds it under the steps).
   function failView(i, got, newest, where = "", why = "", noGwt = false) {
     if (!i) return "";
     const x = got?.x, e = got?.e, wrong = wrongOf(i, e, x, newest, got?.r);
     const marked = newest && i.marked && i.still, fs = failShot(x), ok = got ? howItShouldLook(i, got) : null;
-    const now = marked ? { img: i.still_sharp || i.still, cap: `${testLabel(i)} — ${i.mark_saw || "the failing check"}` } : fs ? { ...fs, cap: `${testLabel(i)} — ${fs.fail || failAt(x) >= 0 ? "the screen at the failure" : "the last screen of the run"}` } : null;
-    const frame = marked ? (i.marked === "test" ? "The red frame marks the check that failed." : "The orange frame marks what is wrong.") : "";
     const n = failAt(x), fst = n >= 0 ? x.steps[n] : null;
+    // No picture of the failure: the last one before it, said as such — it shows a moment before anything went wrong.
+    const before = !marked && fs && !fs.fail && n >= 0 && Number.isInteger(fs.at) && fs.at < n;
+    const now = marked ? { img: i.still_sharp || i.still, cap: `${testLabel(i)} — ${i.mark_saw || "the failing check"}` } : fs ? { ...fs, cap: `${testLabel(i)} — ${before ? `the last picture before the failure, step ${fs.at + 1}` : fs.fail || n >= 0 ? "the screen at the failure" : "the last screen of the run"}` } : null;
+    const frame = marked ? (i.marked === "test" ? "The red frame marks the check that failed." : "The orange frame marks what is wrong.") : "";
+    const cl = codeLine(i, x, n), code = cl >= 0 ? `<code class="qi-line">line ${codeStart(i) + cl}: ${esc(codeText(i).split("\n")[cl].trim())}</code>` : "";
     const ctx = { wrong, expected: e?.expected || i.then || "", stepAt: e?.intervened?.at || null, where, step: fst ? `Step ${n + 1} · ${stepSay(fst[0], fst[1]).text}` : "", nobox: !marked && !now?.frame && /getBy/.test(String(fst?.[1] || "")) ? "1" : "" };
     const pic = (sh, cls) => shotBtn(sh, cls, cls ? ctx : null);
     const exp = [i.given && ["Given", i.given], i.when && ["When", i.when], i.then && ["Then", i.then]].filter(Boolean);
-    const pics = now || wrong || why ? `<div class="qi-fail${ok && now ? " two" : ""}">`
-      + `<figure class="now">${now ? pic(now, " fail") : ""}<figcaption><h4>What is wrong</h4>${wrongHtml(ctx.expected, wrong, why, ctx.step && x?.steps ? ctx.step.replace(/^Step (\d+)/, `Step $1 of ${x.steps.length + (x.more || 0)}`) : "")}${frame ? `<p class="k"><span class="mk" data-by="${esc(i.marked)}"></span>${frame}</p>` : ""}</figcaption></figure>`
-      + (ok && now ? `<figure class="ok">${pic({ img: ok.sh.img, cap: `${testLabel(i)} — how it should look` }, "")}<figcaption><h4>How it should look</h4><p class="k">${ok.from}.</p></figcaption></figure>` : "")
+    const pics = now || wrong || why ? `<div class="qi-fail${ok?.sh && now ? " two" : ""}">`
+      + `<figure class="now">${now ? pic(now, " fail") : ""}<figcaption><h4>What is wrong</h4>${wrongHtml(ctx.expected, wrong, why, ctx.step && x?.steps ? ctx.step.replace(/^Step (\d+)/, `Step $1 of ${x.steps.length + (x.more || 0)}`) : "", code)}${frame ? `<p class="k"><span class="mk" data-by="${esc(i.marked)}"></span>${frame}</p>` : ""}`
+      + `${before ? `<p class="k">The run kept no picture of step ${n + 1}, where it failed: this picture is of step ${fs.at + 1}, before it.</p>` : ""}${ok?.none && now ? `<p class="k">${ok.none}</p>` : ""}</figcaption></figure>`
+      + (ok?.sh && now ? `<figure class="ok">${pic({ img: ok.sh.img, cap: `${testLabel(i)} — how it should look` }, "")}<figcaption><h4>How it should look</h4><p class="k">${ok.from}.</p></figcaption></figure>` : "")
       + `</div>` : "";
     const gwt = exp.length && !noGwt ? `<div class="qi-exp"><h4>Expected</h4><dl class="qi-gwt">${exp.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>` : "";
     return pics + gwt;
@@ -3757,7 +3824,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const parts = checks.slice(0, 3).map((i) => {
       const got = newestRep(i, among), cur = !got || i.verdict?.utc === got.r.utc, why = (cur ? got?.e.why || i.verdict?.why : got?.e.why) || p.what;
       return `<div class="qi-walk-t">${checks.length > 1 ? `<h4><button class="anchor" data-goto="tests" data-item="${esc(i.key)}">${esc(i.name || i.id)} <span class="num">${esc(testLabel(i))}</span></button></h4>` : ""}`
-        + failView(i, got, cur, p.where) + stepsFold(i, got, why, { wrong: wrongOf(i, got?.e, got?.x, cur), where: p.where })
+        + failView(i, got, cur, p.where) + stepsFold(i, got, why, { wrong: wrongOf(i, got?.e, got?.x, cur), where: p.where }) + codeFold(i, got)
         + `</div>`; }).join("");
     if (!parts) return "";
     return past ? `<h4>When it was found</h4><details class="qi-fold"><summary>What happened then, step by step</summary>${parts}</details>` : `<h4>What happened, step by step</h4>${parts}`;
@@ -4758,7 +4825,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const from = `<p class="k qi-from qi-res-links">What the product did in <button class="anchor" data-goto="runs" data-item="${esc(`${r.id}@${i.key}`)}">report ${esc(r.id)}</button> · ${esc(RUN_KIND[r.type] || "Run")} on build ${buildA(r.build || "?")} · ${esc(dayWord(r.utc))}${cur ? "" : " · an older run: the newest one kept no steps"}${got.x.video ? videoBtn(got.x, i.name || i.id, "New build", r.build) : ""}</p>`;
     const n = failAt(got.x), fst = n >= 0 ? got.x.steps[n] : null;
     return sect(cur ? "What happened in its newest run" : "What happened", from + failView(i, got, cur, "", why, true)
-      + stepsFold(i, got, "", { wrong: wrongOf(i, got.e, got.x, cur, r), expected: got.e.expected || i.then || "", open: true })
+      + stepsFold(i, got, "", { wrong: wrongOf(i, got.e, got.x, cur, r), expected: got.e.expected || i.then || "", open: true }) + codeFold(i, got)
       + (fst ? "" : `<p class="k">No step failed in this run.</p>`));
   }
   function tpDraw() {

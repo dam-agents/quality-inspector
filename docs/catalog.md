@@ -17,7 +17,8 @@ The operator may share the page beyond themselves, so it carries only what conce
   criterion's source (`quote:`; a scenario's criteria carry none — its request text never reaches
   the page), tier, promotion date, drift, area, the file's summary,
   session, surface, the pages it opens, its steps (`app.open`, `agent.act`, `agent.assert`,
-  `app.screenshot` and the AC block's `expect`s, from the test file), check counts, the verdict
+  `app.screenshot` and the AC block's `expect`s, from the test file), on the server's copy the walk's
+  code (`code`: the test's own `test(…)`, never the product's), check counts, the verdict
   per build (issue runs, nights, scenarios; the newest 30 — a night that does not name a
   regression-tier item is `unchanged`, or `drift` while its file is drifted; a test in the night's
   `not_run[]` is `not-run` with its `reason` (held, drift, budget, quarantined, skipped) and note — never
@@ -480,7 +481,8 @@ published once, and asks the server for everything it shows.
   service for an agent created without it (before 3.63.0), `restart` restarts it. Its log is
   `~/.local/state/rc/quality-inspector-dashboard.log`.
 - **What it serves:** `GET /api/catalog` — `work/catalog/data.json`, the data of the newest build
-  (the same data as the static page, every picture by reference, no 8 MiB budget); `GET
+  (the same data as the static page, every picture by reference, no 8 MiB budget, and each walk's
+  code — `code`, [dashboard-page.md](dashboard-page.md) → The test's code); `GET
   /api/images/<id>` — one picture of it, only an image file under `work/catalog/thumbs/` or
   `work/design/`; `GET /api/videos/<id>?part=<k>` — one part of a report's video (1.5 MiB, base64,
   with its type, size and number of parts), only a `.webm` or `.mp4` under `work/suite/.e2e/runs/`,

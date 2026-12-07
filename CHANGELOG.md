@@ -7,6 +7,22 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 4.1.0 — 2026-12-07
+
+**Upgrade:**
+1. Nothing to run: the dashboard page is read again on every load, and the next catalog build gives
+   each walk its code. **New on the page:** a problem's page and a check's **What happened** show
+   **The test's code**, folded, with the line of the failed step in red, and **What is wrong** names
+   that line (*In the test*). **How it should look** is now the screen the failed step should have
+   reached in a run where the test passed — never a picture from before that step, which both runs
+   share; a run on the same build says that the result changes from run to run
+   ([docs/dashboard-page.md](docs/dashboard-page.md) → The walk, The test's code).
+2. **Behaviour change — a check before its block:** `scripts/lib/walk.mjs` counts a check `passed`
+   only when a check step of it ran after its still. A walk that failed on an action after a still
+   `<id>: …` but before that check's block now reads the check `not-reached` (its verdict `blocked`),
+   not `passed` ([docs/test-authoring.md](docs/test-authoring.md) → **One walk, several checks**). Older
+   reports are read again the same way on the next catalog build and rerun.
+
 ## 4.0.0 — 2026-12-07
 
 **Upgrade:**
