@@ -45,7 +45,7 @@ cat > "$R/cand/report.json" <<'J'
 J
 cat > "$SANDBOX/v.json" <<'J'
 {"issue":42,"title":"Editors","ac_hash":"abc","candidate":"c1","baseline":"b1","candidate_run":"cand","baseline_run":null,"verdict":"failed",
- "acs":[{"id":"AC-1","name":"no chat","testable":true,"verdict":"failed","cause":"product","mark":{"box":{"x":1,"y":1,"w":4,"h":4},"saw":"the agent saw it"}}]}
+ "acs":[{"id":"AC-1","name":"no chat","testable":true,"verdict":"failed","cause":"product","expected":"The Chat control is hidden.","wrong":"The editor sees the Chat control.","mark":{"box":{"x":1,"y":1,"w":4,"h":4},"saw":"the agent saw it"}}]}
 J
 out="$(QI_RUNS_ROOT="$R" node "$SCRIPTS/render-report.mjs" "$SANDBOX/v.json" "$SANDBOX/out")" || { echo "  render-report failed: $out"; FAILED=1; }
 h="$(cat "$SANDBOX/out/index.html")"

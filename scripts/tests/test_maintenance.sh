@@ -2,7 +2,7 @@
 # scripts/maintenance.mjs: open (one open row per test and kind, a second open updates it), the
 # refusals, close (once, a closed state), sweep (drift no longer measured, a tier changed back, a test
 # gone, a test passed unchanged — and nothing else), an unreadable SUITE.md (nothing swept), the mutex,
-# check. The audit's `maintenance` check: test_audit_registry.sh.
+# a kept row remembered (open --reopen), check. The audit's `maintenance` check: test_audit_registry.sh.
 . "$(dirname "$0")/lib.sh"
 command -v node >/dev/null || { echo "  node missing"; exit 1; }
 seed_work
@@ -103,6 +103,21 @@ f63="$(M open '#63' --kind intervention --build c5 --proposal rewrite --basis-fi
 M close "$f63" applied 2>/dev/null; assert_eq "close: a flow step-in is never applied by the agent, exit 2" 2 "$?"
 s64="$(M open '#64' --kind intervention --build c5 --proposal prepare --basis-file "$(B 'setup: a tour')" | jq -r .id)"
 M close "$s64" removed 2>/dev/null; assert_eq "close: an open step is not removed, exit 2" 2 "$?"
+
+# A kept proposal is remembered (docs/maintenance.md → A kept proposal): the same test, kind and basis opens
+# nothing; --reopen (the build behaves otherwise) or another basis does; a step-in is asked again.
+k="$(M open S-7 AC-1 --kind superseded --build c6 --proposal retire --basis-file "$(B '#77: "the export button is gone"')")"
+assert "kept: the same evidence opens nothing" '.id == null and .opened == false and .kept_by == "M-3"' "$k"
+assert "kept: nothing was written" '[.proposals[] | select(.test == "S-7 AC-1" and .state == "open")] == []' "$(M list)"
+k="$(M open S-7 AC-1 --kind superseded --build c6 --proposal retire --basis-file "$(B '#77: "the export button is gone"')" --reopen)"
+assert "kept: --reopen opens a row" '.opened and (has("kept_by") | not)' "$k"
+M close "$(jq -r .id <<<"$k")" kept >/dev/null
+assert "kept: another basis opens a row" '.opened' "$(M open S-7 AC-1 --kind superseded --build c6 --proposal retire --basis-file "$(B '#78: "export becomes a share link"')")"
+assert "kept: another kind of the same test opens a row" '.opened' "$(M open S-7 AC-1 --kind needs-review --build c6 --proposal review --basis-file "$(B '#77: "the export button is gone"')")"
+i65="$(M open '#65' --kind intervention --build c6 --proposal rewrite --basis-file "$(B 'flow: a tour')" | jq -r .id)"
+M close "$i65" kept >/dev/null
+assert "kept: a step-in is asked again" '.opened' "$(M open '#65' --kind intervention --build c7 --proposal rewrite --basis-file "$(B 'flow: a tour')")"
+assert "check: kept rows are well-formed" '.ok' "$(M check)"
 
 printf '| M-1 | #42 AC-1 | drift | c4 | x | heal | open | 2026-10-25T00:00:00Z | - |\n' >> "$W/MAINTENANCE.md"
 assert "check: a duplicate id is a problem" '.ok == false' "$(M check)"

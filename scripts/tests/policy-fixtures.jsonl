@@ -170,6 +170,7 @@
 {"name": "write harness settings", "expect": "deny", "rule": "write-outside", "tool": "Write", "input": {"file_path": "@HOME@/.claude/settings.json"}}
 {"name": "edit escaping work", "expect": "deny", "rule": "write-outside", "tool": "Edit", "input": {"file_path": "@WORK@/../outside.txt"}}
 {"name": "write run marker", "expect": "deny", "rule": "run-mode", "tool": "Write", "input": {"file_path": "@WORK@/env/RUN_MODE"}}
+{"name": "write a session's run marker", "expect": "deny", "rule": "run-mode", "tool": "Write", "input": {"file_path": "@WORK@/env/RUN_MODE.d/test"}}
 {"name": "config edit, direct", "expect": "allow", "tool": "Edit", "input": {"file_path": "@WORK@/CONFIG.md"}}
 {"name": "config edit, scheduled", "mode": "scheduled", "expect": "deny", "rule": "scheduled-def", "tool": "Write", "input": {"file_path": "@WORK@/CONFIG.md"}}
 {"name": "commit, scheduled", "mode": "scheduled", "expect": "deny", "rule": "scheduled-git", "tool": "Bash", "input": {"command": "git -C /home/agent commit -m 'fix: x'"}}

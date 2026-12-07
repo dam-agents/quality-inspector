@@ -19,10 +19,16 @@ The operator may share the page beyond themselves, so it carries only what conce
   session, surface, the pages it opens, its steps (`app.open`, `agent.act`, `agent.assert`,
   `app.screenshot` and the AC block's `expect`s, from the test file), check counts, the verdict
   per build (issue runs, nights, scenarios; the newest 30 — a night that does not name a
-  regression-tier item is `unchanged`, or `drift` while its file is drifted; a night that names an item
-  of another tier — a profile scenario it adopted — gives its result too) with its `cause`
-  when it is not a pass ([reporting.md](reporting.md) → **Cause of a failure**; without one, a
-  `failed` or `regression` is `product`, a `needs-review` `test`, else not known) and the agent's
+  regression-tier item is `unchanged`, or `drift` while its file is drifted; a test in the night's
+  `not_run[]` is `not-run` with its `reason` (held, drift, budget, quarantined, skipped) and note — never
+  a pass, and never a result that makes a problem gone; a night without `not_run` reads as before; a night that names an item
+  of another tier — a profile scenario it adopted — gives its result too; a run on earlier criteria — a
+  verdicts file of another `ac_hash` or `spec_hash` than the issue's or scenario's now — is not in it, and
+  its run has `earlier_criteria: true`) with its `cause`
+  when it is not a pass ([reporting.md](reporting.md) → **Cause of a failure**; without one, a judged
+  `failed` or `regression` — an issue run, a scenario, a night — is `product`, a `needs-review` `test`, else
+  not known; a run by hand's or a feature run's raw `failed` is never `product` by default: it takes the
+  cause of the check's last judged result, `cause_inherited: true`, else not known) and the agent's
   sentence on it when it is not a pass (a night entry's `explanation`, else the criterion's `note`), heals (date,
   build, basis), flaky confirmations, durations, the AC still and the evidence artifact's
   reference, and the GitHub issue opened for its problem (work/FOUND.md: number, address,
@@ -60,6 +66,10 @@ The operator may share the page beyond themselves, so it carries only what conce
     ([reporting.md](reporting.md) → Delivery step 1), or an `https://` `artifact.id`), opened in a
     new tab; else a "private" mark saying where to find it (Artifacts in the app: a private
     artifact has no address a page can open, and the page never asks the agent to open a report).
+    One issue's or scenario's report is one artifact, a revision per verdicts file: a run whose report
+    directory holds `artifact.run` (its revision's own link, [reporting.md](reporting.md) → Delivery
+    step 1) opens that revision (`report_own: true`); any other older run has `report_newer: true`, and
+    the page names its link "the newest report", never this run's.
     The security run's report never links. A public link is that report's whole access control:
     whoever sees the page can pass it on.
 - **Product knowledge:** `knowledge` — the rules of `work/KNOWLEDGE.md` by topic, each with its statement,
@@ -220,13 +230,9 @@ result that is not a pass, and the Runs view a run's `summary` under its result.
 
 Five sections, one question each: 🏠 **Home** (below); 🧪 **Tests** — All tests (the catalog),
 Screenshots (the gallery), History (item × build), Lifecycle and Test builder (below); 🏃 **Runs** —
-the runs, and **Problems found**: every problem of the runs one time, built by the page from the runs
-alone (no new data) — each problem of a run's `analysis`, each result that is not a pass and that no
-problem of its run names, each night whose product did not start; one problem across runs when the
-cause is the same and a test case is shared (else the title, a failed night its stage); "still there"
-while one of its test cases still fails for that cause (without test cases: the newest run of its kind
-still has it), else "not seen now"; its severity, test cases, first and last run, number of runs and
-bug issue; the modules' findings stay in Design and Findings;
+the runs, and **Problems found**: the data's `problems` (**A problem's number** below), the same list
+as the new page's — its state (still there, not seen now, replaced, dismissed), severity, test cases,
+first and last run, number of runs and bug issue; the modules' findings stay in Design and Findings;
 🗺️ **Product** — Product map (the page shots with every control clickable, coloured by
 its tests' worst verdict, dashed where no test names it; a drawn outline where a shot did not fit; a
 navigation item, tab, link or list row that leads to a mapped page opens that page, like a
@@ -271,13 +277,24 @@ it first sees the runs (the oldest first in one build) and kept in `work/catalog
 run's kind, origin, build and time. A run keeps its number when older runs leave the page, and a
 number is never given twice; the new page links a report by it ([dashboard-page.md](dashboard-page.md)).
 
-**A problem's number.** Each problem of the runs (its key: `<title>|<where>`) is `F-<k>`, given by
-`catalog.mjs` (`scripts/lib/problems.mjs` → `numberProblems`) and kept in
-`work/catalog/problem-ids.json` (`{"ids": {"<key>": "F-<k>"}}`): a key keeps the number it got first,
-a new key gets the highest number given + 1, in the order the runs found them. The data's
-`problem_ids` (`{"<key>": "F-<k>"}`, the keys of the runs on the page) is what the page shows and what
-the server's `dismiss F-<k>` reads. Without the file (an earlier version), the first build numbers by
-first-seen order over the runs kept, as the page did: no number changes on the upgrade.
+**A problem's number.** One model for both pages, `scripts/lib/problems.mjs`, applied by `catalog.mjs`.
+A problem is each problem of a run's `analysis` and, for a run whose product did not start (`failure`, or
+a night `environment`), "The product could not start" with its stage, the failure's cause, repair, next
+step and evidence. Its **key** is its fingerprint — 16 hex characters of the SHA-256 of its cause and its
+sorted `about` (without `about`: its title), of the stage for a start failure — so a reworded title or
+`where` keeps the problem; each run's problem carries it as `key`. Its number `F-<k>` is kept in
+`work/catalog/problem-ids.json` (`{"ids": {"<key>": "F-<k>"}}`): a key keeps the number it got first; a
+new key takes the number of its old key (`<title>|<where>`, an earlier version's), the lowest one free,
+then the highest number given + 1, in the order the runs found them — no number changes on the upgrade.
+The data's `problem_ids` (`{"<key>": "F-<k>"}`) is what the server's `dismiss F-<k>` reads. The data's
+`problems` is `[{id, key, keys (the key and the old keys), title, cause, severity, certainty, about, what,
+where, why, fix, next, owner, pre_existing, suspects, first_seen, env, stage, runs (R-<n>), first, last,
+kind, state, checks}]`, the newest run's words standing. `state`: `replaced` when each check it is
+about was retired or superseded; else `open` while the newest decisive result of one of its checks still
+shows it (a failure of the same cause, a `blocked` or `environment` of the same cause) or is not known,
+`gone` when each passes — a `not-run`, `drift` or a `blocked` without a cause is not decisive, and the
+check looks further back; without checks, `open` while the newest run of its kind has the same key.
+`checks`: `[{key, state: shows | passes | unknown | gone}]`.
 
 **Found issues** (`found`): one row per problem of `work/FOUND.md` — `ref`, `issue`, `url`, `build`,
 `labels` (the labels it got when it was opened), `utc`, `title` — and, from one paginated listing of the
@@ -311,7 +328,7 @@ known keeps its stage. The server shows each event of the last 30 days as a noti
 
 **Dismissals.** "Not a defect" for a design finding `D-<k>`, a problem `F-<k>` and a module's finding
 (`VAL-<k>`, `PROP-<k>`, `STRESS-<…>`) is a row of its register — `work/design/DISMISSED.md`,
-`work/PROBLEMS.md` (by the problem's key) and `work/findings/DISMISSED.md` — in one shape
+`work/PROBLEMS.md` (by the problem's key; a row by an old key still holds) and `work/findings/DISMISSED.md` — in one shape
 (`scripts/lib/dismissals.mjs`): `| id | dismissed_utc | reason | by | note |` (`problem` for the first
 column of `PROBLEMS.md`). A module finding's row has a sixth column, `fingerprint`, because its id is not
 stable: `VAL-<k>` is its position in the newest plan, and a new form or field moves it; `PROP-<k>` is the
@@ -328,7 +345,8 @@ columns, two in the oldest design file) reads with `by` and `note` null. The dat
 design finding's `dismiss_reason`, `dismissed_utc`, `dismissed_by`, `dismiss_note` (null while it is not
 dismissed); each validation case, property and stress check its `triage` (`open` | `dismissed`) and the
 same four fields — a validation case and a property also `status`, the same as `triage`; a stress
-check's `status` stays its result. `problems_dismissed` (the server's) is `[{key, utc, reason, by, note}]`.
+check's `status` stays its result. `problems_dismissed` (the build's, the server's overlay on the live
+page) is `[{key, utc, reason, by, note}]`; a problem is dismissed when one of its `keys` is there.
 
 **Bug issue drafts** (`drafts`): each `work/found/<id>/` with `draft.json`, `title.txt` and `body.md`
 that waits for a person — not discarded (`discarded_utc`, `issue-draft.mjs --discard`) and with a ref

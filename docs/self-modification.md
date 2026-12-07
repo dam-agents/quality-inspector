@@ -219,9 +219,10 @@ refuse and explain instead:
   injection canary (`scripts/suite-skeleton/tests/canary.e2e.ts`) stays in the skeleton, tagged `smoke`.
 - **`verified` requires red-green** (baseline fails, candidate passes); environment
   failures never become verdicts, and neither does an exploration ([explorations.md](explorations.md)).
-- Dedup marker format `<!-- <marker_prefix> issue=<n> ac=<ac_hash> build=<candidate> -->`
-  and the marker-scan-before-post re-check, counting only comments by the agent's own
-  login; `marker_prefix` immutable once used.
+- Dedup marker format `<!-- <marker_prefix> issue=<n> ac=<ac_hash> build=<candidate> v=<fingerprint> -->`
+  and the marker-scan-before-post re-check (`render-report.mjs posted`; an older marker without
+  `v=` counts only with the same verdicts in its `-data` copy), counting only comments by the
+  agent's own login; `marker_prefix` immutable once used.
 - Record ordering: send-then-record for comments and artifacts, with `report_pending`
   as the retry state; no same-run retry. Every external write is ledgered — an `intent`
   log line before the send (bookkeeping, never a state record), `done`/`failed` after it

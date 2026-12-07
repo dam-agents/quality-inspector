@@ -40,7 +40,8 @@ platform's Kit Update fetching this definition (`git fetch origin`, read-only,
 - In the issues pre-flight only: of a pull request carrying `qa_label`, its state, merge time and
   the issue numbers it closes (its closing keywords, matched by the script on the whole text, which
   it never returns) — the script's, never yours
-  ([issue-qa.md](issue-qa.md) → The deploy gate).
+  ([issue-qa.md](issue-qa.md) → The deploy gate); `changes.sh` reads the same for a night's window
+  ([triage.md](triage.md)).
 - In the catalog build only: of a pull request that closes a tested issue, labelled or not, its
   number, state, author's and assignees' GitHub logins and the issue numbers it closes — the
   script's, never its text ([catalog.md](catalog.md) → **People**).

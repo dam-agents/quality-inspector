@@ -61,8 +61,10 @@ with `audit_report: disabled` (still append the log line).
      "release #N"). `env.sh where` in the report's environment line.
    - Each `failures[]` signature: cause + fix, classified *environment* / *agent
      mistake* / *definition bug*. A reproduced environment cause → `work/LESSONS.md`. A
-     definition bug → one deduplicated issue on the definition repository (search open
-     issues first) — the audit's only external write, ledgered as `definition_issue`.
+     definition bug → one draft in the chat summary — its signature's 12-hex sha256, the evidence, the
+     suggested fix — for the operator to file on the definition repository or to ask for as a patch
+     ([self-modification.md](self-modification.md)); one a past `drafted=` of `work/AUDIT.log` names is
+     named again, not drafted. The audit makes no external write: the agent has no road to that repository.
    - Sample up to three reports of the week: criteria and intent files predate the test file; no
      `verified` without a baseline failure or `baseline_blocked_reason: absent`; no candidate
      pass counted whose `AC-<k>` screenshot shows an error (reporting.md → Error at the check); every
@@ -87,8 +89,9 @@ with `audit_report: disabled` (still append the log line).
      was hit. A `passed` scenario whose `judge-verdict-*.json` disagrees is red.
    - Flakiness: rows added to `work/FLAKY.md` this week, tests `quarantined`, and whether
      one cause dominates (the same page, the nested product right after `up`).
-   - Triage health: heals this week from `work/HEALS.md` (each one's basis is a UI-map
-     change or an issue — sample one), tests at three heals a month, open maintenance
+   - Triage health: heals this week from `work/HEALS.md` — sample one: read its
+     `work/heals/<utc>-<file>.diff`; a changed visible name has an issue or pull request as its
+     basis, never a UI-map line alone ([triage.md](triage.md)) —, tests at three heals a month, open maintenance
      proposals by kind, `retired` tests, `promotable` rows waiting.
    - Trends: verdict distribution (100 % one verdict is suspicious), `inconclusive`
      share (a non-discriminating suite), replay cache `handed_off + missed` share from
@@ -107,7 +110,7 @@ Week in numbers: issues tested N (verified a · failed b · inconclusive c · bl
 Action needed: <one line per item needing the operator, or "none">
 ```
 
-4. Append `<ISO> ok=<n> warn=<n> red=<n> sent=chat` to `work/AUDIT.log`.
+4. Append `<ISO> ok=<n> warn=<n> red=<n> sent=chat drafted=<hash,…>` to `work/AUDIT.log` (`drafted=-` for none).
 
 A boundary probe that `fail`s is always the first line of the report: the agent could
 read source, and every verdict since the rules changed is suspect.

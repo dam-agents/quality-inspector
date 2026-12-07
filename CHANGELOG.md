@@ -7,6 +7,66 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 4.0.0 — 2026-12-07
+
+**Upgrade:**
+1. **operator-only**, direct session: `rm -f "$HOME/work/env/RUN_MODE"` — the Slack marker of a
+   "test #N" is now one file per session, `work/env/RUN_MODE.d/<session>` (`precheck.sh slack <n>`
+   writes it; the policy hook reads only this session's file). An old marker grants nothing.
+2. Nothing to run: `work/suite/lib/criterion.ts` is refreshed from the skeleton by every
+   `suite.sh run`. Every failure inside an AC block now takes the still `<id>: the failing check`
+   (its red frame only when the locator matched), and `scripts/lib/walk.mjs` blames no passed check for
+   a step that failed between two checks ([docs/test-authoring.md](docs/test-authoring.md) → **One walk,
+   several checks**). Older reports are read again the same way on the next catalog build.
+3. **Behaviour change — issue comments:** the dedup marker gains a verdict fingerprint,
+   `<!-- <marker_prefix> issue=<n> ac=<ac_hash> build=<candidate> v=<fingerprint> -->`, written by
+   `render-report.mjs` with its `-data` copy; `render-report.mjs posted` checks it. A comment posted
+   before this version still counts when its `-data` verdicts are the same; a changed verdict on the same
+   build now posts a new comment ([docs/reporting.md](docs/reporting.md) → **Delivery**). The comment now
+   shows each AC that is not verified as **Evidence → Assessment → Recommended fix** and a **What is
+   needed** list.
+4. **Behaviour change — guards:** `render-report.mjs` refuses (exit 2) a verdicts file that the runs or
+   the rules do not allow: a `verified` without a passing candidate and a red baseline, a `failed` whose
+   cause is not `product`, a non-pass entry without `expected` and `wrong`, an issue verdict against the
+   rule. Correct the file from the evidence and render again. Doubt between `product` and another cause
+   is now `blocked` with no cause, never `failed` ([docs/reporting.md](docs/reporting.md) → Verdicts).
+5. Nothing to run — new verdicts-file fields: `analysis.problems[].owner`, `next`, `suspects`,
+   `first_seen`, and a night's `not_run[]` ([docs/reporting.md](docs/reporting.md) → **The agent's
+   analysis**, [docs/regression.md](docs/regression.md)). Older files read as before.
+6. Nothing to run — issues run: the listing reads every page; `reports_due` and stale `in_progress` rows
+   come from `work/QA.md`, also for an issue the listing does not show; a retest waits for a newer build
+   than the one tested; the new kind `rerun` tests a `blocked` or `inconclusive` issue, or one tested on a
+   build from before its merge, again on a newer candidate; a maintainer's comment changes the criteria
+   (the fingerprint fills `work/.cache/comments.json` over the next runs and re-tests nothing on upgrade);
+   a found issue whose fix merged is rechecked (`found_due[]`); a takeover's abort restores
+   `work/issues/<n>/claim.json`. A delivery blocker can name its issue (`blockers.mjs open --scope
+   delivery --test #N`) and then holds only that report ([docs/issue-qa.md](docs/issue-qa.md)).
+7. Nothing to run — Slack: every way a "test #N" turn ends has its reply ([docs/slack.md](docs/slack.md) →
+   **The replies**); its quota is counted once the lock is held.
+8. Nothing to run — triage: a heal needs `check-asserts.sh --heal-check` and stores its diff at
+   `work/heals/<utc>-<file>.diff` (the first heal creates the folder); a changed visible name needs an
+   issue or pull request. Each test has its own window (`changes.sh window`), with merged pull requests and
+   `via_pr` issues; a failed change list or an open `outdated`/`predicted` row makes a failure
+   `needs-review`. A `kept` maintenance row stops the same proposal (`--reopen` overrides). `env.sh keep
+   regression-<c>` refuses while another build runs ([docs/triage.md](docs/triage.md)).
+9. Nothing to run — found issues: the body is **Evidence**, **Assessment**, **Recommended fix**, then
+   **Done when** and **When the fix is ready**; `issue-draft.mjs` refuses a ref whose cause is not the
+   product (exit 3). Drafts that exist stay as written ([skills/create-issue](skills/create-issue/SKILL.md)).
+10. Nothing to run — a dashboard job started before this version has no session: it is closed only past
+    `max_wallclock_min_per_issue`. The audit no longer opens a definition-repository issue: a definition
+    defect is a draft in its chat summary.
+11. Build the catalog once (`node "$HOME/scripts/catalog.mjs"`) and publish the dashboard when it says
+    `page_changed`: both pages now read the problems from the data. Each problem gets a fingerprint key
+    (its cause and the checks it is about) and keeps its F-number; a dismissal by its old words still
+    holds. A raw run's failure without a cause takes the check's last judged cause, else none — never
+    the product's by default; a test the night did not run shows as **Not run**, never as a pass; a
+    problem whose checks are retired shows as **Replaced**; **Create a bug issue…** shows only for a
+    product cause ([docs/catalog.md](docs/catalog.md), [docs/dashboard-page.md](docs/dashboard-page.md)).
+12. Nothing to run: each delivery now keeps its revision's own link in `report-<hash>-<candidate>/artifact.run`
+    (`<shareUrl>?v=<version>`, written only when it shows that run's build), and the dashboard opens it for
+    that run. A run delivered before this version still links the issue's newest report and says so
+    ([docs/reporting.md](docs/reporting.md) → Delivery step 1).
+
 ## 3.83.0 — 2026-12-03
 
 **Upgrade:**

@@ -56,6 +56,10 @@ test('#42 AC-1: a renamed project keeps its tasks', { session: 'owner', tags: ['
   (`work/suite/lib/criterion.ts`): `then` is the criterion's Then sentence verbatim, the
   callback holds the exact checks. When the UI moves under a check, the sentence is judged
   on screen instead and the run's triage repairs the check ([triage.md](triage.md)).
+- **Authoring runs that decide anything run `--strict`**: the judged fallback hides a locator that
+  never matched. A name, text or value the criterion quotes is the expected value: never relocate it
+  to another element. An edit inside an `// AC-<k>` or `// IN-<k>` block after the first red-green
+  makes both sides run again ([issue-qa.md](issue-qa.md)).
 - **Write for the redesign you cannot see yet.** Navigate with `agent.act` or by URL,
   never by clicking through layout; locate by role and the user-visible name the issue
   uses; no CSS selectors, DOM structure, `nth()`, or test ids the issue does not name; one
@@ -124,7 +128,9 @@ test('#42 AC-1, AC-3: a renamed project keeps its tasks and its link', { session
   where the check is on the walk ([scripts/lib/walk.mjs](../scripts/lib/walk.mjs)); a check
   without it counts as the last one.
 - **A walk stops at the first check that fails.** That check gets the test's result; each check
-  before it passed; each check after it is **not reached** — not judged by this run. Its verdict
+  before it passed; each check after it is **not reached** — not judged by this run. A step that
+  fails between two checks (an action, a page that does not open) stops no check: the checks before
+  it passed, the rest are not reached. Its verdict
   is `blocked` ([reporting.md](reporting.md) → Verdicts: "could not reach the AC block"), never a
   pass or a fail; a walk that stops before its first check reaches none. `scripts/suite.sh`'s
   summary gives each result its `checks` (`[{id, status}]`, `status` `passed`, `failed`,
@@ -143,7 +149,9 @@ check. When a check fails, `criterion()` frames that locator's matches on the sc
 still, `<id>: the failing check [mark x,y,w,h;…]`. The report, the dashboard and a found issue draw
 the box as a red frame and show that still first (`scripts/lib/shot-mark.mjs`).
 
-- A check that finds nothing on the screen (the control is absent) has no box, and gets no still.
+- A check that finds nothing on the screen (the control is absent) has no box: its still is
+  `<id>: the failing check`, the screen at the failure without a frame. Every failure inside a block
+  takes that still; it is how a walk knows which check stopped it.
 - A negative check (`not.toBeVisible`, `toHaveCount(0)`) frames the control that must not be there.
 - A pass, or a Then sentence that the fallback judged true, has no mark.
 - Where the test left no mark, the agent can add one ([reporting.md](reporting.md) → **The mark**).

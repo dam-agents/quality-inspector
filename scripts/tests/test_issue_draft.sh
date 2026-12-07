@@ -60,11 +60,28 @@ dir="$(jq -r .dir <<<"$out")"
 assert "the newest failure, its run's media" '.refs == ["#42 AC-1"] and .build == "c3" and .images == 1 and .video == 1 and .labels == ["qa:found"] and .missing == []' "$out"
 body="$(cat "$dir/body.md")"
 case "$body" in (*'<!-- quality-inspector-found refs="#42 AC-1" build=c3 -->'*) ;; (*) echo "  the marker names the problem and the build"; FAILED=1;; esac
-for want in '## The problem' 'expected heading Apollo-2 to be visible' '## The correct function' 'Source: #42 (Rename projects), acceptance criterion AC-1.' \
-    '**Then** the project shows its new name with the task' '## Steps to reproduce' 'with the `owner` role' '2. Open `/projects`.' '3. Rename the project to Apollo-2' \
-    'The test passed last on build `c2`' 'EVIDENCE_LINK' '## Done when' '- Given a project with one task, when the owner renames it, then the project shows its new name with the task'; do
+for want in '## Evidence' 'expected heading Apollo-2 to be visible' '**The check.** Source: #42 (Rename projects), acceptance criterion AC-1.' \
+    '**Then** the project shows its new name with the task' '**Steps to reproduce**' 'with the `owner` role' '2. Open `/projects`.' '3. Rename the project to Apollo-2' \
+    '- The test passed last on build `c2`' 'EVIDENCE_LINK' '## Done when' '- Given a project with one task, when the owner renames it, then the project shows its new name with the task'; do
   case "$body" in (*"$want"*) ;; (*) echo "  the body lacks: $want"; FAILED=1;; esac
 done
+# Evidence, then Assessment, then Recommended fix (docs/reporting.md → The agent's analysis); the facts of the
+# runs first, in their order; Done when, then how to ask for its test, under its own heading.
+order() { # <description> <text> <part>… — each part found, each after the one before
+  local rest="$2" d="$1" w; shift 2
+  for w in "$@"; do case "$rest" in (*"$w"*) rest="${rest#*"$w"}";; (*) echo "  $d: '$w' missing or out of order"; FAILED=1; return;; esac; done; }
+order "the three parts in order" "$body" '## Evidence' '**The check.**' '**What happened**' '- On build `c3` (issue run, 2026-10-12), #42 AC-1' 'The message of the check: `expected heading' \
+  'The step that failed: `expect heading Apollo-2` on the page `/projects`.' '- Screenshots: the evidence page shows' 'The baseline build was `b1`. Its result of this test is not known.' \
+  '- The test passed last on build `c2`' '**Steps to reproduce**' '## Assessment' '- Cause: the product.' '## Recommended fix' '- Fix: ' '- Owner: the product team.' '- Next step: ' \
+  '## Done when' '## When the fix is ready' 'Add the label `qa:ready` to this issue or to its pull request. Quality Inspector then tests the items of "Done when".' '## Before this issue was written'
+# An older verdicts file — no analysis, no expected, wrong or owner — still drafts, its parts named as unknown.
+for want in '- Quality Inspector recorded no analysis of this result.' '- Fix: Make the product do what the check above expects.'; do
+  case "$body" in (*"$want"*) ;; (*) echo "  an old verdicts file: the body lacks: $want"; FAILED=1;; esac
+done
+case "$body" in (*'## The problem'*|*'## The correct function'*|*'- Certainty:'*|*'Pre-existing'*) echo "  the body keeps an old part or claims an analysis it has none of"; FAILED=1;; esac
+grep -q '<h3>Evidence</h3>.*' "$dir/evidence/index.html" && grep -q '<h3>Assessment</h3><ul><li>Cause: the product.' "$dir/evidence/index.html" \
+  && grep -q '<h3>Recommended fix</h3><ul><li>Fix: ' "$dir/evidence/index.html" || { echo "  the evidence page lacks its three parts"; FAILED=1; }
+assert "draft.json: each problem's parts" '.problems[0] | .cause == "product" and .verdict == "failed" and .assessment.cause == "product" and .fix.owner == "product" and (.runs | length) >= 1 and (has("lastOk") | not)' "$(cat "$dir/draft.json")"
 case "$body$(cat "$dir/evidence/index.html")" in (*NOTE-SECRET*) echo "  a verdict's note reached the draft"; FAILED=1;; esac
 [ -f "$dir/evidence/media/42-ac-1-1.png" ] && [ -f "$dir/evidence/media/42-ac-1-video.webm" ] || { echo "  the still and the video are beside the evidence page"; FAILED=1; }
 grep -q 'src="media/42-ac-1-1.png"' "$dir/evidence/index.html" || { echo "  the evidence page shows the still"; FAILED=1; }
@@ -267,4 +284,54 @@ mkdir -p "$W/inventory/c2" "$W/inventory/c9"
 echo '{"routes":{"/projects":{"title":"Projects","buttons":["Rename project"]},"/files":{"title":"Files","buttons":["Upload"]}}}' > "$W/inventory/c2/inventory.json"
 echo '{"routes":{"/projects":{"title":"Projects","buttons":["Rename the project"]},"/files":{"title":"Files","buttons":["Send"]}}}' > "$W/inventory/c9/inventory.json"
 assert "UI-map changes on the test's pages only" '.research.map_changes == [{"page":"/projects","change":"button \"Rename project\" is now \"Rename the project\""}]' "$(node "$D" --research '#42 AC-1')"
+# The new analysis fields (docs/reporting.md → The agent's analysis): each fact of the runs in Evidence, the agent's
+# judgement in Assessment, its fix, owner and next step in Recommended fix.
+rm -rf "$W/inventory"
+mkdir -p "$R/issue-42-c10" "$R/issue-42-c10-base" "$R/confirm-c10"
+jq '.run.results |= map(select(.tags | index("ac-1")))' "$R/issue-42-candidate/report.json" > "$R/issue-42-c10/report.json"
+cp -R "$R/issue-42-candidate/artifacts" "$R/issue-42-c10/"
+echo '{"run":{"results":[{"tags":["issue-42","ac-1"],"status":"failed","attempts":[{"steps":[],"artifacts":[]}]}]}}' > "$R/issue-42-c10-base/report.json"
+echo '{"run":{"results":[{"tags":["issue-42","ac-1"],"status":"failed"},{"tags":["issue-42","ac-1"],"status":"failed"},{"tags":["issue-42","ac-1"],"status":"passed"},{"tags":["issue-43","ac-1"],"status":"passed"}]}}' > "$R/confirm-c10/report.json"
+echo '{"issue":42,"title":"Rename projects","candidate":"c10","baseline":"b1","candidate_run":"issue-42-c10","baseline_run":"issue-42-c10-base","verdict":"failed","generated_utc":"2026-10-25T14:00:00Z",
+ "acs":[{"id":"AC-1","verdict":"failed","cause":"product","expected":"The list shows Apollo-2 with its task.","wrong":"The list shows the old name.","error_at_check":"Save failed","baseline_blocked_reason":null,"note":"NOTE-SECRET"}],
+ "analysis":{"summary":"x","next":"Ask the product team to examine the rename.","problems":[{"title":"A rename does not save","about":["#42 AC-1"],"cause":"product","what":"The test renamed the project. The list kept the old name.",
+  "where":"/projects, the Rename dialog","why":"The request PUT /api/projects/7 answered 500.","fix":"Save the new name of the project.","owner":"product","certainty":"medium","pre_existing":true,
+  "suspects":[{"ref":"#61","why":"It changes the project dialog."},{"ref":"PR #812","why":"It touches the projects page."},{"ref":"rm -rf","why":"x"}],"first_seen":{"build":"c9","utc":"2026-10-20T14:00:00Z"}}]}}' > "$W/issues/42/verdicts-abc-c10.json"
+printf -- '- qa_label: qa:go\n' >> "$W/CONFIG.md"
+out="$(node "$D" '#42 AC-1')"
+dir="$(jq -r .dir <<<"$out")"; body="$(cat "$dir/body.md")"
+assert "new fields: the draft" '.drafted == true and .build == "c10" and .refused == []' "$out"
+order "new fields: each in its part, in order" "$body" '## Evidence' '- On build `c10` (issue run, 2026-10-25)' '- Expected: The list shows Apollo-2 with its task.' '- What was there: The list shows the old name.' \
+  '- The message of the check: `expected heading Apollo-2 to be visible`' '- The error on the screen at the check: “Save failed”' '- The step that failed:' '- Where: /projects, the Rename dialog.' \
+  '- Screenshots: ' '- On the baseline build `b1`, the test failed.' '- Confirmation runs on build `c10`: 2 of 3 failed.' '- First seen: build `c9`, 2026-10-20T14:00:00Z.' \
+  'What the test did and saw: The test renamed the project. The list kept the old name.' '**Steps to reproduce**' \
+  '## Assessment' '- Cause: the product.' '- Certainty: medium.' '- Why: The request PUT /api/projects/7 answered 500.' '- Pre-existing: yes.' '- Suspects in the period when the problem started:' '  - #61: It changes the project dialog.' '  - PR #812: It touches the projects page.' \
+  '## Recommended fix' '- Fix: Save the new name of the project.' '- Owner: the product team.' '- Next step: Ask the product team to examine the rename.' \
+  '## Done when' '## When the fix is ready' 'Add the label `qa:go` to this issue or to its pull request.'
+case "$body$(cat "$dir/evidence/index.html")" in (*NOTE-SECRET*|*'rm -rf'*|*'recorded no analysis'*) echo "  a note, an invalid suspect or a false 'no analysis' reached the draft"; FAILED=1;; esac
+# A night's regression: where it started (the bisection) in the Assessment.
+mkdir -p "$W/issues/44" "$W/regression/c12"
+printf '# #44 — Export\nsource: done-when        frozen_utc: 2026-10-02T13:40:02Z        ac_hash: def\n\n## AC-1 — the export has every row\nquote: The CSV export has every row.\nGiven a list of 3 rows\nWhen the owner exports it\nThen the CSV has 3 rows\nsurface: ui\ntestable: yes\n' > "$W/issues/44/criteria-def.md"
+echo '{"mode":"regression","candidate":"c12","generated_utc":"2026-10-26T03:00:00Z","acs":[{"issue":44,"id":"AC-1","verdict":"regression","regressed_between":{"from":"c10","to":"c12","builds_between":2}}],
+ "analysis":{"problems":[{"title":"The export loses rows","about":["#44 AC-1"],"cause":"product","owner":"product","suspects":[{"ref":"PR #900","why":"It changes the export."}]},{"title":"y","about":["#44 AC-2"]}],"next":"not this one"}}' > "$W/regression/c12/verdicts.json"
+body="$(cat "$(node "$D" '#44 AC-1' | jq -r .dir)/body.md")"
+order "a regression: its quote, then where it started" "$body" '> The issue says: “The CSV export has every row.”' '## Assessment' '  - PR #900: It changes the export.' \
+  '- The problem started between build `c10` (the test passed) and build `c12` (the test failed). 2 builds between them were not tested.' '## Recommended fix'
+case "$body" in (*'not this one'*) echo "  the file's next step went to one of its two problems"; FAILED=1;; esac
+# Not a product defect — a test, an environment or an unknown cause: no draft, the ref refused (skills/create-issue).
+mkdir -p "$W/issues/43"
+printf '# #43 — Share\nsource: done-when        frozen_utc: 2026-10-02T13:40:02Z        ac_hash: ghi\n\n## AC-1 — a\nThen a\n\n## AC-2 — b\nThen b\n\n## AC-3 — c\nThen c\n\n## AC-4 — d\nThen d\n' > "$W/issues/43/criteria-ghi.md"
+echo '{"issue":43,"title":"Share","candidate":"c10","baseline":"b1","verdict":"blocked","generated_utc":"2026-10-25T14:00:00Z","acs":[{"id":"AC-1","verdict":"blocked","cause":"test"},
+ {"id":"AC-2","verdict":"blocked","cause":"environment"},{"id":"AC-3","verdict":"blocked"},{"id":"AC-4","verdict":"flaky"}],
+ "analysis":{"problems":[{"title":"t","about":["#43 AC-4"],"cause":"test"}]}}' > "$W/issues/43/verdicts-ghi-c10.json"
+before="$(ls "$W/found" | wc -l | tr -d ' ')"
+out="$(node "$D" '#43 AC-1, #43 AC-2, #43 AC-3, #43 AC-4')"; assert_eq "no product defect: exit 3" 3 "$?"
+assert "each ref refused with its cause" '.refused == [{"ref":"#43 AC-1","verdict":"blocked","cause":"test"},{"ref":"#43 AC-2","verdict":"blocked","cause":"environment"},
+  {"ref":"#43 AC-3","verdict":"blocked","cause":null},{"ref":"#43 AC-4","verdict":"flaky","cause":"test"}] and (.notes | any(test("#43 AC-3: the cause is not known")))' "$out"
+assert_eq "a refusal writes no draft" "$before" "$(ls "$W/found" | wc -l | tr -d ' ')"
+node "$D" --research '#43 AC-2' >/dev/null; assert_eq "the research alone refuses it too" 3 "$?"
+node "$D" '#43 AC-1' --again >/dev/null; assert_eq "--again does not override the cause" 3 "$?"
+out="$(node "$D" '#43 AC-1, D-1')"
+assert "a refused ref is left out, the product defect drafted" '.drafted == true and .refs == ["D-1"] and .refused[0].ref == "#43 AC-1"' "$out"
+grep -q '#43' "$(jq -r .dir <<<"$out")/body.md" && { echo "  a refused ref reached the body"; FAILED=1; }
 exit $FAILED

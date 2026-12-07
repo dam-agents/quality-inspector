@@ -11,7 +11,8 @@
 // from 'e2e'. It is e2e's own `expect`, which also keeps the last locator it was given; when a
 // check fails, that locator's matches on screen are framed in the still
 // `<id>: the failing check [mark x,y,w,h;…]` (CSS pixels of the viewport), drawn by the report
-// and the catalog (scripts/lib/shot-mark.mjs). A check that found nothing on screen has no mark.
+// and the catalog (scripts/lib/shot-mark.mjs). A check that found nothing on screen has no mark:
+// its still is `<id>: the failing check`, without the brackets.
 // Marking never changes the outcome: any error of it is swallowed and the check's error stands.
 
 import { expect as e2eExpect } from 'e2e';
@@ -62,17 +63,21 @@ export const expect: typeof e2eExpect = new Proxy(e2eExpect, {
 const within = <T>(p: Promise<T>, ms: number): Promise<T | null> =>
   Promise.race([p.catch(() => null), new Promise<null>((r) => setTimeout(() => r(null), ms))]);
 
+// Every failure inside a block takes the still `<id>: the failing check`, with its mark when the
+// locator matched something: the still is how scripts/lib/walk.mjs knows the walk stopped in this
+// check, and not on the way between two checks.
 async function markFailure(id: string, ctx: Ctx, target: Target | null): Promise<void> {
-  if (!target) return;
+  const boxes: string[] = [];
   try {
-    const all = (await within(target.all(), 3000)) ?? [];
+    const all = target ? (await within(target.all(), 3000)) ?? [] : [];
     if (all.length === 1) await within(all[0].scrollIntoView({ timeout: 2000 }), 2500);
-    const boxes: string[] = [];
     for (const t of all.slice(0, MAX_BOXES)) {
       const b = await within(t.boundingBox(), 2000);
       if (b && b.width > 0 && b.height > 0) boxes.push([b.x, b.y, b.width, b.height].map(Math.round).join(','));
     }
-    if (boxes.length) await ctx.app.screenshot(`${id}: the failing check [mark ${boxes.join(';')}]`);
+  } catch { /* no mark: the still below is still taken */ }
+  try {
+    await ctx.app.screenshot(boxes.length ? `${id}: the failing check [mark ${boxes.join(';')}]` : `${id}: the failing check`);
   } catch { /* the check's own error is the result */ }
 }
 

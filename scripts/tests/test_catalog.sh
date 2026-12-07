@@ -194,25 +194,26 @@ assert_eq "the viewer's script parses" 0 "$?"
 # it prints as text, never `[object Object]`. A side panel opens at half the screen (docs/catalog.md).
 win="$(node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8");const f=(s.match(/^function winText\([\s\S]*?^}$/m)||[""])[0];eval(f);process.stdout.write(winText({from:{tag:"c1",utc:"2026-10-24T02:02:55Z"},to:{tag:"c2",utc:"2026-10-25T21:36:01Z"}}))' "$SCRIPTS/catalog/viewer.html" 2>/dev/null)"
 assert_eq "the viewer: a run's window as text, never [object Object]" "c1 · 2026-10-24 02:02 → c2 · 2026-10-25 21:36" "$win"
-# Problems found (docs/catalog.md → Content): one problem across runs by cause and shared test case, a
-# changed cause a new one, a night without a start by its stage; still there or not seen now; the open,
-# the most severe, then the newest first. Fixture: newest first, as the page holds its runs.
+# Problems found (docs/catalog.md → A problem's number): the data's problems, the same model as the new page's —
+# a problem with a run up to the build looked at, its state (a dismissal by any of its keys), the open, the
+# most severe, then the newest first.
 prob="$(node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8");
 const line=(n)=>(s.match(new RegExp(`^const ${n} = .*$`,"m"))||[""])[0];
 const until=(n,next)=>{const a=s.indexOf(`const ${n} = `);return s.slice(a,s.indexOf(`\nconst ${next} `,a));};
-eval([...["str","arr","own","num","CAUSE_OF","causeKey","casesOf","normTitle","PROB_RE","problemRef"].map(line),until("CAUSE","CAUSE_OF"),until("PROBLEM_SEV","analysisIn"),(s.match(/^function problemsFound\([\s\S]*?^}$/m)||[""])[0]].join("\n").replace(/^const /gm,"var "));
-const it=(id,name,latest,cause)=>({key:`i42/${id}`,ref:"#42",id,label:`#42 ${id}`,name,origin:{kind:"issue"},latest,verdict:{cause}});
-var ALL=[it("AC-1","Keeps its tasks","regression","product"),it("AC-2","Shows the new name","unchanged",null)];var items=ALL;var byKey=new Map(ALL.map((i)=>[i.key,i]));
-const run=(utc,verdict,entries,x={})=>({id:utc,type:"regression",ref:"",build:utc.slice(8,10),utc,verdict,entries,analysis:null,...x});
-const P={title:"Renaming loses the tasks",about:["#42 AC-1"],cause:"product",severity:"high"};
-var runsAt=[run("2026-10-12T03:00:00Z","environment",[],{failure:{stage:"up",cause:"pull refused"}}),
-  run("2026-10-11T03:00:00Z","regression",[{key:"i42/AC-1",value:"regression",cause:"product"}],{analysis:{problems:[P]}}),
-  run("2026-10-10T03:00:00Z","regression",[{key:"i42/AC-1",value:"regression",cause:"product"},{key:"i42/AC-2",value:"failed",cause:"test"}],{analysis:{problems:[{...P,severity:"critical",title:"Old words"}]}}),
-  run("2026-10-09T03:00:00Z","environment",[],{failure:{stage:"up",cause:"pull refused"}}),
-  run("2026-10-08T03:00:00Z","needs-review",[{key:"i42/AC-1",value:"blocked",cause:"environment"}])];
-process.stdout.write(problemsFound().map((g)=>[g.cause,g.p.title,g.open?"open":"gone",g.runs,g.sev||"-",g.refs.join("+")||"-"].join("|")).join(";"))' "$SCRIPTS/catalog/viewer.html" 2>/dev/null)"
-assert_eq "the viewer: problems found are grouped, have their status, the open, most severe and newest come first" \
-  "product|Renaming loses the tasks|open|2|critical|#42 AC-1;environment|The product did not start: up|open|2|-|-;test|#42 AC-2: Shows the new name|gone|1|-|#42 AC-2;environment|#42 AC-1: Keeps its tasks|gone|1|-|#42 AC-1" "$prob"
+const block=s.slice(s.indexOf("const PS = "),s.indexOf("function viewProblems()"));
+const it=(id)=>({key:`i42/${id}`,ref:"#42",id,label:`#42 ${id}`,origin:{kind:"issue"}});
+var ALL=[it("AC-1"),it("AC-2")];var byKey=new Map(ALL.map((i)=>[i.key,i]));
+const run=(n,utc)=>({id:`x${n}`,rid:`R-${n}`,type:"regression",utc});
+var runs=[run(1,"2026-10-01T03:00:00Z"),run(2,"2026-10-02T03:00:00Z"),run(3,"2026-10-03T03:00:00Z"),run(4,"2026-10-04T03:00:00Z")];var runsAt=runs;
+var D={problems:[{id:"F-1",key:"k1",keys:["k1","The product could not start|"],title:"The product could not start",cause:"environment",severity:"high",about:[],runs:["R-1","R-4"],state:"gone",checks:[]},
+  {id:"F-2",key:"k2",keys:["k2"],title:"Renaming loses the tasks",cause:"product",severity:"critical",about:["#42 AC-1"],runs:["R-2","R-3"],state:"open",checks:[{key:"i42/AC-1",state:"shows"}]},
+  {id:"F-3",key:"k3",keys:["k3"],title:"The old check",cause:"test",about:["#42 AC-2"],runs:["R-3"],state:"replaced",checks:[{key:"i42/AC-2",state:"gone"}]},
+  {id:"F-4",key:"k4",keys:["k4","Dismissed|"],title:"Dismissed",cause:"product",about:[],runs:["R-4"],state:"open",checks:[]},
+  {id:"F-5",key:"k5",keys:["k5"],title:"Not on the page",cause:"product",about:[],runs:["R-9"],state:"open",checks:[]}],problems_dismissed:[{key:"Dismissed|"}]};
+eval([...["str","arr","own","num","casesOf","PROB_RE","problemRef","CERTAINTY"].map(line),until("CAUSE","CAUSE_OF"),until("PROBLEM_SEV","analysisIn"),block].join("\n").replace(/^const /gm,"var "));
+process.stdout.write(problemsFound().map((g)=>[g.id,g.st,g.runs,g.sev||"-",g.refs.join("+")||"-"].join("|")).join(";"))' "$SCRIPTS/catalog/viewer.html" 2>&1)"
+assert_eq "the viewer: the data's problems with their state, dismissed by an old key; the open, most severe and newest first" \
+  "F-2|open|2|critical|#42 AC-1;F-1|gone|2|high|-;F-4|dismissed|1|-|-;F-3|replaced|1|-|#42 AC-2" "$prob"
 dw=0
 grep -q 'width:min(var(--dw,max(360px,50vw)),100%)' "$SCRIPTS/catalog/viewer.html" && grep -q 'right:min(var(--dw,max(360px,50vw)),100%)' "$SCRIPTS/catalog/viewer.html" && dw=1
 assert_eq "the viewer: a side panel opens at half the screen" 1 "$dw"
@@ -391,8 +392,8 @@ assert "coverage pages" '[.pages[] | {pattern, covered, nav}] | (map(select(.pat
   and (map(select(.pattern == "/files"))[0].covered == "exploratory")' "$data"
 # The agent's analysis and its sentence on a result are written for the page (docs/reporting.md →
 # The agent's analysis): text only, a bad cause or reference dropped, a problem without a title dropped.
-assert "a night: the agent's analysis" '.runs[1].analysis == {"summary":"One check was repaired.","next":null,"problems":[{"title":"The tab moved","cause":null,"severity":"low","certainty":"high",
-  "about":["#42 AC-1","#42"],"what":"The tab is not in the top bar.","where":"/projects","why":"The new build moved it.","fix":"Nothing: the agent repaired the check."}]}
+assert "a night: the agent's analysis" '(.runs[1].analysis | .problems[0].key | test("^[0-9a-f]{16}$")) and (.runs[1].analysis | del(.problems[].key)) == {"summary":"One check was repaired.","next":null,"problems":[{"title":"The tab moved","cause":null,"severity":"low","certainty":"high",
+  "about":["#42 AC-1","#42"],"what":"The tab is not in the top bar.","where":"/projects","why":"The new build moved it.","fix":"Nothing: the agent repaired the check.","owner":"operator","pre_existing":false}]}
   and .runs[4].analysis == null' "$data"
 assert "a result's sentence in the history of its test case" '[.items[] | select(.key == "issue-42/AC-1") | .history[] | select(.build == "c2")][0].why == "The tab moved to the side bar."' "$data"
 assert "the open blockers: the register's fields, the signature as the agent's own text" '[.blockers[] | {id, scope, tests, owner, stage, signature, build, hits}] == [
@@ -916,4 +917,88 @@ node "$SCRIPTS/catalog.mjs" >/dev/null
 assert "alignment: the conflict, its criterion, the agent's sentence, its build; a pair without its file is left out" '.alignment == [{"id":"C-1","issue":77,"pr":812,"criterion":"AC-2",
   "text":"The issue refuses an upload over 10 MB. The pull request accepts an upload of 20 MB.","utc":"2026-10-23T10:00:00Z","build":"c4"}]' "$(page_data)"
 case "$(cat "$W/catalog/index.html" "$W/catalog/data.json")" in (*QUOTE-SECRET*) echo "  a quote of an alignment file reached the page"; FAILED=1;; esac
+# ---------------------------------------------------------------- causes, problems, criteria and listings
+# Issue 55: a test, its criteria (ac_hash h55), an issue run with causes and an analysis, a run on earlier
+# criteria (old55), a run by hand of its three checks without causes.
+mkdir -p "$W/issues/55" "$W/reruns/issue-55"
+{ printf '# #55 — Archive projects\nsource: done-when        frozen_utc: 2026-10-20T08:00:00Z        ac_hash: h55\n'
+  for k in 1 2 3; do printf '\n## AC-%s — check %s\nquote: The owner archives a project.\nGiven a project\nWhen the owner archives it\nThen check %s holds\nsurface: ui\ntestable: yes\n' "$k" "$k" "$k"; done; } > "$W/issues/55/criteria-h55.md"
+{ printf "import { test } from '@e2e-dev/web';\n"
+  for k in 1 2 3; do printf "test('#55 AC-%s: check', { session: 'owner', tags: ['issue-55', 'ac-%s'] }, async ({ app, agent }) => {\n  await app.open('/projects');\n  // AC-%s begin\n  await agent.assert('check %s holds');\n  // AC-%s end\n});\n" "$k" "$k" "$k" "$k" "$k"; done; } > "$W/suite/tests/issue-55.e2e.ts"
+printf '| tests/issue-55.e2e.ts | 55 | promotable | 5a5a5a5a5a5a | - |\n' >> "$W/SUITE.md"
+printf '| 55 | h55 | c6 | b1 | failed | reported | 2026-10-21T10:00:00Z |\n' >> "$W/QA.md"
+jq -n '{issue:55,title:"Archive",ac_hash:"h55",candidate:"c6",verdict:"failed",generated_utc:"2026-10-21T10:00:00Z",
+  acs:[{id:"AC-1",verdict:"failed",cause:"test"},{id:"AC-2",verdict:"failed"},{id:"AC-3",verdict:"verified"}],
+  analysis:{summary:"Two checks fail.",next:"Repair the test of AC-1.",problems:[{title:"The archive button moved",cause:"test",about:["#55 AC-1"],severity:"low"},
+    {title:"Restore does nothing",cause:"product",about:["#55 AC-2"],severity:"high",where:"/projects",pre_existing:false,
+     suspects:[{ref:"#50",why:"It changed the archive."},{ref:"PR #812",why:"It closes #50."},{ref:"bogus",why:"x"}],first_seen:{build:"c6",utc:"2026-10-21T10:00:00Z"}}]}}' > "$W/issues/55/verdicts-h55-c6.json"
+jq -n '{issue:55,title:"Old words",ac_hash:"old55",candidate:"c5",verdict:"failed",generated_utc:"2026-10-19T10:00:00Z",acs:[{id:"AC-1",verdict:"failed",cause:"product"}]}' > "$W/issues/55/verdicts-old55-c5.json"
+echo artifact55 > "$W/issues/55/artifact.id"; echo 'https://share.example/a/R55' > "$W/issues/55/artifact.url"
+mkdir -p "$W/issues/55/report-h55-c6"; echo 'https://share.example/a/R55?v=7' > "$W/issues/55/report-h55-c6/artifact.run"
+echo '{"label":"rerun-issue-55-c6-1700","ref":"#55","build":"c6","utc":"2026-10-21T17:00:00Z","results":{"AC-1":{"status":"failed"},"AC-2":{"status":"failed"},"AC-3":{"status":"failed"}}}' > "$W/reruns/issue-55/rerun-issue-55-c6-1700.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null; assert_eq "a build with issue 55" 0 "$?"
+data="$(page_data)"
+# Task: a raw failure is never the product's by default — the cause of the check's last judged result, else none.
+assert "a raw failure takes the cause of its check's last judged result, never the product by default" '[.items[] | select(.key | startswith("issue-55/")) | .key + ":" + ([.history[] | select(.run == "rerun")][0] | (.cause // "-") + ":" + ((.cause_inherited // false) | tostring))]
+    == ["issue-55/AC-1:test:true","issue-55/AC-2:product:true","issue-55/AC-3:-:false"]
+  and ([.runs[] | select(.type == "rerun" and .ref == "#55")][0].entries | map(.cause // "-")) == ["test","product","-"]' "$data"
+# Earlier criteria: the run stays, marked, out of the history; an older run of one report links the newest report.
+assert "a run on earlier criteria: marked, not in the history; its link is the newest report" '([.runs[] | select(.type == "issue" and .ref == "#55") | .build + ":" + ((.earlier_criteria // false) | tostring) + ":" + ((.report_newer // false) | tostring)] | sort) == ["c5:true:true","c6:false:false"]
+  and ([.runs[] | select(.type == "issue" and .ref == "#55") | .build + " " + .report] | sort) == ["c5 https://share.example/a/R55","c6 https://share.example/a/R55?v=7"]
+  and ([.items[] | select(.key == "issue-55/AC-1") | .history[] | select(.build == "c5")] | length) == 0' "$data"
+# An older run whose delivery kept its revision's link opens its own report, not the newest one.
+mkdir -p "$W/issues/55/report-old55-c5"; echo 'https://share.example/a/R55?v=6' > "$W/issues/55/report-old55-c5/artifact.run"
+node "$SCRIPTS/catalog.mjs" >/dev/null
+assert "an older run with its own revision: its link, not the newest report" '[.runs[] | select(.type == "issue" and .ref == "#55" and .build == "c5") | [.report, (.report_newer // false), (.report_own // false)]] == [["https://share.example/a/R55?v=6", false, true]]' "$(page_data)"
+rm -rf "$W/issues/55/report-old55-c5"
+# The analysis carries owner, pre_existing, suspects (a bad ref dropped) and first_seen; each problem its key.
+assert "a problem's owner, suspects and first seen" '[.runs[] | select(.type == "issue" and .ref == "#55" and .build == "c6")][0].analysis.problems
+  | (.[0].owner == "operator" and .[1].owner == "product" and .[1].pre_existing == false and .[1].suspects == [{"ref":"#50","why":"It changed the archive."},{"ref":"PR #812","why":"It closes #50."}]
+     and .[1].first_seen == {"build":"c6","utc":"2026-10-21T10:00:00Z"} and all(.key | test("^[0-9a-f]{16}$")))' "$data"
+assert "problems: one model in the data, with its number, owner, state and checks" '[.problems[] | select(.about == ["#55 AC-2"])] | length == 1 and (.[0] | .cause == "product" and .owner == "product" and .state == "open"
+  and (.id | test("^F-[0-9]+$")) and (.key | test("^[0-9a-f]{16}$")) and (.keys | index("Restore does nothing|/projects")) != null and .checks == [{"key":"issue-55/AC-2","state":"shows"}] and (.suspects | length) == 2)' "$data"
+assert "a start failure is one problem by its stage, the operator's" '[.problems[] | select(.env)] | length == 1 and (.[0] | .title == "The product could not start" and .stage == "up" and .cause == "environment" and .owner == "operator" and .tried != null)' "$data"
+assert "the static data carries the dismissed problems" '.problems_dismissed == []' "$data"
+export ID55="$(jq -r '.problems[] | select(.about == ["#55 AC-2"]) | .id' <<<"$data")" KEY55="$(jq -r '.problems[] | select(.about == ["#55 AC-2"]) | .key' <<<"$data")"
+# A reworded title and where: the same problem, the same number.
+jq '.analysis.problems[1].title = "Restoring a project has no effect" | .analysis.problems[1].where = "/archive"' "$W/issues/55/verdicts-h55-c6.json" > "$W/v.tmp" && mv "$W/v.tmp" "$W/issues/55/verdicts-h55-c6.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null; data="$(page_data)"
+assert "a reworded problem keeps its key and its number" '[.problems[] | select(.about == ["#55 AC-2"])] | length == 1 and .[0].id == env.ID55 and .[0].key == env.KEY55 and .[0].title == "Restoring a project has no effect"' "$data"
+# The upgrade: problem-ids.json keyed by the old words gives the old number to the fingerprint.
+jq --arg k "$KEY55" '.ids |= (del(.[$k]) | . + {"Restoring a project has no effect|/archive": "F-77"})' "$W/catalog/problem-ids.json" > "$W/p.tmp" && mv "$W/p.tmp" "$W/catalog/problem-ids.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null; data="$(page_data)"
+assert "an old key's number moves to the fingerprint" '(.problems[] | select(.about == ["#55 AC-2"]) | .id) == "F-77" and .problem_ids[env.KEY55] == "F-77"' "$data"
+# A dismissal by the old words still holds; the static data carries it.
+printf '| problem | dismissed_utc | reason | by | note |\n| --- | --- | --- | --- | --- |\n| Restoring a project has no effect\\p/archive | 2026-10-22T00:00:00Z | duplicate | admin | - |\n' > "$W/PROBLEMS.md"
+node "$SCRIPTS/catalog.mjs" >/dev/null; data="$(page_data)"
+assert "a dismissal by the old key: in the data, one of the problem's keys" '(.problems_dismissed | map(.key)) == ["Restoring a project has no effect|/archive"]
+  and (.problems[] | select(.about == ["#55 AC-2"]) | .keys | index("Restoring a project has no effect|/archive")) != null' "$data"
+rm -f "$W/PROBLEMS.md"
+# Retired checks: their problems are replaced, never "not seen now".
+grep -v '^| tests/issue-55.e2e.ts ' "$W/SUITE.md" > "$W/s.tmp"; mv "$W/s.tmp" "$W/SUITE.md"
+printf '| tests/issue-55.e2e.ts | 55 | retired | 5a5a5a5a5a5a | - |\n' >> "$W/SUITE.md"
+node "$SCRIPTS/catalog.mjs" >/dev/null; data="$(page_data)"
+assert "a problem of retired checks is replaced" '[.problems[] | select((.about[0] // "") | startswith("#55 ")) | .state] == ["replaced","replaced"]' "$data"
+
+# Not run (docs/regression.md → not_run): a kept test the night did not run is `not-run` with its reason in the
+# history and the night's report, never a pass; a night without `not_run` (an earlier version) reads as before.
+mkdir -p "$W/regression/c3"
+jq -n '{mode:"regression",candidate:"c3",verdict:"unchanged",acs:[],not_run:[{test:"tests/issue-42.e2e.ts",reason:"budget",note:"Over the time budget."},{test:"../x.e2e.ts",reason:"held"}]}' > "$W/regression/c3/verdicts.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null; assert_eq "a build with a night that did not run a test" 0 "$?"; data="$(page_data)"
+assert "not run: in the history with its reason, in the night's report; an older night unchanged" '(.items[] | select(.key == "issue-42/AC-1") | [.history[] | select(.run == "regression") | .build + ":" + .value + ":" + (.reason // "-")]
+    | index("c3:not-run:budget") != null and index("c5:unchanged:-") != null)
+  and ([.runs[] | select(.type == "regression" and .build == "c3")][0].entries | map(select(.key == "issue-42/AC-1"))[0] | .value == "not-run" and .reason == "budget" and .why == "Over the time budget.")' "$data"
+rm -rf "$W/regression/c3"
+
+# Listings page by page (scripts/github.sh → list_all): `page=<n>`, never gh's --paginate; a full page asks the
+# next, at most 20, then a note.
+: > "$STUB_DIR/gh.calls"; node "$SCRIPTS/catalog.mjs" >/dev/null
+assert_eq "a short listing: one page, no --paginate" "1 0" "$(grep -c 'labels=qa:ready.* -f page=1$' "$STUB_DIR/gh.calls") $(grep -c -- '--paginate' "$STUB_DIR/gh.calls")"
+jq -nc '[range(1; 101) | {number: (1000 + .), title: "x", state: "open", labels: []}]' > "$STUB_DIR/issues-label-qa_ready.json"
+: > "$STUB_DIR/gh.calls"; out="$(node "$SCRIPTS/catalog.mjs")"
+assert_eq "full pages: the next page each, at most 20" "20 0" "$(grep -c 'labels=qa:ready' "$STUB_DIR/gh.calls") $(grep -c -- '--paginate' "$STUB_DIR/gh.calls")"
+assert "full pages: a note" '.notes | any(test("the issues listing: only the first 2000 items were read"))' "$out"
+rm -f "$STUB_DIR/issues-label-qa_ready.json"
+grep -q -- '--paginate' "$SCRIPTS/catalog.mjs" && grep -v '^ *//' "$SCRIPTS/catalog.mjs" | grep -q -- "'--paginate'" && { echo "  catalog.mjs still asks gh --paginate"; FAILED=1; }
+node "$SCRIPTS/catalog.mjs" >/dev/null
 exit $FAILED

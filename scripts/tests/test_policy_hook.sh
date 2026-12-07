@@ -25,7 +25,10 @@ while IFS= read -r fx; do
   # `marker`: the run marker `precheck.sh slack <n>` writes; `qa`: the status of #12's work/QA.md row.
   rm -f "$WORK_DIR/QA.md"
   mk="$(jq -r '.marker // ""' <<<"$fx")"
-  [ -n "$mk" ] && printf '%s\n' "$mk" | sed -e "s|@NOW@|$(date -u +%Y-%m-%dT%H:%M:%SZ)|" -e "s|@OLD@|$(iso_ago 400)|" > "$WORK_DIR/env/RUN_MODE"
+  # The marker's file is named by its own session field (precheck.sh: work/env/RUN_MODE.d/<session>).
+  rm -rf "$WORK_DIR/env/RUN_MODE.d"
+  [ -n "$mk" ] && mkdir -p "$WORK_DIR/env/RUN_MODE.d" && printf '%s\n' "$mk" | sed -e "s|@NOW@|$(date -u +%Y-%m-%dT%H:%M:%SZ)|" -e "s|@OLD@|$(iso_ago 400)|" \
+    > "$WORK_DIR/env/RUN_MODE.d/$(printf '%s' "$mk" | awk '{print $5}')"
   qa="$(jq -r '.qa // ""' <<<"$fx")"
   [ -n "$qa" ] && printf '| issue | ac_hash | candidate | baseline | verdict | status | updated_utc |\n| --- | --- | --- | --- | --- | --- | --- |\n| 12 | abc | c1 | b1 | verified | %s | %s |\n' \
     "$qa" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$WORK_DIR/QA.md"

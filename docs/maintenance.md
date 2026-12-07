@@ -16,7 +16,8 @@ Scope: the tests of `work/SUITE.md` tiers `regression`, `promotable`, `quarantin
 ```
 
 Written only through `node "$HOME/scripts/maintenance.mjs" …` (its header lists the commands):
-one **open** row per (test, kind) — opening it again updates its build, basis and proposal (a predicted kind keeps its basis, below). The
+one **open** row per (test, kind) — opening it again updates its build, basis and proposal (a predicted kind keeps its basis, below);
+a `kept` row of the same test, kind and basis opens nothing (**A kept proposal** below). The
 `basis` is a short evidence pointer (a UI-map change, `#<n>` and its quoted sentence, a build),
 at most 160 characters — never a triage explanation (the night's entry carries that), a request's words
 or a credential.
@@ -90,7 +91,8 @@ go on with the replay.
 It opens the `obsolete`, `moved` and `renamed` rows, basis the diff's line; which test and which
 proposal: `scripts/lib/staleness.mjs` (its header). Only recurring tests, and a control only where a
 frozen block names it: a navigation step outside the blocks is the replay cache's to relearn. A test
-with an open triage row (`needs-review`, `rework`, `superseded`, `quarantined`, `fighting`) is skipped. Each of
+with an open triage row (`needs-review`, `rework`, `superseded`, `quarantined`, `fighting`), or a `kept` row of
+the same change, is skipped. Each of
 these rows, and each triage row, resolves the open `predicted` rows of its test (`replaced`).
 For each opened `heal`, prepare `M-<k>.diff` (the block's locator only, as a heal under
 [triage.md](triage.md) → Healing rules); when it would touch a matcher, an expected value or a Then
@@ -109,15 +111,32 @@ decide one is declined. Show `M-<k>.md` (and the diff) first.
 
 | Words | What happens | `close` state |
 | --- | --- | --- |
-| "accept M-<k>" | the proposal: `heal` → apply the diff, `rewrite` with a diff ready (a `rework`) → the same, `suite.sh run heal-<candidate> --strict`, new `assert_hash`, a `work/HEALS.md` row with basis `operator M-<k>`; `retire` → tier `retired`; `re-promote` → "promote #N" ([on-demand.md](on-demand.md)). `review` has nothing to accept: ask for rewrite, retire or keep | `accepted` |
-| "rewrite M-<k>" | rewrite the test against the build that is up ([test-authoring.md](test-authoring.md)); an AC block that checks something new is shown beside its frozen criterion and needs the operator's yes; `--strict` pass, new `assert_hash`, a `HEALS.md` row with basis `operator M-<k> rewrite` | `rewritten` |
+| "accept M-<k>" | the proposal: `heal` → apply the diff, `rewrite` with a diff ready (a `rework`) → the same, `suite.sh run heal-<candidate>-<tag>-<HHMM> --strict` ([triage.md](triage.md) → Run labels), new `assert_hash`, a `work/HEALS.md` row with basis `operator M-<k>` and its diff in `work/heals/` ([triage.md](triage.md) → Healing rules); `retire` → tier `retired`; `re-promote` → "promote #N" ([on-demand.md](on-demand.md)). `review` has nothing to accept: ask for rewrite, retire or keep | `accepted` |
+| "rewrite M-<k>" | rewrite the test against the build that is up ([test-authoring.md](test-authoring.md)); an AC block that checks something new is shown beside its frozen criterion and needs the operator's yes; `--strict` pass, new `assert_hash`, a `HEALS.md` row with basis `operator M-<k> rewrite` and its diff | `rewritten` |
 | "retire M-<k>" | tier `retired`; the file stays | `retired` |
-| "keep M-<k>" | the test stays as it is; a superseded one goes back to `regression`, and a still-false criterion is a `regression` from the next night | `kept` |
+| "keep M-<k>" | the test stays as it is; a superseded one goes back to `regression` (**A kept proposal** below) | `kept` |
 
 `node "$HOME/scripts/maintenance.mjs" close M-<k> <state>`, then the catalog
 ([catalog.md](catalog.md) → Build and publish). "accept the review of #N" is "accept M-<k>" of
-that test's open `needs-review` row; "reject the review of #N" is "keep M-<k>", filed as a
-regression in the next report.
+that test's open `needs-review` row; "reject the review of #N" is "keep M-<k>".
+
+**A kept proposal** is remembered: `open` and `predict` open no row of the same test, kind and basis
+again (`kept_by`, `skipped`). The triage passes `open --reopen` only when the build behaves otherwise than
+on the kept row's build — another failing step or `wrong` than that night's
+`work/regression/<build>/verdicts.json` holds — and a new basis opens a new row anyway. Until then, per kind:
+
+- `needs-review`, `rework`, `superseded`: the test as it is is the truth. A frozen check that still fails is
+  `regression` (`cause` `product`, `pre_existing` true, explanation `kept M-<k>`); the confirmation on the
+  previous build ([triage.md](triage.md) step 5) does not run for it and does not make it `needs-review`. The
+  issue a kept `superseded` row named never supersedes the test again.
+- `drift` (basis the `assert_drift` hashes `<expected> → <actual>`, [regression.md](regression.md) step 4): the test stays out of
+  the replay (`not_run`, `drift`, note `kept M-<k>`) until its blocks match the promoted hash again, the
+  operator promotes or retires it, or another edit gives another basis.
+- `quarantined`: it stays out of the replay (`not_run`, `quarantined`) until "promote #N" or retirement.
+- `fighting`: the test stays; the three-heals count starts again ([triage.md](triage.md) → Healing rules).
+- `obsolete`, `moved`, `renamed`, `predicted`, `outdated`: the same change opens no row again; the night's
+  results are triaged as usual.
+- `intervention`: asked again each time ([stepping-in.md](stepping-in.md)).
 
 ## Closing by itself
 

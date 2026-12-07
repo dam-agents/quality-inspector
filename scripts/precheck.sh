@@ -50,8 +50,10 @@ allow() { [ -n "${1:-}" ] && printf '%s\n' "$1"; exit 0; }
 # (docs/slack.md). It prints the pre-flight's `slack` JSON. The policy hook knows a Slack
 # turn by itself; `slack <n>` adds the one issue a Slack-ordered "test #N" may deliver to:
 # when slack_channel is set, the environment is free, the day's quota is left and the shell
-# knows its session, it writes the marker `slack <ISO> - <n> <session>` and adds
-# `"marked": <n>` to the JSON. The marker binds that session alone, for no set time.
+# knows its session, it writes the marker `slack <ISO> - <n> <session>` to
+# work/env/RUN_MODE.d/<session> and adds `"marked": <n>` to the JSON. One file per session, so
+# two Slack turns at once never overwrite each other's; it binds that session alone, for no set
+# time, and markers older than two days are removed here.
 if [ "$MODE" = slack ]; then
   out="$(bash "$PREFLIGHT" slack 2>/dev/null)"
   printf '%s' "$out" | jq -e 'type == "object"' >/dev/null 2>&1 || allow '{"mode":"slack","error":"the pre-flight failed"}'
@@ -62,7 +64,8 @@ if [ "$MODE" = slack ]; then
   if printf '%s' "$out" | jq -e '.channel != null and .environment.busy == false and .quota_left > 0' >/dev/null 2>&1; then
     d="${WORK_DIR:-$HOME_DIR/work}/env"; s="${CLAUDE_CODE_SESSION_ID:-}"
     case "$s" in (''|*[!A-Za-z0-9_-]*) allow "$(printf '%s' "$out" | jq -c '. + {error: "precheck slack <n>: this shell has no session id", marked: null}')";; esac
-    mkdir -p "$d" 2>/dev/null && printf 'slack %s - %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$n" "$s" > "$d/RUN_MODE" 2>/dev/null \
+    find "$d/RUN_MODE.d" -mindepth 1 -maxdepth 1 -type f -mtime +1 -delete 2>/dev/null
+    mkdir -p "$d/RUN_MODE.d" 2>/dev/null && printf 'slack %s - %s %s\n' "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$n" "$s" > "$d/RUN_MODE.d/$s" 2>/dev/null \
       && allow "$(printf '%s' "$out" | jq -c --argjson n "$n" '. + {marked: $n}')"
   fi
   allow "$(printf '%s' "$out" | jq -c '. + {marked: null}')"

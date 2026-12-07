@@ -2,7 +2,8 @@
 
 Step 3 of [issue-qa.md](issue-qa.md). The criteria file is the test oracle: it is written
 from the issue text alone, before you open the nested product, and never edited
-afterwards. A changed issue text is a new `ac_hash` and a new file.
+afterwards. A changed issue text, operator answer or maintainer's comment is a new `ac_hash` and a
+new file ([issue-qa.md](issue-qa.md) → State).
 
 ## Input
 
