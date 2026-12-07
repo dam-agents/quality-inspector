@@ -47,7 +47,7 @@ import { fileURLToPath } from 'node:url';
 import { VIEWER_CSS, VIEWER_HTML } from './lib/media-viewer.mjs';
 import { AGENT_RGB, agentBoxes, drawMarks, splitMark } from './lib/shot-mark.mjs';
 import { escHtml as esc } from './lib/util.mjs';
-import { checkOf } from './lib/walk.mjs';
+import { checkOf as walkCheckOf, stillsReader } from './lib/walk.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -85,6 +85,9 @@ if (!verdictsPath || !outDir) {
   process.exit(2);
 }
 const work = process.env.WORK_DIR ?? join(process.env.HOME ?? '/home/agent', 'work');
+// A walk that stopped before its check's still did not reach the check (lib/walk.mjs): the test file says which stills it takes.
+const stillsFor = stillsReader(join(work, 'suite'), (f) => readFileSync(f, 'utf8'));
+const checkOf = (res, id) => walkCheckOf(res, id, { stills: stillsFor(res) });
 const runsRoot = process.env.QI_RUNS_ROOT ?? join(work, 'suite', '.e2e', 'runs');
 // The issue a criterion came from, as a link (docs/reporting.md): the target repository, read
 // through lib/config.sh like every other script. Every target host is a GitHub host (scripts/

@@ -16,7 +16,11 @@
 // Still there (`state`, problemState): `open` while a check it names still shows it on its newest decisive
 // result — a pass, or a failure (of its cause, or of no known cause); a result that decides nothing (not run,
 // changed since promoted, blocked for no known cause or another one) is passed over, so a test that did not run
-// never closes it. `gone` when every check passes or fails for another cause. `replaced` when no check it
+// never closes it. An `environment` problem — the product as a whole did not work — is the exception twice:
+// a failure of no known cause does not show it (the walk reached its check, so the product ran), and a result
+// of any check it names that reached its check — a pass, or a failure not of the environment — shows the
+// product works again, so no result older than that one keeps it open. Its limit: a raw failure of a test of
+// one check whose file takes no still (lib/walk.mjs) may have stopped before its check, and counts as reached. `gone` when every check passes or fails for another cause. `replaced` when no check it
 // names still runs: retired, replaced by a newer issue, or no longer a test. A problem with no check: open
 // while the newest run of its kind (for the same issue or scenario; a night whose product did not start
 // skipped, unless it is that problem) still names it.
@@ -119,7 +123,7 @@ const PASS = new Set(['verified', 'passed', 'unchanged', 'healed', 'relearned'])
 const FAIL = new Set(['failed', 'regression', 'partial', 'flaky', 'needs-review']);
 const STOPPED = new Set(['blocked', 'environment']);
 // A judged result with no cause of its own says one by its verdict; a raw result (a run by hand, a feature
-// run) never does: its cause is its own or the one catalog.mjs took from the check's last judged result.
+// run) never does: its cause is its own or the one catalog.mjs took from the check's last judged failure.
 const RAW = new Set(['rerun', 'feature']);
 const CAUSE_BY_VERDICT = { failed: 'product', regression: 'product', partial: 'product', 'needs-review': 'test', flaky: 'test' };
 export const causeOfResult = (h) => (CAUSES.includes(h?.cause) ? h.cause : RAW.has(h?.run) ? null : CAUSE_BY_VERDICT[h?.value] ?? null);
@@ -134,12 +138,15 @@ export function checksOf(p, items) {
 export const liveCheck = (i) => !!i?.file && i.tier !== 'retired' && i.verdict?.value !== 'superseded';
 // Does the check still show a problem of cause `pc`? Its newest decisive result: `shows`, `passes` (a pass, or
 // a failure of another known cause), or `unknown` (no result decides it).
-export function showing(i, pc) {
-  const hist = Array.isArray(i?.history) && i.history.length ? i.history : i?.verdict ? [i.verdict] : [];
-  for (const h of hist.slice().reverse()) {
+// `since` (an `environment` problem's newest result that reached its check, of any check it names): an
+// older result decides nothing more.
+const histOf = (i) => (Array.isArray(i?.history) && i.history.length ? i.history : i?.verdict ? [i.verdict] : []);
+export function showing(i, pc, since = null) {
+  for (const h of histOf(i).slice().reverse()) {
+    if (since && h?.utc && String(h.utc) < since) return 'passes';
     const c = causeOfResult(h);
     if (PASS.has(h?.value)) return 'passes';
-    if (FAIL.has(h?.value)) return !pc || !c || c === pc ? 'shows' : 'passes';
+    if (FAIL.has(h?.value)) return !pc || c === pc || (!c && pc !== 'environment') ? 'shows' : 'passes';
     if (STOPPED.has(h?.value) && c && c === pc) return 'shows';
   }
   return 'unknown';
@@ -148,7 +155,9 @@ export function showing(i, pc) {
 export function problemState(p, items, runs) {
   if ((p.about || []).length) {
     const cs = checksOf(p, items), live = cs.filter(liveCheck);
-    const checks = cs.map((i) => ({ key: i.key, state: liveCheck(i) ? showing(i, p.cause) : 'gone' }));
+    const ran = (h) => h?.utc && (PASS.has(h.value) || (FAIL.has(h.value) && causeOfResult(h) !== 'environment'));
+    const since = p.cause === 'environment' ? live.flatMap(histOf).filter(ran).map((h) => String(h.utc)).sort().at(-1) ?? null : null;
+    const checks = cs.map((i) => ({ key: i.key, state: liveCheck(i) ? showing(i, p.cause, since) : 'gone' }));
     if (!live.length) return { state: 'replaced', checks };
     return { state: checks.some((c) => c.state === 'shows' || c.state === 'unknown') ? 'open' : 'gone', checks };
   }

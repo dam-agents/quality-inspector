@@ -101,7 +101,7 @@ pick_browser() {
 
 summarize() { # <report.json> <label>
   # Each result's checks (lib/walk.mjs): one walk may check several criteria, each with its own status.
-  local walks; walks="$(node "$SCRIPT_DIR/lib/walk.mjs" "$1" 2>/dev/null)" || walks='[]'
+  local walks; walks="$(node "$SCRIPT_DIR/lib/walk.mjs" "$1" "$SUITE" 2>/dev/null)" || walks='[]'
   case "$walks" in (\[*) ;; (*) walks='[]';; esac
   jq -c --arg label "$2" --argjson walks "$walks" '
     .run as $r

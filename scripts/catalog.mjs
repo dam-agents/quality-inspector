@@ -59,7 +59,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { controlRe, esc, matchable, pageRe } from './lib/match.mjs';
 import { AGENT_RGB, agentBoxes, drawMarks, splitMark } from './lib/shot-mark.mjs';
-import { checksOf } from './lib/walk.mjs';
+import { checksOf, stillsReader } from './lib/walk.mjs';
 import { load as loadKnowledge, status as knowledgeStatus, successors, topicId } from './lib/knowledge.mjs';
 import { login, logins, prOf } from './lib/pr-text.mjs';
 import { closingNumbers } from './lib/scan-issues.mjs';
@@ -423,8 +423,31 @@ function readVerdicts(dir, okey, run, ref, current = null) {
 for (const n of ls(join(work, 'issues')).filter((x) => /^\d+$/.test(x))) readVerdicts(join(work, 'issues', n), `issue-${n}`, 'issue', `#${n}`, hashNow(qa.get(n)?.acHash));
 for (const s of ls(join(work, 'scenarios')).filter((x) => /^(S-\d+|P-[a-z0-9][a-z0-9-]*)$/.test(x))) readVerdicts(join(work, 'scenarios', s), scenKey(s), 'scenario', s, hashNow(scen.get(s)?.specHash));
 // A raw result's history entry and its run's entry: a failure with no cause of its own takes the cause of the
-// check's last judged result (below, with the items), else its cause is not known — never the product's by default.
+// check's last judged failure (below, with the items; never of a stop before the check), else its cause is not known — never the product's by default.
 const raws = new Map(); // history entry -> run entry
+// A suite run's report.json, read once per label: its results and where its files are.
+const e2eRuns = new Map();
+const e2eRun = (label) => {
+  if (!label || !/^[A-Za-z0-9._-]{1,120}$/.test(label)) return null;
+  if (!e2eRuns.has(label)) {
+    const r = readJson(join(runsRoot, label, 'report.json'));
+    e2eRuns.set(label, r ? { results: r.run?.results ?? [], roots: [join(runsRoot, label, 'artifacts'), join(runsRoot, label, 'results'), join(runsRoot, label)] } : null);
+  }
+  return e2eRuns.get(label);
+};
+// The test files' stills (lib/walk.mjs): a walk that stopped before its check's still did not reach the check.
+const stillsFor = stillsReader(join(work, 'suite'), (f) => readFileSync(f, 'utf8'));
+// One check's result in a suite run, as its walk reads it now; null when the run's report is gone.
+function walkOf(label, key) {
+  const run = e2eRun(label); if (!run) return null;
+  const [okey, id] = key.split('/');
+  const tags = [id.startsWith('EX-') ? `${okey}-ex` : okey, id.toLowerCase()];
+  const res = run.results.find((r) => tags.every((t) => (r.tags ?? []).includes(t)));
+  return res ? checksOf(res, { stills: stillsFor(res) }).find((c) => c.id === id)?.status ?? null : null;
+}
+// A raw result recorded `failed` whose walk stopped before its check (a record of an earlier rerun.mjs,
+// which read a test of one check without its still as failed) is `blocked`: the check was not reached.
+const rawStatus = (label, key, stored) => (stored === 'failed' && walkOf(label, key) === 'not-reached' ? 'blocked' : stored);
 // Runs by hand (scripts/rerun.mjs, docs/on-demand.md → "run #N"): each criterion's raw result —
 // passed, failed or blocked — never a verdict. No published report: their report on the page is their
 // suite runs' steps, screenshots and video (`rep`, below), as for every run.
@@ -450,7 +473,8 @@ for (const stem of ls(join(work, 'reruns')).filter((x) => /^(issue-\d+|scenario-
     const byKey = new Map(), evBy = {};
     for (const { v, label } of g) for (const [id, r] of Object.entries(v.results)) {
       if (!/^(AC|IN|EX)-\d+$/.test(id) || !['passed', 'failed', 'blocked'].includes(r?.status)) continue;
-      byKey.set(`${stem}/${id}`, { key: `${stem}/${id}`, value: r.status, cause: causeOf(r, false) });
+      const value = label ? rawStatus(label, `${stem}/${id}`, r.status) : r.status;
+      byKey.set(`${stem}/${id}`, { key: `${stem}/${id}`, value, cause: value === r.status ? causeOf(r, false) : null });
       // The suite run each result came from (rerun.mjs's <label>): its steps, screenshots and video.
       if (label) evBy[`${stem}/${id}`] = label;
     }
@@ -480,7 +504,8 @@ for (const dir of ls(join(work, 'reruns')).filter((x) => /^feature-[a-z0-9][a-z0
     if (!v || typeof v.results !== 'object') continue;
     const utc = v.utc ?? new Date(mtime(join(work, 'reruns', dir, f))).toISOString().replace(/\.\d+Z$/, 'Z');
     const entries = Object.entries(v.results).filter(([k, r]) => /^(issue-\d+\/(?:AC|IN)|scenario-\d+\/AC|profile-[a-z0-9][a-z0-9-]*\/AC)-\d+$/.test(k) && ['passed', 'failed', 'blocked'].includes(r?.status))
-      .map(([k, r]) => ({ key: k, value: r.status, cause: causeOf(r, false) }));
+      .map(([k, r]) => { const value = LABEL_OK.test(String(v.label)) ? rawStatus(v.label, k, r.status) : r.status;
+        return { key: k, value, cause: value === r.status ? causeOf(r, false) : null }; });
     for (const e of entries) { const h = { build: v.build ?? null, run: 'feature', value: e.value, utc, cause: e.cause }; addHist(e.key, h); raws.set(h, e); }
     const worst = entries.map((e) => e.value).sort((a, b) => rank(a) - rank(b))[0] ?? null;
     const label = /^[A-Za-z0-9._-]{1,120}$/.test(String(v.label)) ? v.label : null;
@@ -898,11 +923,15 @@ for (const okey of [...origins].sort((a, b) => a.localeCompare(b, 'en', { numeri
         if (value) hist.push(withWhy({ build: n.build, run: 'regression', value, utc: n.utc, cause: nightCauses.get(n.build)?.get(key) ?? null }, nightWhy.get(n.build)?.get(key))); }
     }
     hist.sort((a, b) => String(a.utc).localeCompare(String(b.utc)));
-    // A raw failure with no cause of its own: the cause of the check's last judged result before it (none after a pass).
+    // A raw failure with no cause of its own: the cause of the check's last judged failure before it — a
+    // judged result that reached its check (none after a pass). A result that stopped before its check
+    // (blocked, environment) is passed over: why a walk did not reach the check says nothing about why
+    // a later walk failed in it.
     let judged = null;
     for (const h of hist) {
       if (raws.has(h)) { if (h.value === 'failed' && !h.cause && judged) { h.cause = judged; h.cause_inherited = true; Object.assign(raws.get(h), { cause: judged, cause_inherited: true }); } }
-      else if (!['not-run', 'drift'].includes(h.value)) judged = h.cause ?? null;
+      else if (['failed', 'regression', 'partial', 'flaky', 'needs-review'].includes(h.value)) judged = h.cause ?? null;
+      else if (!['not-run', 'drift', 'blocked', 'environment'].includes(h.value)) judged = null;
     }
     hist.splice(0, Math.max(0, hist.length - HISTORY_MAX));
     const perfKey = t ? Object.keys(perf).find((k) => k === t.title || k.endsWith(` › ${t.title}`)) : null;
@@ -1305,15 +1334,6 @@ async function renderThumbs(list) {
 // The video stays in the report artifact: it does not fit in the page.
 const REPORT_MAX = Number(process.env.QI_CATALOG_REPORT_MAX ?? 768 * 1024);
 const REPORT_STEPS = 60; const REPORT_SHOTS = 6; const REPORT_W = 720;
-const e2eRuns = new Map();
-const e2eRun = (label) => {
-  if (!label || !/^[A-Za-z0-9._-]{1,120}$/.test(label)) return null;
-  if (!e2eRuns.has(label)) {
-    const r = readJson(join(runsRoot, label, 'report.json'));
-    e2eRuns.set(label, r ? { results: r.run?.results ?? [], roots: [join(runsRoot, label, 'artifacts'), join(runsRoot, label, 'results'), join(runsRoot, label)] } : null);
-  }
-  return e2eRuns.get(label);
-};
 const STATES = new Set(['passed', 'failed', 'flaky', 'timed-out', 'interrupted', 'skipped']);
 const repShots = []; // [{shot, src}] in the order the runs come: newest first
 // A side's video, for the server's copy only (docs/catalog.md → The server): the page plays it from
@@ -1335,7 +1355,7 @@ function sideOf(label, key, mark = null) {
   const res = run.results.find((r) => tags.every((t) => (r.tags ?? []).includes(t)));
   if (!res) return { st: 'no-test' };
   // A walk that checks several criteria (lib/walk.mjs): this one's own state, and every check of the walk.
-  const walk = checksOf(res), mine = walk.find((c) => c.id === id)?.status ?? res.status;
+  const walk = checksOf(res, { stills: stillsFor(res) }), mine = walk.find((c) => c.id === id)?.status ?? res.status;
   const att = res.attempts?.at(-1) ?? {};
   const arts = new Map((att.artifacts ?? []).filter((a) => a?.kind === 'screenshot' && a.path).map((a) => [a.id, a]));
   const fileOf = (a) => run.roots.map((r) => join(r, a.path)).find(existsSync) ?? null;
