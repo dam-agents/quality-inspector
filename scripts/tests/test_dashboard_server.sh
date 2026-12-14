@@ -67,6 +67,17 @@ grep -q '^| dev@example.com | developer | ' "$W/dashboard/PEOPLE.md"; assert_eq 
 assert_eq "a forged role header still counts as none" 401 "$(code -H 'x-platform-caller-role: developer' -H 'x-platform-caller-email: dev@example.com' "$U/api/me")"
 assert "catalog: the data and its hash" '.hash == "h1" and .data.schema == "qi-catalog/v1"' "$(call "${VW[@]}" "$U/api/catalog")"
 assert "catalog: unchanged for the same hash" '.unchanged == true and (has("data") | not)' "$(call "${VW[@]}" "$U/api/catalog?have=h1")"
+# The catalog in parts: the platform's relay refuses one answer over 1 MiB (docs/catalog.md → The server).
+assert "catalog: the parts' count and size" '.hash == "h1" and .parts == 1 and .bytes > 0' "$(call "${VW[@]}" "$U/api/catalog?parts=1")"
+assert "catalog: part 0, base64, of the data" '.hash == "h1" and .part == 0 and .parts == 1 and (.b64 | length) > 0' "$(call "${VW[@]}" "$U/api/catalog?part=0&hash=h1")"
+assert_eq "catalog: a part of another hash, refused" 409 "$(code "${VW[@]}" "$U/api/catalog?part=0&hash=old")"
+assert_eq "catalog: a part past the end, refused" 400 "$(code "${VW[@]}" "$U/api/catalog?part=1&hash=h1")"
+# A data larger than one part comes in parts the page reassembles.
+cp "$W/catalog/data.json" "$W/data.small"
+jq -c '. + {hash:"h2", pad:("x" * 700000)}' "$W/data.small" > "$W/catalog/data.json"
+assert "catalog: a large data, in parts" '.hash == "h2" and .parts == 2 and .bytes > 700000' "$(call "${VW[@]}" "$U/api/catalog?parts=1")"
+assert_eq "catalog: its two parts reassemble it" 700000 "$({ call "${VW[@]}" "$U/api/catalog?part=0&hash=h2" | jq -r .b64 | base64 -d; call "${VW[@]}" "$U/api/catalog?part=1&hash=h2" | jq -r .b64 | base64 -d; } | jq -r '.pad | length')"
+mv "$W/data.small" "$W/catalog/data.json"
 assert "a picture under thumbs" '.uri | startswith("data:image/jpeg;base64,")' "$(call "${VW[@]}" "$U/api/images/r0")"
 assert_eq "a picture outside the roots: refused" 404 "$(code "${VW[@]}" "$U/api/images/r1")"
 assert_eq "a link out of the roots: refused" 404 "$(code "${VW[@]}" "$U/api/images/r2")"

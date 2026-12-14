@@ -7,6 +7,20 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 4.1.2 — 2026-12-14
+
+**Upgrade:**
+1. `bash "$HOME/scripts/dashboard-service.sh" restart`, then rebuild and republish the catalog page
+   ([catalog.md](docs/catalog.md) → Build and publish): `node scripts/design-findings.mjs merge
+   --noticed-only`, `node scripts/catalog.mjs`, and when `page_changed` publish `work/catalog/live.html`
+   as a revision of `work/catalog/artifact.id` and write `page.hash`. **Fix:** the page could not load
+   once `work/catalog/data.json` passed 1 MiB: the platform's relay refuses one answer over 1 MiB
+   (`response-too-large`), so the page showed *Can't reach Quality Inspector right now. Retrying…* for
+   the size of a correct answer. `GET /api/catalog` now also answers `?parts=1` (`{hash, parts, bytes}`)
+   and `?part=<k>&hash=<h>` (one 512 KiB part as base64), which the page reassembles; a request with
+   neither still gets the whole data in one answer for a page of an older definition
+   ([docs/catalog.md](docs/catalog.md) → The server). No new configuration.
+
 ## 4.1.1 — 2026-12-07
 
 **Upgrade:**
