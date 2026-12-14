@@ -740,6 +740,17 @@ echo '{"run":{"results":[{"tags":["issue-42","ac-1"],"status":"failed","attempts
 node "$SCRIPTS/catalog.mjs" >/dev/null; data="$(page_data)"
 assert "a run by hand shows its suite run's steps; a check whose suite run is gone says so" '[.runs[] | select(.type == "rerun" and .label == "rerun-issue-42-c3-1600")][0].rep.results
   | (.["issue-42/AC-1"].c | .st == "failed" and (.steps | length) == 3 and (.err | test("the name stays old"))) and .["issue-42/AC-2"].c.st == "missing" and .["issue-42/AC-1"].b == null' "$data"
+# The evidence kept (docs/catalog.md): the steps and screenshots stay on the page when the media sweep took the
+# suite run; a suite run of the same label that began after the run's record is a later run's, never its evidence.
+ls "$W/catalog/evidence" | grep -qx 'rerun-issue-42-c3-1600-1--20261014T160002Z.json' || { echo "  the evidence of a run by hand is not kept"; FAILED=1; }
+rm -rf "$W/suite/.e2e/runs/rerun-issue-42-c3-1600-1"
+node "$SCRIPTS/catalog.mjs" >/dev/null
+kept='[.runs[] | select(.type == "rerun" and .label == "rerun-issue-42-c3-1600")][0].rep.results["issue-42/AC-1"].c'
+assert "the suite run gone: its steps from the evidence kept, without a video" "$kept"' | .st == "failed" and (.steps | length) == 3 and .kept == true and .video == null' "$(page_data)"
+mkdir -p "$W/suite/.e2e/runs/rerun-issue-42-c3-1600-1"
+echo '{"run":{"results":[{"tags":["issue-42","ac-1"],"status":"passed","attempts":[{"startedAt":"2026-10-15T09:00:00Z","steps":[{"api":"app.open","label":"/projects","status":"passed"}]}]}]}}' > "$W/suite/.e2e/runs/rerun-issue-42-c3-1600-1/report.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null
+assert "a later suite run of the same label is not this run's evidence" "$kept"' | .st == "failed" and (.steps | length) == 3 and .kept == true' "$(page_data)"
 rm -rf "$W/suite/.e2e/runs/rerun-issue-42-c3-1600-1"
 assert "the runs of one command by hand: one run, both checks, the last time, the refs as its scope" '([.runs[] | select(.type == "rerun" and (.label // "" | startswith("rerun-issue-42-c3-1600")))] | length == 1 and (.[0] | .utc == "2026-10-14T16:00:02Z" and .verdict == "failed" and .scope == "#42 AC-1, #42 AC-2" and .trigger.why == "run #42 AC-1, #42 AC-2" and ([.entries[].key] == ["issue-42/AC-1","issue-42/AC-2"])))
   and ([.runs[] | select(.type == "rerun" and .label == "rerun-issue-42-c3-1400")] | length == 1)
@@ -969,6 +980,11 @@ assert "problems: one model in the data, with its number, owner, state and check
   and (.id | test("^F-[0-9]+$")) and (.key | test("^[0-9a-f]{16}$")) and (.keys | index("Restore does nothing|/projects")) != null and .checks == [{"key":"issue-55/AC-2","state":"shows"}] and (.suspects | length) == 2)' "$data"
 assert "a start failure is one problem by its stage, the operator's" '[.problems[] | select(.env)] | length == 1 and (.[0] | .title == "The product could not start" and .stage == "up" and .cause == "environment" and .owner == "operator" and .tried != null)' "$data"
 assert "the static data carries the dismissed problems" '.problems_dismissed == []' "$data"
+# The suite runs of an open problem's runs: listed for the media sweep, so its video stays at the finding.
+jq '.candidate_run = "issue-55-cand"' "$W/issues/55/verdicts-h55-c6.json" > "$W/v.tmp" && mv "$W/v.tmp" "$W/issues/55/verdicts-h55-c6.json"
+node "$SCRIPTS/catalog.mjs" >/dev/null
+grep -qx 'issue-55-cand' "$W/catalog/keep-runs.txt" || { echo "  the suite run of an open problem is not kept from the media sweep"; FAILED=1; }
+jq 'del(.candidate_run)' "$W/issues/55/verdicts-h55-c6.json" > "$W/v.tmp" && mv "$W/v.tmp" "$W/issues/55/verdicts-h55-c6.json"
 export ID55="$(jq -r '.problems[] | select(.about == ["#55 AC-2"]) | .id' <<<"$data")" KEY55="$(jq -r '.problems[] | select(.about == ["#55 AC-2"]) | .key' <<<"$data")"
 # A reworded title and where: the same problem, the same number.
 jq '.analysis.problems[1].title = "Restoring a project has no effect" | .analysis.problems[1].where = "/archive"' "$W/issues/55/verdicts-h55-c6.json" > "$W/v.tmp" && mv "$W/v.tmp" "$W/issues/55/verdicts-h55-c6.json"

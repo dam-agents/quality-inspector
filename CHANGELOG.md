@@ -7,6 +7,24 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 4.2.0 — 2026-12-14
+
+**Upgrade:**
+1. `bash "$HOME/scripts/dashboard-service.sh" restart`, then rebuild and republish the catalog page
+   ([catalog.md](docs/catalog.md) → Build and publish): `node scripts/catalog.mjs`, and when `page_changed`
+   publish `work/catalog/live.html` as a revision of `work/catalog/artifact.id` and write `page.hash`.
+   **Behaviour change — the evidence stays:** the catalog now keeps each run's steps and screenshots in
+   `work/catalog/evidence/` (with their thumbnails), so a problem keeps its pictures after the daily media
+   sweep deleted the suite run; it writes `work/catalog/keep-runs.txt`, the suite runs of the open
+   problems, which the media sweep keeps past `media_retention_days` (their video too). A suite run whose
+   label a later run reused is no longer shown as an older run's evidence. A run whose suite run was deleted
+   before this version keeps no pictures: its page says so and links its report. **Dashboard:** a problem's
+   page tells what happened, why and what to do in sentences, the facts folded under them; a step reads its
+   whole locator (the control, where it is, where the click went); a failed check says what the product did
+   not do; *Keep it as it is* closes a proposal at once (but a superseded test and a step-in, which stay
+   jobs); the × of a list filter shows every row again; a picture or a video closes with its × or a click
+   beside it. No new configuration.
+
 ## 4.1.2 — 2026-12-14
 
 **Upgrade:**

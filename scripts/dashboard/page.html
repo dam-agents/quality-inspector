@@ -1744,6 +1744,8 @@
   .qi-fail { display: grid; gap: 12px; margin: 8px 0 12px; max-width: 760px; } .qi-fail.two { grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); max-width: none; }
   .qi-fail figure { margin: 0; display: grid; gap: 0; align-content: start; }
   .qi-fail .qi-thumb { aspect-ratio: auto; max-height: 560px; border-radius: var(--r-md) var(--r-md) 0 0; } .qi-fail .qi-thumb img { object-fit: contain; height: auto; }
+  p.qi-say { display: block; max-width: var(--measure); line-height: 1.6; margin: 4px 0 12px; } .qi-say q, .qi-say { text-wrap: pretty; }
+  .qi-fail .qi-thumb.qi-nopic { min-height: 96px; padding: 16px; gap: 8px; flex-wrap: wrap; text-align: center; font-size: var(--fs-meta); border-style: dashed; } .qi-fail .qi-thumb.qi-nopic a { color: var(--accent); }
   .qi-fail .qi-thumb.fail { border: 2px solid var(--closed); box-shadow: none; } .qi-fail .ok .qi-thumb { border: 2px solid var(--approved); }
   .qi-fail figcaption { padding: 8px 12px; border-radius: 0 0 var(--r-md) var(--r-md); background: var(--closed-soft); display: grid; gap: 4px; }
   .qi-fail .ok figcaption { background: var(--approved-soft); } .qi-fail figure > figcaption:only-child { border-radius: var(--r-md); }
@@ -1928,7 +1930,11 @@
   dialog.qi-shotdlg { width: min(1200px, calc(100% - 32px)); }
   .qi-shotdlg figure { margin: 0; display: grid; gap: 8px; } .qi-shotdlg img { width: 100%; border: 1px solid var(--line); border-radius: var(--r-md); }
   .qi-shotdlg figcaption { font-size: var(--fs-meta); color: var(--muted); }
-  .qi-shotdlg video { width: 100%; aspect-ratio: 16 / 10; border-radius: var(--r-md); background: #000; }
+  .qi-shotdlg video { width: 100%; aspect-ratio: 16 / 10; max-height: calc(100vh - 200px); object-fit: contain; border-radius: var(--r-md); background: #000; }
+  /* A picture or a video at its full size closes from its top right corner too, and with a click beside it. */
+  .qi-shotdlg form { position: relative; padding-top: 44px; }
+  .qi-dlgx { position: absolute; top: 8px; right: 12px; width: 32px; height: 32px; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); color: var(--ink); font-size: 20px; line-height: 1; cursor: pointer; }
+  .qi-dlgx:hover { background: var(--soft); } .qi-dlgx:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   .qi-shotdlg .k { margin: 0; }
   .qi-shotgrid { display: grid; gap: 16px; } dialog.qi-shotdlg.has-why { width: min(1440px, calc(100% - 32px)); }
   .qi-shotdlg.has-why .qi-shotgrid { grid-template-columns: minmax(0, 1fr) 300px; align-items: start; }
@@ -1986,7 +1992,7 @@
   .qi-bar { display: flex; width: 100%; height: 4px; margin-top: 6px; border-radius: 999px; overflow: hidden; background: var(--soft); }
   .qi-bar i { display: block; height: 100%; } .qi-bar i.pass { background: var(--approved); } .qi-bar i.look { background: var(--waiting); }
   .qi-tile.still { cursor: default; } .qi-tile .n small { font-size: var(--fs-ui); color: var(--muted); font-weight: 500; }
-  .qi-note { max-width: 900px; margin: 0 auto 16px; font-size: var(--fs-meta); color: var(--muted); }
+  .qi-note { max-width: 900px; margin: 0 0 16px; font-size: var(--fs-meta); color: var(--muted); }
   .qi-set { display: flex; align-items: center; justify-content: space-between; gap: 8px 16px; flex-wrap: wrap; padding: 12px 0; border-bottom: 1px solid var(--line); }
   .qi-set:last-child { border-bottom: 0; } .qi-set > div:first-child { display: grid; gap: 2px; min-width: 0; }
   .qi-set-in { display: inline-flex; gap: 8px; align-items: center; } .qi-set-in input { width: auto; padding: 4px 8px; height: 26px; font-size: var(--fs-meta); }
@@ -2140,11 +2146,11 @@
 </dialog>
 
 <dialog id="shot-dialog" class="qi-shotdlg">
-  <form method="dialog"><div class="qi-shotgrid"><figure><span class="qi-shotbox"><img id="shot-img" alt="" /><span id="shot-frames"></span></span><figcaption id="shot-cap"></figcaption></figure><aside id="shot-why" class="qi-shotwhy" hidden></aside></div><div class="actions"><button type="button" class="btn" data-close="cancel">Close</button></div></form>
+  <form method="dialog"><button type="button" class="qi-dlgx" data-close="cancel" aria-label="Close" title="Close (Esc, or a click beside it)">×</button><div class="qi-shotgrid"><figure><span class="qi-shotbox"><img id="shot-img" alt="" /><span id="shot-frames"></span></span><figcaption id="shot-cap"></figcaption></figure><aside id="shot-why" class="qi-shotwhy" hidden></aside></div><div class="actions"><button type="button" class="btn" data-close="cancel">Close</button></div></form>
 </dialog>
 
 <dialog id="video-dialog" class="qi-shotdlg">
-  <form method="dialog"><div class="qi-shotgrid"><figure><video id="video-player" controls playsinline preload="auto"></video><div id="video-rail" class="qi-vrail" aria-hidden="true" hidden></div><p class="k" id="video-load" hidden></p><figcaption id="video-cap"></figcaption></figure><aside id="video-steps" class="qi-vsteps" hidden></aside></div><div class="actions"><button type="button" class="btn" data-close="cancel">Close</button></div></form>
+  <form method="dialog"><button type="button" class="qi-dlgx" data-close="cancel" aria-label="Close" title="Close (Esc, or a click beside it)">×</button><div class="qi-shotgrid"><figure><video id="video-player" controls playsinline preload="auto"></video><div id="video-rail" class="qi-vrail" aria-hidden="true" hidden></div><p class="k" id="video-load" hidden></p><figcaption id="video-cap"></figcaption></figure><aside id="video-steps" class="qi-vsteps" hidden></aside></div><div class="actions"><button type="button" class="btn" data-close="cancel">Close</button></div></form>
 </dialog>
 
 <dialog id="confirm-dialog">
@@ -2601,6 +2607,8 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   function applyRowFilter() {
     const list = $("#list");
     list.querySelector(".pf-bar")?.remove();
+    // The rows are kept from one drawing to the next: a row the filter hid shows again when it ends.
+    for (const r of list.querySelectorAll(".row.item[hidden]")) r.hidden = false;
     if (!pfOn()) return;
     let shown = 0;
     for (const r of list.querySelectorAll(".row.item")) {
@@ -3371,7 +3379,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
       + (x.video ? `<div>${videoBtn(x, name, title, build)}</div>` : "")
       + (walkable(x) ? walkList(x, { stepAt, span }) : x.shots?.length ? `<div class="qi-shots">${x.shots.map((sh) => `<figure>${shotBtn(sh)}<figcaption>${esc(sh.cap)}</figcaption></figure>`).join("")}</div>` : "")
       + (walkable(x) ? "" : timeHtml(x, span))
-      + (walkable(x) ? "" : x.steps?.length ? `<details class="qi-steplist"${failed ? " open" : ""}><summary>Steps · ${x.steps.length + (x.more || 0)}</summary><ol>${x.steps.map(([api, label, st, ms], n) => `<li data-n="${n}" class="${st === "failed" || st === "timed-out" ? "bad" : ""}"><span class="wl">${stepLine(api, label)}</span><span class="k">${esc(ST_WORD[st]?.[0] || "")}${ms != null ? ` · ${esc(secs(ms))}` : ""}</span></li>`).join("")}${x.more ? `<li class="k">… ${x.more} more steps in the full report</li>` : ""}</ol></details>` : "")
+      + (walkable(x) ? "" : x.steps?.length ? `<details class="qi-steplist"${failed ? " open" : ""}><summary>Steps · ${x.steps.length + (x.more || 0)}</summary><ol>${x.steps.map(([api, label, st, ms], n) => `<li data-n="${n}" class="${st === "failed" || st === "timed-out" ? "bad" : ""}"><span class="wl">${stepLine(api, label, st === "failed" || st === "timed-out")}</span><span class="k">${esc(ST_WORD[st]?.[0] || "")}${ms != null ? ` · ${esc(secs(ms))}` : ""}</span></li>`).join("")}${x.more ? `<li class="k">… ${x.more} more steps in the full report</li>` : ""}</ol></details>` : "")
       + `</div>`;
   }
   // What happened, step by step (docs/dashboard-page.md → The walk): each step the test did, in order,
@@ -3404,6 +3412,23 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const args = l.slice(from, k - 1).trim();
     if (m[1] === "Role") { const r = /^["']([a-z]+)["']\s*(?:,\s*(?:\{\s*)?name:\s*(.+?)\s*\}?)?$/s.exec(args); return r ? { by: "Role", role: r[1], name: r[2] ? nameWords(r[2]) : "" } : null; }
     return { by: m[1], name: nameWords(args.replace(/,\s*\{.*\}$/s, "")) }; };
+  // A locator chain (`a >> b >> c`), split at " >> " outside quotes: the last part is the control, the parts
+  // before it where it is, innermost first; a part's filter({ hasText: "…" }) names it. " at (x, y)" is where
+  // in the control the click went, in pixels from its top-left corner.
+  const chainParts = (l) => { const out = []; let q = null, from = 0;
+    for (let k = 0; k < l.length; k++) { const ch = l[k]; if (q) { if (ch === "\\") k++; else if (ch === q) q = null; } else if (ch === '"' || ch === "'") q = ch; else if (l.startsWith(" >> ", k)) { out.push(l.slice(from, k)); from = k + 4; k += 3; } }
+    out.push(l.slice(from)); return out; };
+  const thingOf = (loc) => { const has = loc.has ? (loc.name ? ` with “${loc.has}”` : ` “${loc.has}”`) : "";
+    return (loc.role ? `the ${ROLE_WORD[loc.role] || loc.role}${loc.name ? ` “${loc.name}”` : ""}` : loc.by === "Text" ? `the text “${loc.name}”`
+      : loc.by === "Label" || loc.by === "Placeholder" ? `the field “${loc.name}”` : loc.by === "TestId" ? `the ${loc.name.replace(/[-_]+/g, " ").trim()}` : `“${loc.name}”`) + has; };
+  function parseChain(l) {
+    const parts = chainParts(String(l)).map((x) => { const loc = parseLoc(x); if (!loc) return null;
+      const f = /\.filter\(\{\s*hasText:\s*(?:"((?:\\.|[^"\\])*)"|(\/(?:\\.|[^/\\])+\/[a-z]*))/.exec(x); if (f) loc.has = nameWords(f[1] ?? f[2]); return loc; }).filter(Boolean);
+    if (!parts.length) return null;
+    const at = /\sat \((\d+)(?:,\s*(\d+))?/.exec(String(l));
+    return { ...parts.at(-1), within: parts.slice(0, -1).reverse().map(thingOf), at: at ? [+at[1], at[2] != null ? +at[2] : null] : null };
+  }
+  const atWords = (at) => (!at ? "" : at[1] != null ? ` at ${at[0]} × ${at[1]} px from its top-left corner` : ` at ${at[0]} px from its left edge`);
   const ACTS = { click: ["Clicks", "click"], dblclick: ["Double-clicks", "double-click"], fill: ["Types into", "type into"], type: ["Types into", "type into"], presssequentially: ["Types into", "type into"],
     press: ["Presses a key in", "press a key in"], check: ["Ticks", "tick"], uncheck: ["Clears", "clear"], selectoption: ["Chooses an option in", "choose an option in"], hover: ["Points at", "point at"],
     focus: ["Goes to", "go to"], setinputfiles: ["Adds a file to", "add a file to"], clear: ["Clears", "clear"], tap: ["Taps", "tap"] };
@@ -3415,22 +3440,27 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     if (a === "app.screenshot") return { who: "tester", text: `Takes a picture of the screen${l.replace(/^[A-Z]{2}-\d+:\s*/, "") ? `: ${l.replace(/^[A-Z]{2}-\d+:\s*/, "")}` : ""}`, tech };
     if (/^(\/|https?:)/.test(l) && !/getBy/.test(l)) { const page = stepWords(a, l).replace(/^https?:\/\/[^/]+/, "") || "/";
       return { who: "tester", text: page === "/" ? "Opens the home page" : `Opens the page ${page}`, tech, fail: `The page ${page} did not open` }; }
-    const loc = parseLoc(l);
+    const loc = parseChain(l);
     if (!loc) return { who: /expect|assert|waitfor|^to[a-z]/i.test(verb) ? "product" : "tester", text: l, tech };
-    const thing = loc.role ? `the ${ROLE_WORD[loc.role] || loc.role}${loc.name ? ` “${loc.name}”` : ""}` : loc.by === "Text" ? `the text “${loc.name}”`
-      : loc.by === "Label" || loc.by === "Placeholder" ? `the field “${loc.name}”` : `“${loc.name}”`;
+    const thing = thingOf(loc), where = loc.within.length ? `in ${loc.within.join(", in ")}` : "";
     const state = ((/→\s*(.+)$/.exec(l) || [])[1] || "").trim().toLowerCase();
     if (state || /^(expect|to[a-z]+|waitfor|isvisible)$/.test(verb)) {
       const hide = /hidden|not|detached/.test(state || verb), txt = /text|value/.test(state), on = /enabled/.test(state), off = /disabled/.test(state);
+      // A count check: its label does not say the count (none, after a dialog closed; or some), so the words do not guess it.
+      if (verb === "tohavecount") return { who: "product", text: `${P} shows ${thing} as many times as the test expects`, where, tech, fail: `${P} did not show ${thing} as many times as the test expects` };
       const text = hide ? `${P} hides ${thing}` : txt ? `${P} shows ${thing} with the expected text` : on ? `${P} lets you use ${thing}` : off ? `${P} does not let you use ${thing}` : `${P} shows ${thing}`;
-      return { who: "product", text, tech, fail: hide ? `${P} did not hide ${thing}` : `${P} did not show ${thing}` }; }
+      return { who: "product", text, where, tech, fail: hide ? `${P} did not hide ${thing}` : `${P} did not show ${thing}` }; }
     const act = ACTS[verb] || (loc.by === "Text" && !loc.role ? null : FIELDS.has(loc.role) || loc.by === "Label" || loc.by === "Placeholder" ? ACTS.fill : ACTS.click);
-    if (!act) return { who: "product", text: `${P} shows ${thing}`, tech, fail: `${P} did not show ${thing}` };
-    return { who: "tester", text: `${act[0]} ${thing}`, tech, fail: `The tester could not ${act[1]} ${thing}: ${P} did not show it` };
+    if (!act) return { who: "product", text: `${P} shows ${thing}`, where, tech, fail: `${P} did not show ${thing}` };
+    return { who: "tester", text: `${act[0]} ${thing}${atWords(loc.at)}`, where, tech, fail: `The tester could not ${act[1]} ${thing}: ${P} did not show it` };
   }
   const WHO = { tester: ["Tester", "Quality Inspector did this step"], product: ["", "The product answered: this step checks what it shows"] };
   const whoChip = (who) => { const [w, tip] = WHO[who] || WHO.tester; return `<span class="who" data-who="${who}" title="${esc(tip)}">${esc(w || productName())}</span>`; };
-  const stepLine = (api, label) => { const s = stepSay(api, label); return `${whoChip(s.who)}<span class="say" title="${esc(s.tech)}">${esc(s.text)}</span>`; };
+  // `bad`: the step failed — a check of the product then says what the product did not do.
+  const failSay = (s) => (s.who === "product" && s.fail ? s.fail : s.text);
+  const stepLine = (api, label, bad = false) => { const s = stepSay(api, label); return `${whoChip(s.who)}<span class="say" title="${esc(s.tech)}">${esc(bad ? failSay(s) : s.text)}${s.where ? `<span class="k"> · ${esc(s.where)}</span>` : ""}</span>`; };
+  // A step in full words: what was done, and where (the control's place, from its locator).
+  const stepFull = (s) => `${s.text}${s.where ? ` · ${s.where}` : ""}`;
   const walkable = (x) => (x?.steps || []).length && (x.shots || []).length && x.shots.every((sh) => Number.isInteger(sh.at));
   function walkList(x, ctx = null) {
     const byAt = new Map(); for (const sh of x.shots || []) (byAt.get(sh.at) || byAt.set(sh.at, []).get(sh.at)).push(sh);
@@ -3438,7 +3468,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const legend = `<p class="qi-who-key k">${whoChip("tester")} what the test did · ${whoChip("product")} what ${esc(productName() === "The product" ? "the product" : productName())} showed · hold the pointer on a step for its technical form</p>`;
     return timeHtml(x, ctx?.span || 0) + legend + `<ol class="qi-walk">${(x.steps || []).map(([api, label, st, ms], n) => { const pics = byAt.get(n) || [], say = stepSay(api, label);
       const shotCtx = (sh) => sh.fail || sh.frame ? { wrong: ctx?.wrong || (sh.frame?.saw ?? ""), expected: ctx?.expected, where: ctx?.where, step: `Step ${n + 1} · ${say.text}`, nobox: sh.fail && !sh.frame && /getBy/.test(String(label)) ? "1" : "" } : null;
-      return `<li data-n="${n}" class="${bad(st) ? "bad" : ""}${pics.length ? " pic" : ""}${ctx?.stepAt === n + 1 ? " stepin" : ""}" data-who="${say.who}"><span class="wn">${n + 1}</span><div class="wb"><div class="wl">${stepLine(api, label)}${ctx?.stepAt === n + 1 ? `<span class="chip tag stepin" title="The test stopped at this step; Quality Inspector stepped in, and the test went on">Stepped in here</span>` : ""}${bad(st) ? stw("fail", ST_WORD[st][0]) : ""}${ms != null ? `<span class="k">${esc(secs(ms))}</span>` : ""}</div>`
+      return `<li data-n="${n}" class="${bad(st) ? "bad" : ""}${pics.length ? " pic" : ""}${ctx?.stepAt === n + 1 ? " stepin" : ""}" data-who="${say.who}"><span class="wn">${n + 1}</span><div class="wb"><div class="wl">${stepLine(api, label, bad(st))}${ctx?.stepAt === n + 1 ? `<span class="chip tag stepin" title="The test stopped at this step; Quality Inspector stepped in, and the test went on">Stepped in here</span>` : ""}${bad(st) ? stw("fail", ST_WORD[st][0]) : ""}${ms != null ? `<span class="k">${esc(secs(ms))}</span>` : ""}</div>`
         + (pics.length ? `<div class="wp">${pics.map((sh) => `<figure>${shotBtn(sh, sh.fail ? " fail" : "", shotCtx(sh))}<figcaption>${esc(sh.cap)}</figcaption></figure>`).join("")}</div>` : "") + `</div></li>`; }).join("")}`
       + (x.more ? `<li class="k"><span class="wn">…</span><div>${x.more} more steps in the full report</div></li>` : "") + `</ol>`;
   }
@@ -3508,7 +3538,8 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   // What the agent expected and what was there instead (docs/reporting.md → `expected` and `wrong`); a run
   // without its words: the criterion's Then and the step that failed.
   // `stepExp`: the walk stopped before its check, so what was expected is the failed step's, not the criterion's.
-  const wrongHtml = (expected, wrong, why = "", step = "", code = "", stepExp = false) => `<dl class="qi-gwt qi-wrong">${expected ? (stepExp ? `<dt title="What the step that failed waited for: the test stopped there, before its check">The step expected</dt>` : `<dt title="What the criterion asks for: the issue's or the scenario's words">Expected</dt>`) + `<dd>${esc(expected)}</dd>` : ""}${wrong || !why ? `<dt title="What the run saw on the screen">Instead</dt><dd>${wrong ? esc(wrong) : `<span class="k">Not described: the run kept only its result</span>`}</dd>` : ""}${why && why !== wrong ? `<dt title="The agent's note on this result">Why</dt><dd>${esc(why)}</dd>` : ""}${step ? `<dt title="The step of the run that failed: the steps are below">Failed at</dt><dd>${esc(step)}</dd>` : ""}${code ? `<dt title="The line of the test that did this step, found by its words: the test's code is below">In the test</dt><dd>${code}</dd>` : ""}</dl>`;
+  // `after`: the tester's last action before a failed check — what made the product answer.
+  const wrongHtml = (expected, wrong, why = "", step = "", code = "", stepExp = false, after = "") => `<dl class="qi-gwt qi-wrong">${expected ? (stepExp ? `<dt title="What the step that failed waited for: the test stopped there, before its check">The step expected</dt>` : `<dt title="What the criterion asks for: the issue's or the scenario's words">Expected</dt>`) + `<dd>${esc(expected)}</dd>` : ""}${wrong || !why ? `<dt title="What the run saw on the screen">Instead</dt><dd>${wrong ? esc(wrong) : `<span class="k">Not described: the run kept only its result</span>`}</dd>` : ""}${why && why !== wrong ? `<dt title="The agent's note on this result">Why</dt><dd>${esc(why)}</dd>` : ""}${after ? `<dt title="What the tester did last before the check that failed">Right after</dt><dd>${esc(after)}</dd>` : ""}${step ? `<dt title="The step of the run that failed: the steps are below">Failed at</dt><dd>${esc(step)}</dd>` : ""}${code ? `<dt title="The line of the test that did this step, found by its words: the test's code is below">In the test</dt><dd>${code}</dd>` : ""}</dl>`;
   function wrongOf(i, e, x, newest, r = null) {
     if (newest && i?.marked === "agent" && i.mark_saw) return i.mark_saw;
     if (e?.wrong) return e.wrong;
@@ -3569,7 +3600,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   // A step's words that its line of code names: the picture's, the page's or the sentence's own words, else the locator's name, else its first quoted word.
   const stepToken = (s) => { const l = String(s?.[1] || ""); if (!l) return "";
     if (/^(app\.screenshot|app\.open|agent\.act|agent\.assert)$/.test(s[0])) return l.replace(/\s*\[mark [^\]]*\]$/, "");
-    const nm = /name: (?:"((?:\\.|[^"\\])*)"|(\/(?:\\.|[^/\\])+\/[a-z]*))/.exec(l); if (nm) return nm[1] ?? nm[2];
+    const nm = [...l.matchAll(/name: (?:"((?:\\.|[^"\\])*)"|(\/(?:\\.|[^/\\])+\/[a-z]*))/g)].at(-1); if (nm) return nm[1] ?? nm[2];
     const q = /"((?:\\.|[^"\\])*)"/.exec(l); return q ? q[1] : ""; };
   // The line of step n (0-based in the code, -1 when not found), found by its words: the steps before it go
   // down the code, each to the next line that names its words (a step of a helper names none and is passed
@@ -3610,27 +3641,40 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     // the page says what that step waited for, never the criterion's Then beside it — this run did not check it.
     // An action that failed on the way expected nothing of the product: "Failed at" names it alone.
     const unreached = x?.st === "not-reached" && !!fst, waited = unreached && /^(expect\b|agent\.assert$)/.test(String(fst[0] || ""));
-    const ctx = { wrong, expected: unreached ? (waited ? stepSay(fst[0], fst[1]).text : "") : e?.expected || i.then || "", stepexp: unreached ? "1" : "", stepAt: e?.intervened?.at || null, where, step: fst ? `Step ${n + 1} · ${stepSay(fst[0], fst[1]).text}` : "", nobox: !marked && !now?.frame && /getBy/.test(String(fst?.[1] || "")) ? "1" : "" };
-    const pic = (sh, cls) => shotBtn(sh, cls, cls ? ctx : null);
     const exp = [i.given && ["Given", i.given], i.when && ["When", i.when], i.then && ["Then", i.then]].filter(Boolean);
+    const ctx = { wrong, expected: unreached ? (waited ? stepSay(fst[0], fst[1]).text : "") : e?.expected || i.then || "", stepexp: unreached ? "1" : "", stepAt: e?.intervened?.at || null, where, step: fst ? `Step ${n + 1} · ${stepFull({ ...stepSay(fst[0], fst[1]), text: failSay(stepSay(fst[0], fst[1])) })}` : "", nobox: !marked && !now?.frame && /getBy/.test(String(fst?.[1] || "")) ? "1" : "" };
+    // A failed check judges what the tester's last action made the product show: that action, beside it.
+    let afterN = -1; if (fst && stepSay(fst[0], fst[1]).who === "product") for (let k = n - 1; k >= 0 && afterN < 0; k--) { const st = x.steps[k]; if (st[0] !== "app.screenshot" && stepSay(st[0], st[1]).who === "tester") afterN = k; }
+    const after = afterN >= 0 ? `Step ${afterN + 1} · ${stepFull(stepSay(x.steps[afterN][0], x.steps[afterN][1]))}` : "";
+    // The criterion's Then is in the box under it: the same words are not said twice.
+    const norm = (t) => String(t || "").toLowerCase().replace(/[.\s]+$/, "").trim();
+    const shown = exp.length && !noGwt && !unreached && norm(ctx.expected) === norm(i.then) ? "" : ctx.expected;
+    // No picture of the failure: why, said where the picture would be.
+    const gone = x?.st === "missing" || (x && !(x.shots || []).some((y) => y.img) && x.kept);
+    const noPic = !now && got ? `<div class="qi-thumb none qi-nopic">${gone ? `The screenshots and the video of this run are no longer kept.${safeUrl(got.r?.report) ? ` <a href="${safeUrl(got.r.report)}" target="_blank" rel="noopener noreferrer">The report of ${esc(got.r.id || "the run")} keeps them ↗</a>` : ""}` : x?.st === "no-test" ? "No test of this criterion ran: no picture." : (x?.shots || []).length ? "The screenshots of this run do not fit on this page: the report has them." : "This run kept no picture of the screen."}</div>` : "";
+    const pic = (sh, cls) => shotBtn(sh, cls, cls ? ctx : null);
     const vid = x?.video && got?.r ? `<p class="qi-res-links">${videoBtn(x, i.name || i.id, `report ${got.r.id || ""}`.trim(), got.r.build, n)}</p>` : "";
     const pics = now || wrong || why ? `<div class="qi-fail${ok?.sh && now ? " two" : ""}">`
-      + `<figure class="now">${now ? pic(now, " fail") : ""}<figcaption><h4>What is wrong</h4>${wrongHtml(ctx.expected, wrong, why, ctx.step && x?.steps ? ctx.step.replace(/^Step (\d+)/, `Step $1 of ${x.steps.length + (x.more || 0)}`) : "", code, unreached)}${unreached && i.then ? `<p class="k">The test stopped before its check: this run did not check “${esc(i.then)}”.</p>` : ""}${frame ? `<p class="k"><span class="mk" data-by="${esc(i.marked)}"></span>${frame}</p>` : ""}`
+      + `<figure class="now">${now ? pic(now, " fail") : noPic}<figcaption><h4>What is wrong</h4>${wrongHtml(shown, wrong, why, ctx.step && x?.steps ? ctx.step.replace(/^Step (\d+)/, `Step $1 of ${x.steps.length + (x.more || 0)}`) : "", code, unreached, after)}${unreached && i.then ? `<p class="k">The test stopped before its check: this run did not check “${esc(i.then)}”.</p>` : ""}${frame ? `<p class="k"><span class="mk" data-by="${esc(i.marked)}"></span>${frame}</p>` : ""}`
       + `${before ? `<p class="k">The run kept no picture of step ${n + 1}, where it failed: this picture is of step ${fs.at + 1}, before it.</p>` : ""}${ok?.none && now ? `<p class="k">${ok.none}</p>` : ""}${vid}</figcaption></figure>`
       + (ok?.sh && now ? `<figure class="ok">${pic({ img: ok.sh.img, cap: `${testLabel(i)} — how it should look` }, "")}<figcaption><h4>How it should look</h4><p class="k">${ok.from}.</p></figcaption></figure>` : "")
       + `</div>` : "";
     const gwt = exp.length && !noGwt ? `<div class="qi-exp"><h4>${unreached ? "The check it did not reach" : "Expected"}</h4><dl class="qi-gwt">${exp.map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl></div>` : "";
     return pics + gwt;
   }
-  // The steps, folded: their count, the step that failed, and the report they come from.
+  // The steps, folded: their count and the step that failed. The report they come from is said only when it
+  // is not the one the page names already (`ctx.run`). A side whose steps are no longer kept has no fold.
   function stepsFold(i, got, why, ctx = null) {
     const note = why ? `<p class="qi-note"><b>The agent's note:</b> ${esc(why)}</p>` : "";
-    if (!got) return note ? `<details class="qi-fold"><summary>The agent's note</summary>${note}</details>` : "";
+    const alone = note ? `<details class="qi-fold"><summary>The agent's note</summary>${note}</details>` : "";
+    if (!got) return alone;
     const x = got.x, n = failAt(x), all = (x?.steps || []).length + (x?.more || 0);
+    if (!x || ["missing", "no-test"].includes(x.st) || !all) return alone;
     const body = walkable(x) ? walkList(x, ctx) : sideHtml(x, "New build", got.r.build, i.name);
-    if (!body) return note ? `<details class="qi-fold"><summary>The agent's note</summary>${note}</details>` : "";
-    return `<details class="qi-fold"${ctx?.open ? " open" : ""}><summary>${all ? `All ${all} steps` : "The steps"}${n >= 0 ? ` · step ${n + 1} failed` : ""}<span class="k"> · report ${esc(got.r.id)}, build ${esc(got.r.build || "?")}</span></summary>`
-      + `${note}<p class="k">From <button class="anchor" data-goto="runs" data-item="${esc(`${got.r.id}@${i.key}`)}">report ${esc(got.r.id)}</button>, build ${buildA(got.r.build)}</p>${body}</details>`;
+    if (!body) return alone;
+    const own = ctx?.run && ctx.run === got.r;
+    return `<details class="qi-fold"${ctx?.open ? " open" : ""}><summary>${all ? `All ${all} steps` : "The steps"}${n >= 0 ? ` · step ${n + 1} failed` : ""}${own ? "" : `<span class="k"> · report ${esc(got.r.id)}</span>`}</summary>`
+      + `${note}${own ? "" : `<p class="k">From <button class="anchor" data-goto="runs" data-item="${esc(`${got.r.id}@${i.key}`)}">report ${esc(got.r.id)}</button>, build ${buildA(got.r.build)}</p>`}${body}</details>`;
   }
   // A test's newest result with its report on the page: the run, its entry and the new build's side.
   const newestRep = (i, among = runs()) => { for (const r of among) { const res = r.rep?.results?.[i.key], x = res?.c, e = (r.entries || []).find((y) => y.key === i.key); if (x && e) return { r, x, e, res }; } return null; };
@@ -3709,7 +3753,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   const eafHtml = (ev, as, fx) => sect("Evidence", ev) + sect("Assessment", as) + sect("Recommended fix", fx);
   const suspectsHtml = (xs) => ((xs || []).length ? `<ul class="qi-list">${xs.map((x) => `<li>${/^#\d+$/.test(x.ref || "") ? issueA(x.ref.slice(1)) : esc(x.ref || "")}${x.why ? ` — ${esc(x.why)}` : ""}</li>`).join("")}</ul>` : "");
   const betweenHtml = (rb) => (rb ? `It passed on build ${buildA(rb.from)} and fails on build ${buildA(rb.to)}${rb.builds_between == null ? "" : rb.builds_between ? ` · ${esc(String(rb.builds_between))} builds between them were not tested` : " · no build between them"}` : "");
-  const sideWord = (x) => (x ? (x.st === "missing" ? "no steps kept" : x.st === "no-test" ? "no test" : verdictOf(x.st)[0].toLowerCase()) : "");
+  const sideWord = (x) => (x ? (x.st === "missing" ? "its steps and screenshots are no longer kept" : x.st === "no-test" ? "no test" : verdictOf(x.st)[0].toLowerCase()) : "");
   // A check's newest result: its run and its entry (with the sides when the report is on the page).
   const newestEntry = (i) => { const got = newestRep(i); if (got && i.verdict?.utc === got.r.utc) return got;
     const r = runOf(i, i.verdict), e = r && (r.entries || []).find((y) => y.key === i.key); return r && e ? { r, e, res: r.rep?.results?.[i.key] || null } : got; };
@@ -3717,7 +3761,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   // why the baseline stopped, a test the night did not run.
   function resultFacts(i, got, { result = true } = {}) {
     const e = got?.e || {}, r = got?.r, res = got?.res;
-    return [["Criterion", i?.quote || i?.then ? `${i.quote ? `“${esc(i.quote)}”` : ""}${i.quote && i.then ? "<br>" : ""}${i.then ? `<span class="k">Then</span> ${esc(i.then)}` : ""}` : "", "The frozen criterion: the issue's or the scenario's own words"],
+    return [["Criterion", i?.quote ? `“${esc(i.quote)}”` : i?.then ? `<span class="k">Then</span> ${esc(i.then)}` : "", "The frozen criterion: the issue's or the scenario's own words. Given, When and Then are under What is wrong"],
       ["Error at the check", e.error_at_check ? `“${esc(e.error_at_check)}”` : "", "The message on the screen at the check, as the product wrote it"],
       ["Builds", r ? `New build ${buildA(r.build || "?")}${res?.c ? `: ${esc(sideWord(res.c))}` : `: ${esc(verdictOf(e.value)[0].toLowerCase())}`}${r.baseline ? ` · last release ${buildA(r.baseline)}${res?.b ? `: ${esc(sideWord(res.b))}` : ""}` : ""}` : ""],
       ["Last release", e.baseline_blocked_reason ? `The test stopped before its check (${esc(human(e.baseline_blocked_reason))})` : ""],
@@ -3737,6 +3781,33 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
       : factDl([["What repairs it", esc(p?.fix || fw)], ["Whose task", esc(OWNER_WORD[p ? p.owner || fo : fo] || "")]]);
     return `<h4>Evidence</h4>${ev}<h4>Assessment</h4>${as}<h4>Recommended fix</h4>${fx}`;
   }
+  // A problem in sentences (docs/dashboard-page.md → A problem in words): what happened, why, and what to do, as a
+  // person tells it — made of the run's own words and its steps, nothing more. The facts stay under, folded.
+  const sentence = (t) => { const x = String(t || "").trim(); return !x ? "" : /[.!?…][”"]?$/.test(x) ? x : `${x}.`; };
+  const lc1 = (t) => (t ? t[0].toLowerCase() + t.slice(1) : "");
+  const CAUSE_SAY = { product: "Quality Inspector thinks this is a defect in the product", test: "Quality Inspector thinks the test is wrong here, not the product",
+    environment: "Quality Inspector thinks the product did not work in its environment, so nothing was decided" };
+  const CERT_SAY = { high: "The evidence shows this directly.", medium: "This agrees with the evidence, but another reason is possible.", low: "This is only a guess, to examine." };
+  const OWNER_SAY = { product: "This is a task for the product team.", operator: "This is a task for the operator.", profile: "This is a task for the owner of the product profile.", agent: "Quality Inspector does this itself in its next run." };
+  // What the run did, as a story: what was tested and on which build, the criterion's words, the tester's last
+  // action before the failure and what the product did not do. Only what the run kept.
+  function runStory(i, got) {
+    const r = got?.r; if (!r) return "";
+    const n = Number(String(r.ref || "").replace(/^#/, "")), what = r.type === "issue" && n ? `issue ${issueA(n)}` : r.type === "scenario" ? `the scenario ${esc(r.ref || "")}` : r.type === "regression" ? "the nightly tests" : esc((RUN_KIND[r.type] || "a run").toLowerCase());
+    const out = [`On ${esc(day(r.utc))}, Quality Inspector tested ${what} on build ${buildA(r.build || "?")}.`];
+    if (i?.quote) out.push(`The criterion says: “${esc(i.quote)}”`);
+    const x = got.x || got.res?.c, k = failAt(x);
+    if (k >= 0) { const f = stepSay(x.steps[k][0], x.steps[k][1]), all = x.steps.length + (x.more || 0);
+      let a = -1; if (f.who === "product") for (let j = k - 1; j >= 0 && a < 0; j--) { const st = x.steps[j]; if (st[0] !== "app.screenshot" && stepSay(st[0], st[1]).who === "tester") a = j; }
+      const t = a >= 0 ? stepSay(x.steps[a][0], x.steps[a][1]) : null;
+      out.push(t ? `In step ${a + 1} of ${all}, the tester ${esc(lc1(t.text))}${t.where ? ` (${esc(t.where)})` : ""}. Then ${esc(sentence(lc1(failSay(f))))}`
+        : `Step ${k + 1} of ${all} failed: ${esc(sentence(lc1(failSay(f))))}`); }
+    return out.join(" ");
+  }
+  // The last release in words: whether this build brought the problem in.
+  const baseSay = (b) => (!b ? "" : b.st === "passed" ? "On the last release the test passes: this build brought the problem in."
+    : badSt(b.st) ? "The last release fails in the same way: the problem was there before this build."
+    : b.st === "skipped" ? "The test did not run on the last release, so it is not known whether this build brought the problem in." : "");
   function renderProblem(p) {
     const about = probRefs(p), iss = [...new Set(about.map(issueOfRef).filter(Boolean))];
     // The page shows the problem as it is now: the checks that still show it, with their newest results
@@ -3775,22 +3846,27 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
       return `${dot(ns, nw)} <b>${esc(nw)}</b> in ${runA(newer.r, `report ${newer.r.id || ""}`.trim())} · ${esc(RUN_KIND[newer.r.type] || "Run")}, build ${buildA(newer.r.build || "?")} · ${esc(dayWord(newer.r.utc))}`
         + `<br><span class="k">${ns === "pass" ? "The check passes there." : RAW_RUN.has(newer.r.type) ? "A run by hand does not judge a cause: this problem's words are not about that run. Its report shows what it saw." : "That run judged it apart: its report shows what it saw."}</span>`; })() : "";
     const seen = p.first_seen || (firstRun ? { build: firstRun.build, utc: p.first } : null);
-    const evidence = factDl([...(first ? resultFacts(first, got) : []),
+    const facts = factDl([...(first ? resultFacts(first, got) : []),
       ["Where", p.where ? wherePath(p.where) : ""], ["Stage", p.env && p.stage ? esc(p.stage) : ""], ["Tried", p.env && p.tried ? esc(p.tried) : ""],
-      ["First seen", seen ? `build ${buildA(seen.build || "?")}${seen.utc ? ` · ${esc(when(seen.utc))}` : ""}` : ""],
-      ["How often", `${plural(p.runs.length, "run", "runs")} found it${its.length ? ` · ${now.length} of ${its.length} ${its.length === 1 ? "check fails" : "checks fail"} now` : ""}`],
-      ["Newest result", newerLine, "The check's newest result, from a run that is not one of the runs that found this problem"]])
+      ["First seen", seen && p.first_seen && (seen.build !== firstRun?.build || day(seen.utc) !== day(p.first)) ? `build ${buildA(seen.build || "?")}${seen.utc ? ` · ${esc(when(seen.utc))}` : ""}` : "", "Before the first run of this page: an older report names it"],
+      ["How often", `${plural(p.runs.length, "run", "runs")} found it${its.length ? ` · ${now.length} of ${its.length} ${its.length === 1 ? "check fails" : "checks fail"} now` : ""}`]]);
+    const story = [p.what ? esc(sentence(p.what)) : "", first ? runStory(first, got) : ""].filter(Boolean).join(" ");
+    const evidence = (story ? `<p class="lead qi-say">${story}</p>` : "")
+      + (newer ? `<p class="k" title="The check's newest result, from a run that is not one of the runs that found this problem"><b>Newest result:</b> ${newerLine}</p>` : "")
+      + (facts ? `<details class="qi-fold"><summary>All the facts</summary>${facts}</details>` : "")
       + (p.env && (p.evidence || []).length ? `<pre class="qi-log">${esc(p.evidence.join("\n"))}</pre>` : "")
-      + (p.what ? `<p><b>What the run saw:</b> ${esc(p.what)}</p>` : "")
-      + (p.open ? probWalk(p, its.length ? now : about.map(byRef).filter(Boolean), found)
-        : probWalk(p, its.length ? its : about.map(byRef).filter(Boolean), found, true));
+      + (p.open ? probWalk(p, its.length ? now : about.map(byRef).filter(Boolean), found, false, got?.r)
+        : probWalk(p, its.length ? its : about.map(byRef).filter(Boolean), found, true, got?.r));
     const [cw, ctip] = causeWord(p.cause);
-    const assessment = (lastRun ? `<p class="k qi-from">Quality Inspector's judgement from ${runA(lastRun, `report ${lastRun.id || ""}`.trim())}, build ${buildA(lastRun.build || "?")} · ${esc(dayWord(lastRun.utc))}. It does not see the product's code: the cause is what the evidence shows.</p>` : "")
-      + factDl([["Cause", `<b>${esc(cw)}</b> <span class="k">— ${esc(ctip)}</span>`], ["Why", p.why ? esc(p.why) : ""], ["Certainty", esc(CERTAINTY_WORD[p.certainty] || "")],
-        ["Before this change", p.pre_existing ? "It was there before: the last release shows it too, or an older report names it. This change did not bring it in." : ""],
-        ["Regressed between", betweenHtml(e.regressed_between)], ["Suspects", suspectsHtml(p.suspects)]]);
-    const fix = factDl([["What repairs it", p.fix ? esc(p.fix) : `<span class="k">The run did not say.</span>`], ["Whose task", esc(OWNER_WORD[p.owner] || "")], ["First action", p.next ? esc(p.next) : ""]]);
-    return head(p.title, p.id, [`Seen first ${esc(day(p.first))}${firstRun?.build ? ` on build ${buildA(firstRun.build)}` : ""}, last ${esc(day(p.last))}${lastRun?.build ? ` on build ${buildA(lastRun.build)}` : ""}`, ...iss.map((n) => `Issue ${issueA(n)}`)].join(" · "))
+    const why = [CAUSE_SAY[p.cause] ? `${CAUSE_SAY[p.cause]}${p.why ? `: ${esc(lc1(sentence(p.why)))}` : "."}` : p.why ? esc(sentence(p.why)) : "", esc(CERT_SAY[p.certainty] || ""),
+      p.pre_existing ? "It was there before this change: the last release shows it too, or an older report names it." : esc(baseSay(got?.res?.b))].filter(Boolean).join(" ");
+    const todo = [p.fix ? esc(sentence(p.fix)) : "", esc(OWNER_SAY[p.owner] || ""), p.next && p.next !== p.fix ? `First: ${esc(lc1(sentence(p.next)))}` : ""].filter(Boolean).join(" ");
+    const assessment = (why ? `<p class="qi-say">${why}</p>` : "") + (lastRun ? `<p class="k qi-from">Quality Inspector's judgement${lastRun === got?.r ? "" : ` from ${runA(lastRun, `report ${lastRun.id || ""}`.trim())}, build ${buildA(lastRun.build || "?")} · ${esc(dayWord(lastRun.utc))}`}. It does not see the product's code: the cause is what the evidence shows.</p>` : "")
+      + factDl([["Regressed between", betweenHtml(e.regressed_between)], ["Suspects", suspectsHtml(p.suspects)]])
+      + `<details class="qi-fold"><summary>The judgement as facts</summary>${factDl([["Cause", `<b>${esc(cw)}</b> <span class="k">— ${esc(ctip)}</span>`], ["Why", p.why ? esc(p.why) : ""], ["Certainty", esc(CERTAINTY_WORD[p.certainty] || "")]])}</details>`;
+    const fix = todo ? `<p class="qi-say">${todo}</p>` : `<p class="k">The run did not say what repairs it.</p>`;
+    const once = day(p.first) === day(p.last) && firstRun?.build === lastRun?.build;
+    return head(p.title, p.id, [once ? `Seen ${esc(day(p.first))}${firstRun?.build ? ` on build ${buildA(firstRun.build)}` : ""}` : `Seen first ${esc(day(p.first))}${firstRun?.build ? ` on build ${buildA(firstRun.build)}` : ""}, last ${esc(day(p.last))}${lastRun?.build ? ` on build ${buildA(lastRun.build)}` : ""}`, ...iss.map((n) => `Issue ${issueA(n)}`)].join(" · "))
       + status
       + eafHtml(evidence, assessment, fix)
       + bugSect(bugRefs)
@@ -3840,11 +3916,13 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   // screen with the error marked, then every step it did with its screenshots — from the newest run of the
   // check that has them (`among`: every run, newest first). A problem not seen now keeps the evidence of
   // when it was found, folded, so the page does not read as a failure.
-  function probWalk(p, checks, among, past = false) {
+  function probWalk(p, checks, among, past = false, run = null) {
     const parts = checks.slice(0, 3).map((i) => {
-      const got = newestRep(i, among), cur = !got || i.verdict?.utc === got.r.utc, why = (cur ? got?.e.why || i.verdict?.why : got?.e.why) || p.what;
+      const got = newestRep(i, among), cur = !got || i.verdict?.utc === got.r.utc, said = cur ? got?.e.why || i.verdict?.why : got?.e.why;
+      // "What the run saw" above says the problem's words: the agent's note only when it says more.
+      const why = said && said !== p.what ? said : "";
       return `<div class="qi-walk-t">${checks.length > 1 ? `<h4><button class="anchor" data-goto="tests" data-item="${esc(i.key)}">${esc(i.name || i.id)} <span class="num">${esc(testLabel(i))}</span></button></h4>` : ""}`
-        + failView(i, got, cur, p.where) + stepsFold(i, got, why, { wrong: wrongOf(i, got?.e, got?.x, cur), where: p.where }) + codeFold(i, got)
+        + failView(i, got, cur, p.where) + stepsFold(i, got, why, { wrong: wrongOf(i, got?.e, got?.x, cur), where: p.where, run }) + codeFold(i, got)
         + `</div>`; }).join("");
     if (!parts) return "";
     return past ? `<h4>When it was found</h4><details class="qi-fold"><summary>What happened then, step by step</summary>${parts}</details>` : `<h4>What happened, step by step</h4>${parts}`;
@@ -4469,7 +4547,9 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   // happens at once (POST /api/act); work for Quality Inspector is a job (doCmd below).
   const DIRECT = [/^dismiss D-\d{1,6}( as [a-z-]+)?$/, /^reopen D-\d{1,6}$/, /^dismiss F-\d{1,6}( as [a-z-]+)?$/, /^reopen F-\d{1,6}$/, /^dismiss (VAL-\d{1,6}|PROP-\d{1,4}|STRESS-[A-Z]{1,20}-\d{1,3})( as [a-z-]+)?$/, /^reopen (VAL-\d{1,6}|PROP-\d{1,4}|STRESS-[A-Z]{1,20}-\d{1,3})$/, /^categorize D-\d{1,6} \S+$/,
     /^(add|remove) (#\d+( (AC|IN)-\d+)?|S-\d+( AC-\d+)?) (to|from) the collection .+$/, /^rename \S+ [A-Z]{2}-\d+ to: .+$/, /^module [a-z-]+ set [a-z_]+=\S+$/, /^focus .+$/];
-  const isDirect = (cmd) => DIRECT.some((re) => re.test(cmd));
+  // Keep a test as it is: at once, but for a superseded test (it goes back to the nightly run) and a step-in (a lesson to write).
+  const keepDirect = (cmd) => { const m = /^keep (M-\d{1,6})$/.exec(cmd); if (!m) return false; const x = upkeep().find((y) => y.id === m[1]); return !!x && !["superseded", "intervention"].includes(x.kind); };
+  const isDirect = (cmd) => DIRECT.some((re) => re.test(cmd)) || keepDirect(cmd);
   async function act(cmd, what, extra = {}) {
     const r = await api("POST", "/api/act", { command: cmd, ...extra });
     if (r.data) { S.data = r.data; S.hash = r.hash; }
@@ -4668,6 +4748,9 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     if (v !== "cancel" && dlg.querySelector("form") && !dlg.querySelector("form").reportValidity()) return;
     dlg.close(v);
   });
+  // A picture or a video at its full size: a click on the dim around it closes it (the click lands on the dialog itself).
+  document.addEventListener("click", (e) => { const d = e.target; if (d?.matches?.("dialog.qi-shotdlg[open]")) { const r = d.getBoundingClientRect();
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close("cancel"); } });
   const typed = (dlg) => [...dlg.querySelectorAll("textarea:not([data-kept]), input:not([data-kept])")].some((f) => f.value.trim() && f.dataset.preset !== f.value);
   for (const dlg of document.querySelectorAll("dialog")) dlg.addEventListener("cancel", (e) => { if (typed(dlg) && !window.confirm("Close it? What you wrote is lost.")) e.preventDefault(); });
   // Ask for a test, three kinds (docs/dashboard-page.md → Ask for a test): an issue or pull request

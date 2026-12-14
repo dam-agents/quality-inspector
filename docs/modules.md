@@ -38,8 +38,9 @@ a press on the dashboard. What needs no model the dashboard server writes at onc
 roster gives the caller ([dashboard-page.md](dashboard-page.md) → Roles; the platform's `owner` is an admin):
 a setting's value and Feature focus's area for an admin; a design finding's dismissal, reopening or
 category, a dashboard problem's dismissal or reopening, a module finding's (`VAL-<k>`, `PROP-<k>`,
-`STRESS-<…>`) dismissal or reopening, and a test into or out of a collection for an
-admin, a developer or a tester — with the same rows and headers as `modules.sh`, `collections.mjs` and
+`STRESS-<…>`) dismissal or reopening, a test into or out of a collection, and "keep M-<k>" (the test stays
+as it is; not for a `superseded` test, which goes back to the nightly run, or a step-in, which writes a lesson:
+those stay jobs) for an admin, a developer or a tester — with the same rows and headers as `modules.sh`, `collections.mjs` and
 `problems.mjs` write; `modules.sh valid` checks a setting's key and value first, read-only
 ([catalog.md](catalog.md) → The server). The scripts' own writes stay the direct session's. Everything else
 the page asks for — a schedule on or off, Run now — is an admin's job `J-<n>` ("do dashboard job J-<n>",

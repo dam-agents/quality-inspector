@@ -431,7 +431,9 @@ const e2eRun = (label) => {
   if (!label || !/^[A-Za-z0-9._-]{1,120}$/.test(label)) return null;
   if (!e2eRuns.has(label)) {
     const r = readJson(join(runsRoot, label, 'report.json'));
-    e2eRuns.set(label, r ? { results: r.run?.results ?? [], roots: [join(runsRoot, label, 'artifacts'), join(runsRoot, label, 'results'), join(runsRoot, label)] } : null);
+    // `start`: when the suite run began (its first attempt), to tell whose it is when a label serves runs one after another.
+    const starts = (r?.run?.results ?? []).flatMap((x) => (x?.attempts ?? []).map((a) => Date.parse(a?.startedAt ?? ''))).filter(Number.isFinite);
+    e2eRuns.set(label, r ? { results: r.run?.results ?? [], start: starts.length ? Math.min(...starts) : null, roots: [join(runsRoot, label, 'artifacts'), join(runsRoot, label, 'results'), join(runsRoot, label)] } : null);
   }
   return e2eRuns.get(label);
 };
@@ -1347,13 +1349,41 @@ const frameOf = (src, boxes, by, saw) => { const w = boxes.length ? pngWidth(src
   const f = (n) => Math.round((n / w) * 10000) / 10000;
   const bx = boxes.filter((b) => b.x >= 0 && b.y >= 0 && b.x + b.w <= w).map((b) => [f(b.x), f(b.y), f(b.w), f(b.h)]);
   return bx.length ? { by, boxes: bx, ...(saw ? { saw } : {}) } : null; };
-function sideOf(label, key, mark = null) {
+// The evidence kept (docs/catalog.md → **The evidence kept**): each side the catalog reads from a suite run is
+// written to work/catalog/evidence/<label>--<the run's time>.json, its screenshots kept as their thumbnails,
+// so the steps and the pictures stay on the page after the daily media sweep took the suite run — only the
+// video goes with it. One label serves the runs of an issue one after another: a suite run that began after
+// the run's record was written is a later run's, never this run's evidence.
+const evDir = join(outDir, 'evidence');
+const evOut = new Map(); // file name -> {key: side}, from suite runs read this time
+const evUsed = new Set(); // every file name a run names
+const evKeptThumbs = new Set(); // the thumbnails a kept side names
+const evRead = new Map();
+const evName = (label, utc) => `${label}--${String(utc ?? '').replace(/[^0-9TZ]/g, '') || 'undated'}`;
+const evKept = (name) => { if (!evRead.has(name)) { const j = readJson(join(evDir, `${name}.json`)); evRead.set(name, j && typeof j === 'object' && !Array.isArray(j) ? j : null); } return evRead.get(name); };
+const ownRun = (run, utc) => !!run && !(Number.isFinite(run.start) && Number.isFinite(Date.parse(utc ?? '')) && run.start > Date.parse(utc) + 60000);
+const repName = (src) => `rep-${createHash('sha256').update(src).digest('hex').slice(0, 16)}`;
+const THUMB_NAME = /^rep-[0-9a-f]{16}\.jpg$/;
+// A side from the evidence kept: as it was read, its screenshots from their thumbnails, `kept: true` (no video).
+function keptSide(name, key) {
+  const k = evKept(name)?.[key]; if (!k || typeof k !== 'object' || typeof k.st !== 'string') return null;
+  const shots = (Array.isArray(k.shots) ? k.shots : []).filter((x) => x && THUMB_NAME.test(x.thumb ?? '')).map((x) => {
+    const dst = join(thumbsDir, x.thumb); evKeptThumbs.add(dst);
+    const shot = { cap: txt(x.cap, 200) ?? '', img: null, at: Number.isInteger(x.at) ? x.at : null, ...(x.fail ? { fail: true } : {}), ...(x.frame ? { frame: x.frame } : {}) };
+    if (existsSync(dst)) repShots.push({ shot, src: null, dst }); return existsSync(dst) ? shot : null; }).filter(Boolean);
+  return { ...k, shots, kept: true };
+}
+// `utc`: the run's time — the suite run is its evidence only when it began before it.
+function sideOf(label, key, mark = null, utc = null) {
+  if (!label) return null;
+  const name = evName(label, utc); evUsed.add(name);
   const run = e2eRun(label);
-  if (!run) return label ? { st: 'missing' } : null;
+  if (!ownRun(run, utc)) return keptSide(name, key) ?? { st: 'missing' };
+  const keep = (side) => { (evOut.get(name) ?? evOut.set(name, {}).get(name))[key] = side; };
   const [okey, id] = key.split('/');
   const tags = [id.startsWith('EX-') ? `${okey}-ex` : okey, id.toLowerCase()];
   const res = run.results.find((r) => tags.every((t) => (r.tags ?? []).includes(t)));
-  if (!res) return { st: 'no-test' };
+  if (!res) { keep({ st: 'no-test' }); return { st: 'no-test' }; }
   // A walk that checks several criteria (lib/walk.mjs): this one's own state, and every check of the walk.
   const walk = checksOf(res, { stills: stillsFor(res) }), mine = walk.find((c) => c.id === id)?.status ?? res.status;
   const att = res.attempts?.at(-1) ?? {};
@@ -1362,7 +1392,7 @@ function sideOf(label, key, mark = null) {
   const shots = [];
   const all = att.steps ?? [];
   const steps = all.slice(0, REPORT_STEPS).map((s, n) => {
-    const label = said(splitMark(String(s?.label ?? '')).label, 200) ?? '';
+    const label = said(splitMark(String(s?.label ?? '')).label, 400) ?? '';
     const boxes = s?.api === 'app.screenshot' ? splitMark(String(s?.label ?? '')).boxes : [];
     for (const a of (s?.artifacts ?? []).map((x) => arts.get(x)).filter(Boolean)) shots.push({ cap: s.api === 'app.screenshot' ? label : `After step ${n + 1}`, a, check: s.api === 'app.screenshot', at: n, boxes });
     return [txt(s?.api, 40) ?? '', label, STATES.has(s?.status) ? s.status : null, Number.isFinite(s?.durationMs) ? Math.round(s.durationMs) : null];
@@ -1385,11 +1415,15 @@ function sideOf(label, key, mark = null) {
   const video = (att.artifacts ?? []).find((a) => a?.kind === 'video' && a.path);
   const vsrc = video ? fileOf(video) : null;
   if (vsrc) sideVideo.set(side, vsrc);
+  keep({ ...side, shots: picked.map(({ cap, src, at, fail: f, frame }) => ({ cap, at, thumb: `${repName(src)}.jpg`, ...(f ? { fail: true } : {}), ...(frame ? { frame } : {}) })) });
+  for (const x of picked) evKeptThumbs.add(join(thumbsDir, `${repName(x.src)}.jpg`));
   return side;
 }
 let repUsed = 0; let repCut = 0;
+const runLabels = new Map(); // run -> the suite runs it names
 for (const r of runs) {
   const ev = r._ev; delete r._ev;
+  if (ev) runLabels.set(r, [ev.c, ev.b, ev.x, ...Object.values(ev.by ?? {})].filter((l) => typeof l === 'string' && /^[A-Za-z0-9._-]{1,120}$/.test(l)));
   // Every run's evidence is on the page, published as a report or not (docs/catalog.md → Content): its
   // suite runs' steps, screenshots and video. A run by hand names its suite run per check (`ev.by`).
   if (!ev || (!ev.c && !ev.x && !Object.keys(ev.by ?? {}).length)) continue;
@@ -1397,7 +1431,7 @@ for (const r of runs) {
   const results = {};
   for (const e of r.entries) {
     const ex = /\/EX-\d+$/.test(e.key);
-    const c = sideOf(ev.by?.[e.key] ?? (ex ? ev.x : ev.c), e.key, e._mark); const b = ex || ev.by ? null : sideOf(ev.b, e.key);
+    const c = sideOf(ev.by?.[e.key] ?? (ex ? ev.x : ev.c), e.key, e._mark, r.utc); const b = ex || ev.by ? null : sideOf(ev.b, e.key, null, r.utc);
     if (c || b) results[e.key] = { c, b };
   }
   const size = Buffer.byteLength(JSON.stringify(results));
@@ -1406,16 +1440,25 @@ for (const r of runs) {
 }
 for (const r of runs) for (const e of r.entries ?? []) delete e._mark;
 if (repCut) notes.push(`${repCut} older report(s) not on the page: their text is over ${Math.round(REPORT_MAX / 1024)} KiB; the page links them`);
-const repName = (src) => `rep-${createHash('sha256').update(src).digest('hex').slice(0, 16)}`;
 for (const x of repShots) {
-  x.dst = join(thumbsDir, `${repName(x.src)}.jpg`);
-  if (mtime(x.src) > mtime(x.dst)) jobs.push({ src: x.src, dst: x.dst, w: REPORT_W, tall: 2, type: 'image/jpeg', q: 0.72 });
+  x.dst ??= join(thumbsDir, `${repName(x.src)}.jpg`);
+  if (x.src && mtime(x.src) > mtime(x.dst)) jobs.push({ src: x.src, dst: x.dst, w: REPORT_W, tall: 2, type: 'image/jpeg', q: 0.72 });
 }
+// The evidence kept: a file per suite run a run names, written again when read from the run; the files of
+// suite runs no run names any more go. The raw runs of an open problem's runs stay (keep-runs.txt, read by
+// the media sweep, scripts/preflight.sh), so their video stays at the finding too.
+try {
+  mkdirSync(evDir, { recursive: true });
+  for (const [name, sides] of evOut) {
+    const f = join(evDir, `${name}.json`), body = JSON.stringify(sides);
+    if (read(f) !== body) { writeFileSync(`${f}.tmp`, body); renameSync(`${f}.tmp`, f); } }
+  for (const f of ls(evDir).filter((x) => x.endsWith('.json'))) if (!evUsed.has(f.slice(0, -5))) rmSync(join(evDir, f), { force: true });
+} catch { notes.push('the evidence of the runs is not kept (work/catalog/evidence cannot be written)'); }
 
 const thumbnails = await renderThumbs(jobs);
 
 // Thumbnails of items and pages that no longer exist are a stale cache: removed one by one.
-const wanted = new Set([...[...items, ...pages].flatMap((x) => [x._thumb, x._sharp]), ...repShots.map((x) => x.dst)]);
+const wanted = new Set([...[...items, ...pages].flatMap((x) => [x._thumb, x._sharp]), ...repShots.map((x) => x.dst), ...evKeptThumbs]);
 for (const f of ls(thumbsDir).filter((x) => x.endsWith('.jpg') || x.endsWith('.webp') || /\.mark-[0-9a-f]+\.png$/.test(x))) if (!wanted.has(join(thumbsDir, f)) && !markCache.has(join(thumbsDir, f))) { try { rmSync(join(thumbsDir, f)); } catch { /* next run */ } }
 
 // Embed within the budget — what the data leaves of PAGE_MAX, at most IMG_BUDGET: regression
@@ -1529,6 +1572,15 @@ const problemList = problemIds(runs, problemIdsNow);
 // (work/PROBLEMS.md), which the server reads again on each request (docs/catalog.md → Dismissals).
 const problems = problemsOf(runs, items, problemIdsNow);
 const problemsDismissed = dismissedProblems(join(work, 'PROBLEMS.md'));
+// The suite runs of the open problems, not dismissed (docs/catalog.md → **The evidence kept**): the media
+// sweep (scripts/preflight.sh) keeps them past media_retention_days, so the finding keeps its video too.
+try {
+  const off = new Set(problemsDismissed.map((d) => d.key));
+  const ids = new Set(problems.filter((p) => p.state === 'open' && !(p.keys ?? [p.key]).some((k) => off.has(k))).flatMap((p) => p.runs));
+  const keep = [...new Set(runs.filter((r) => ids.has(r.id)).flatMap((r) => runLabels.get(r) ?? []))].sort();
+  const f = join(outDir, 'keep-runs.txt'), body = keep.map((l) => `${l}\n`).join('');
+  if (read(f) !== body) { mkdirSync(outDir, { recursive: true }); writeFileSync(`${f}.tmp`, body); renameSync(`${f}.tmp`, f); }
+} catch { notes.push('the suite runs of the open problems are not listed (work/catalog/keep-runs.txt cannot be written)'); }
 const bugItem = (n) => {
   const refs = found.filter((f) => f.issue === n).map((f) => f.ref);
   const p = problemList.find((x) => refs.some((r) => x.about.includes(r) || x.about.includes(String(r).split(' ')[0])));

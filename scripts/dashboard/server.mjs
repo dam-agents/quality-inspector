@@ -129,15 +129,18 @@ function withConfig(modules) {
 // copy is the catalog build's, for the static page.
 const DISMISSED = join(WORK, 'design', 'DISMISSED.md'), COLLECTIONS = join(WORK, 'CATALOG.md'), PROBLEMS = join(WORK, 'PROBLEMS.md'), NAMES = join(WORK, 'TEST-NAMES.md');
 const FINDINGS_DISMISSED = join(WORK, 'findings', 'DISMISSED.md');
+const MAINT_FILE = join(WORK, 'MAINTENANCE.md');
 const tableOf = (text) => (text ?? '').split('\n').filter((l) => l.startsWith('|')).slice(2).map((l) => l.split('|').slice(1, -1).map((x) => x.trim()));
 function catalog() {
-  const t = mtime(DATA), c = mtime(CONFIG), d = mtime(DISMISSED), k = mtime(COLLECTIONS), p = mtime(PROBLEMS), n = mtime(NAMES), f = mtime(FINDINGS_DISMISSED);
-  const key = `${t}|${c}|${d}|${k}|${p}|${n}|${f}`;
+  const t = mtime(DATA), c = mtime(CONFIG), d = mtime(DISMISSED), k = mtime(COLLECTIONS), p = mtime(PROBLEMS), n = mtime(NAMES), f = mtime(FINDINGS_DISMISSED), q = mtime(MAINT_FILE);
+  const key = `${t}|${c}|${d}|${k}|${p}|${n}|${f}|${q}`;
   if (key !== cache.at) {
     let data = null;
     try { data = JSON.parse(readFileSync(DATA, 'utf8')); } catch { data = null; }
     data = data && typeof data === 'object' && !Array.isArray(data) ? data : null;
-    const newer = [c, d, k, p, n, f].filter((x) => data && x > t);
+    const newer = [c, d, k, p, n, f, q].filter((x) => data && x > t);
+    // A proposal closed since the build (a kept one, at once) leaves the page; the next build is the whole truth again.
+    if (data && q > t && Array.isArray(data.maintenance)) { const open = new Set(tableOf(read(MAINT_FILE)).filter((r) => r[6] === 'open').map((r) => r[0])); data.maintenance = data.maintenance.filter((x) => open.has(x.id)); }
     if (data && c > t) data.modules = withConfig(data.modules);
     if (data && d > t && Array.isArray(data.design)) {
       const off = new Map(dismissals(DISMISSED).filter((x) => /^D-\d+$/.test(x.id)).map((x) => [x.id, x]));
@@ -192,6 +195,11 @@ function setSetting(id, key, value) {
   logEvent(`module=${id} key=${key} old=${old || '-'} new=${value}`);
   return { module: id, set: [{ key, old: old || null, new: value }] };
 }
+// An upkeep proposal's row of work/MAINTENANCE.md (docs/maintenance.md): | id | test | kind | build | basis | proposal | state | opened | closed |.
+const maintRow = (id) => { const r = tableOf(read(MAINT_FILE)).find((x) => x[0] === id); return r ? { id: r[0], kind: r[2], state: r[6] } : null; };
+// "keep M-<k>" needs no model where nothing but the row changes: every kind but `superseded` (the test goes back
+// to the nightly run) and `intervention` (a line in work/LESSONS.md of what it saw and did) — those stay jobs.
+const keepAtOnce = (text) => { const m = /^keep (M-\d{1,6})$/.exec(text); if (!m) return false; const r = maintRow(m[1]); return !r || !['superseded', 'intervention'].includes(r.kind); };
 const ACTIONS = [
   [/^module ([a-z][a-z-]{1,30}) set ([a-z_]+)=([A-Za-z0-9,._-]{1,40})$/, (m) => setSetting(m[1], m[2], m[3])],
   [/^focus ([A-Za-z0-9][A-Za-z0-9 _.\/-]{0,39})$/, (m) => {
@@ -234,6 +242,16 @@ const ACTIONS = [
     writeFile(NAMES, `${lines.filter((l, j) => j < 2 || (l && cell1(l) !== key)).join('\n').replace(/\n*$/, '\n')}| ${key} | ${name} | ${NOW()} |\n`);
     logEvent(`module=catalog key=rename old=${key} new=${name.replace(/\s+/g, '_')}`);
     return { key, old, name }; }],
+  // Keep the test as it is (docs/maintenance.md → The operator decides): the proposal closes `kept`, by maintenance.mjs.
+  [/^keep (M-\d{1,6})$/, (m) => {
+    const r = maintRow(m[1]);
+    if (!r) throw new Said(404, `There is no proposal ${m[1]}.`);
+    if (r.state !== 'open') return { id: m[1], kept: false, reason: `already ${r.state}` };
+    if (!keepAtOnce(m[0])) throw new Said(400, `${m[1]} needs Quality Inspector: give it as a job.`);
+    try { execFileSync(process.execPath, [join(SCRIPTS, 'maintenance.mjs'), 'close', m[1], 'kept'], { env: { ...process.env, WORK_DIR: WORK }, stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000 }); }
+    catch (e) { throw new Said(400, String(e.stderr || '').split('\n').find((l) => l.trim()) || `${m[1]} was not closed.`); }
+    logEvent(`module=maintenance key=keep old=${m[1]}:open new=${m[1]}:kept`);
+    return { id: m[1], kept: true }; }],
   [/^(add|remove) (#\d+(?: (?:AC|IN)-\d+)?|S-\d+(?: AC-\d+)?) (?:to|from) the collection ([A-Za-z0-9][A-Za-z0-9 _.-]{0,39})$/, (m) => {
     try { return { collection: m[3], members: changeCollection(COLLECTIONS, m[1], m[3], [m[2]]) }; } catch (e) { throw new Said(400, e.message); } }],
 ];
@@ -542,7 +560,7 @@ async function route(req, res, url, who) {
     const b = await body(req);
     const command = typeof b.command === 'string' ? b.command : '';
     // A job is work for the model: the page's own command, not one this server does itself (POST /api/act).
-    if (!command || command.length > 2200 || !allowed(command) || JOB_PING.test(command) || ACTIONS.some(([re]) => re.test(command)))
+    if (!command || command.length > 2200 || !allowed(command) || JOB_PING.test(command) || (ACTIONS.some(([re]) => re.test(command)) && !(/^keep /.test(command) && !keepAtOnce(command))))
       throw new Said(400, 'This is not work the dashboard gives Quality Inspector. Use a button of the page.');
     if (!may(who.access, command)) throw new Said(403, refusal(who.access));
     spend(who.email || who.sub || who.role);
