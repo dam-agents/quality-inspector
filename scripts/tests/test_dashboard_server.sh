@@ -165,6 +165,16 @@ assert_eq "work for the agent is no direct action" 400 "$(code "${OP[@]}" -X POS
 WORK_DIR="$W" QI_DASHBOARD_WRITE=operator node "$SCRIPTS/collections.mjs" add Smoke '#42' >/dev/null 2>&1
 assert_eq "outside the direct session collections.mjs writes nothing, whatever the variables" 2 "$?"
 assert_eq "a blocker's retry is work for the agent, no direct action" 400 "$(code "${OP[@]}" -X POST -d '{"command":"retry B-1"}' "$U/api/act")"
+# Keep a test as it is (docs/maintenance.md): at once where only the proposal's row changes; a superseded test (it goes
+# back to the nightly run) and a step-in (a lesson to write) stay work for the agent — a job.
+printf '# Test maintenance\n\n| id | test | kind | build | basis | proposal | state | opened_utc | closed_utc |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n| M-1 | #42 AC-1 | needs-review | c1 | x | review | open | 2026-11-16T09:00:00Z | - |\n| M-2 | #42 AC-2 | superseded | c1 | #50 | retire | open | 2026-11-16T09:00:00Z | - |\n' > "$W/MAINTENANCE.md"
+assert_eq "a viewer's keep: refused" 403 "$(code "${VW[@]}" -X POST -d '{"command":"keep M-1"}' "$U/api/act")"
+assert "keep M-1: closed kept at once" '.ok == true and (.done | test("\"kept\":true"))' "$(call "${OP[@]}" -X POST -d '{"command":"keep M-1"}' "$U/api/act")"
+grep -q '^| M-1 | .* | kept | ' "$W/MAINTENANCE.md" || { echo "  keep M-1 did not close the row kept"; FAILED=1; }
+assert_eq "keep of a superseded test: no direct action" 400 "$(code "${OP[@]}" -X POST -d '{"command":"keep M-2"}' "$U/api/act")"
+assert_eq "keep of a superseded test: a job" 201 "$(code "${OP[@]}" -X POST -d '{"command":"keep M-2"}' "$U/api/jobs")"
+assert_eq "keep of a closed-at-once kind: no job" 400 "$(code "${OP[@]}" -X POST -d '{"command":"keep M-1"}' "$U/api/jobs")"
+rm -f "$W/dashboard/jobs.jsonl" "$W/MAINTENANCE.md"
 mkdir -p "$W/design"
 assert "the operator's dismissal: written by the server, on the data at once with the role and the note" '.ok == true and (.data.design[0] | .status == "dismissed"
   and .dismiss_reason == "by-design" and .dismissed_by == "admin" and .dismiss_note == "The team wants | this." and (.dismissed_utc | test("^20")))' \

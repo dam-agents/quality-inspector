@@ -141,14 +141,17 @@ preflight_passed() {
 # artifact reports disabled). Undelivered evidence is never deleted. A run by hand or a feature
 # run has no report of its own: the raw run its record names (work/reruns/*/<label>.json) is its
 # evidence on the dashboard, so it stays while that record does.
+# The raw runs of an open problem (work/catalog/keep-runs.txt, written by catalog.mjs) stay too:
+# its video stays at the finding. Every other run's steps and screenshots stay on the dashboard
+# without its raw run (work/catalog/evidence/, docs/catalog.md → The evidence kept).
 MEDIA_DAYS="$(cfg media_retention_days)"; case "$MEDIA_DAYS" in (''|*[!0-9]*) MEDIA_DAYS=14;; esac
 retention_sweep() {
   local stamp="$WORK/.cache/retention-$(date -u +%Y-%m-%d)" n=0 d art
   [ -f "$stamp" ] && return 0
   mkdir -p "$WORK/.cache" && rm -f "$WORK"/.cache/retention-* && : > "$stamp"
   art="$(cfg artifact_reports)"
-  local keep; keep="$(find "$WORK/reruns" -mindepth 2 -maxdepth 2 -type f -name '*.json' -exec jq -r '.label // empty' {} + 2>/dev/null \
-    | grep -E '^[A-Za-z0-9._-]{1,120}$' | sort -u)"
+  local keep; keep="$({ find "$WORK/reruns" -mindepth 2 -maxdepth 2 -type f -name '*.json' -exec jq -r '.label // empty' {} + 2>/dev/null
+    cat "$WORK/catalog/keep-runs.txt" 2>/dev/null; } | grep -E '^[A-Za-z0-9._-]{1,120}$' | sort -u)"
   while IFS= read -r d; do
     [ -n "$keep" ] && printf '%s\n' "$keep" | grep -qxF "${d##*/}" && continue
     rm -rf "$d" && n=$((n+1))

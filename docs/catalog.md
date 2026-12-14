@@ -378,9 +378,19 @@ Every run has it, its report published as an artifact or not: a run by hand and 
 from the suite run its record names (`label`, one per check of a "run <ref>, <ref>…"; no baseline side).
 That suite run is its only evidence, so the daily media sweep (`media_retention_days`) keeps it while the
 record stays in `work/reruns/`.
+**The evidence kept.** Each side the catalog reads from a suite run it also writes to
+`work/catalog/evidence/<label>--<the run's time>.json` (the steps, the error, the state and each
+screenshot as its thumbnail `thumbs/rep-<hash>.jpg`, which then stays), so a run keeps its steps and its
+screenshots on the page after the daily media sweep took its suite run (the side says `kept: true`;
+only the video is gone). One label serves the runs of an issue or a scenario one after another
+(`issue-42-candidate`): a suite run that began more than a minute after the run's record was written is a
+later run's, never this run's evidence — the run takes its kept side, else none (`missing`). A file of a
+suite run no run names goes. The suite runs of the open problems that nobody dismissed are listed in
+`work/catalog/keep-runs.txt`, and the media sweep (`scripts/preflight.sh`) keeps them past
+`media_retention_days`, so a finding keeps its video too.
 `catalog.mjs` reads it from the run's `candidate_run`, `baseline_run` and `explorations_run`
 (a night's `regression-<candidate>` when its file names none) — the e2e `report.json` of each, by
-the result's tags, as `render-report.mjs` does: steps capped at 60, labels at 200 characters, the
+the result's tags, as `render-report.mjs` does: steps capped at 60, labels at 400 characters, the
 error at 600, the agent's text rules as everywhere. Newest runs first while the text stays under
 768 KiB (`QI_CATALOG_REPORT_MAX`); the screenshots, JPEGs 720 px wide in `thumbs/rep-<hash>.jpg`,
 embed last, after every other image, while the budget lasts — a run past the text budget keeps
@@ -502,7 +512,8 @@ published once, and asks the server for everything it shows.
   caller's `role` (admin, developer, tester, viewer) and `owner`; `POST /api/act` — `{command, note?}`, an action done without the
   model (dismiss, reopen or categorize a design finding, dismiss or reopen a problem `F-<k>` or a module's
   finding `VAL-<k>`, `PROP-<k>`, `STRESS-<…>` the data shows, a test into or out
-  of a collection, a setting, a focus area), which the server writes itself — the same rows as `modules.sh`,
+  of a collection, a setting, a focus area, "keep M-<k>" of a proposal whose kind is not `superseded` or
+  `intervention` — closed `kept` by `maintenance.mjs`, and off the page at once), which the server writes itself — the same rows as `modules.sh`,
   `collections.mjs` and `problems.mjs`; a dismissal with the presser's role and `note` (**Dismissals**
   above; a note over 300 characters, of more than one line or not text: 400),
   a setting checked first by `modules.sh valid` — and logs (`module_set … via=dashboard`), with the new

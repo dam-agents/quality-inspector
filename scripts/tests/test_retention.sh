@@ -12,6 +12,8 @@ old "$WORK_DIR/suite/.e2e/runs/rerun-issue-3-c1-1200-1"; old "$WORK_DIR/suite/.e
 mkdir -p "$WORK_DIR/reruns/issue-3" "$WORK_DIR/reruns/feature-rename"
 echo '{"label":"rerun-issue-3-c1-1200-1","ref":"#3 AC-1","build":"c1","results":{}}' > "$WORK_DIR/reruns/issue-3/rerun-issue-3-c1-1200-1.json"
 echo '{"label":"feature-rename-c1-1300","feature":"rename","build":"c1","results":{}}' > "$WORK_DIR/reruns/feature-rename/feature-rename-c1-1300.json"
+# An open problem's suite run (work/catalog/keep-runs.txt, by catalog.mjs) stays: its video stays at the finding.
+old "$WORK_DIR/suite/.e2e/runs/issue-4-candidate"; mkdir -p "$WORK_DIR/catalog"; echo issue-4-candidate > "$WORK_DIR/catalog/keep-runs.txt"
 old "$WORK_DIR/issues/1/report-a-c/media"; touch "$WORK_DIR/issues/1/artifact.id"; touch -t 202001010000 "$WORK_DIR/issues/1/report-a-c/media"
 old "$WORK_DIR/issues/2/report-b-c/media"
 old "$WORK_DIR/security/c1/report/media"; touch "$WORK_DIR/security/c1/artifact.id"; touch -t 202001010000 "$WORK_DIR/security/c1/report/media"
@@ -28,6 +30,7 @@ out="$(bash "$SCRIPTS/preflight.sh" issues)"
 [ -d "$WORK_DIR/design/b2/shots" ] && [ -d "$WORK_DIR/design/b3/shots" ] || { echo "  the two newest sweeps' shots deleted"; FAILED=1; }
 [ ! -d "$WORK_DIR/suite/.e2e/runs/issue-1-candidate" ] || { echo "  old raw run kept"; FAILED=1; }
 [ -d "$WORK_DIR/suite/.e2e/runs/issue-2-candidate" ] || { echo "  fresh raw run deleted"; FAILED=1; }
+[ -d "$WORK_DIR/suite/.e2e/runs/issue-4-candidate" ] || { echo "  an open problem's raw run deleted"; FAILED=1; }
 [ -d "$WORK_DIR/suite/.e2e/runs/rerun-issue-3-c1-1200-1" ] && [ -d "$WORK_DIR/suite/.e2e/runs/feature-rename-c1-1300" ] || { echo "  a run by hand's or a feature run's raw run deleted"; FAILED=1; }
 [ ! -d "$WORK_DIR/issues/1/report-a-c/media" ] || { echo "  delivered old media kept"; FAILED=1; }
 [ -d "$WORK_DIR/issues/2/report-b-c/media" ] || { echo "  undelivered evidence deleted"; FAILED=1; }
