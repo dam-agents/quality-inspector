@@ -2238,7 +2238,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   // ---------- bridge ----------
   const bridge = window.platform;
   class Said extends Error {}
-  // A GET waits 15 s; the catalog, the one big answer, waits 60 s (a slow relay is not "not reached").
+  // A GET waits 15 s; the catalog, one answer or all its parts, waits 60 s each (a slow relay is not "not reached").
   const REQUEST_WAIT = 15000, CATALOG_WAIT = 60000;
   async function api(method, path, body, wait = REQUEST_WAIT) {
     if (!bridge) throw new Said("The page can't load here. Open it from the link the operator shared with you.");
@@ -5359,8 +5359,31 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   $("#list-grip").addEventListener("keydown", (e) => { const d = Number(store.get("qi-list-dx")) || 0; if (e.key === "ArrowLeft") sizeList(d - 10); else if (e.key === "ArrowRight") sizeList(d + 10); else if (e.key === "Home") sizeList(0); });
 
   // ---------- loading ----------
+  // The catalog can be larger than the relay carries in one answer (1 MiB), so the server sends it in
+  // parts: `?parts=1` names their count, `?part=<k>&hash=<h>` gives part k as base64. A server that
+  // answers the whole data at once still works (an older server, or a small data).
+  // A new build between two parts makes the server refuse the old hash's next part (409): the page then
+  // asks again from the count, twice at most, before it shows the server's words.
+  async function catalogData(have, tries = 3) {
+    const meta = await api("GET", `/api/catalog?parts=1${have ? `&have=${encodeURIComponent(have)}` : ""}`, undefined, CATALOG_WAIT);
+    if (meta.unchanged || meta.data !== undefined || !meta.parts) return meta;
+    const chunks = [];
+    for (let k = 0; k < meta.parts; k++) {
+      let part;
+      try { part = await api("GET", `/api/catalog?part=${k}&hash=${encodeURIComponent(meta.hash)}`, undefined, CATALOG_WAIT); }
+      catch (e) { if (e instanceof Said && tries > 1) return catalogData(have, tries - 1); throw e; }
+      const b64 = part.b64 || "";
+      const bin = atob(b64), u = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+      chunks.push(u);
+    }
+    const all = new Uint8Array(chunks.reduce((n, u) => n + u.length, 0));
+    let off = 0;
+    for (const u of chunks) { all.set(u, off); off += u.length; }
+    return { hash: meta.hash, data: JSON.parse(new TextDecoder().decode(all)) };
+  }
   async function refresh() {
-    const r = await api("GET", `/api/catalog${S.hash ? `?have=${encodeURIComponent(S.hash)}` : ""}`, undefined, CATALOG_WAIT);
+    const r = await catalogData(S.hash);
     if (!r.unchanged) { S.data = r.data; S.hash = r.hash; S.note = r.data ? null : r.note || null; }
     try { S.status = await api("GET", "/api/status"); } catch (e) { if (!(e instanceof Said)) throw e; }
     await Promise.all([loadJobs(), loadNotes(), S.tab === "people" ? loadPeople() : null]);

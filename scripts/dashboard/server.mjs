@@ -155,6 +155,17 @@ function catalog() {
   }
   return cache;
 }
+// The catalog in parts, for the platform's relay: serialized once per read of data.json, cut into
+// PART_BYTES pieces. Part k comes back base64 (699 KB for 512 KiB, under the relay's 1 MiB answer limit).
+const PART_BYTES = 512 * 1024;
+let partsCache = { at: null, buf: null, count: 0 };
+function catalogParts(c) {
+  if (partsCache.at !== c.at) {
+    const buf = Buffer.from(JSON.stringify(c.data), 'utf8');
+    partsCache = { at: c.at, buf, count: Math.max(1, Math.ceil(buf.length / PART_BYTES)) };
+  }
+  return partsCache;
+}
 // The operator's own actions, done at once without the model (docs/modules.md → Control). This server
 // writes them itself — the scripts that change these files stay the direct session's — after
 // `modules.sh valid` checked a setting read-only: CONFIG.md's bullet, FOCUS.md, a design finding's
@@ -409,6 +420,21 @@ async function route(req, res, url, who) {
     const c = catalog();
     if (!c.data) return send(res, 200, { hash: null, data: null, note: 'The agent has not built the dashboard data yet. It builds it at the end of its next run.' });
     if (url.searchParams.get('have') === c.hash) return send(res, 200, { hash: c.hash, unchanged: true });
+    // The platform's relay refuses one answer over 1 MiB (platform-artifacts: `response-too-large`), and
+    // the data is larger, so the page asks for it in parts: `?parts=1` names their count and the size,
+    // `?part=<k>&hash=<h>` gives part k as base64 (512 KiB of the JSON). A request with neither gets the
+    // whole data at once, as a page of an older definition asks.
+    if (url.searchParams.has('part')) {
+      const parts = catalogParts(c);
+      if (url.searchParams.get('hash') !== c.hash) throw new Said(409, 'The catalog changed. Reload the page.');
+      const k = Number(url.searchParams.get('part'));
+      if (!Number.isInteger(k) || k < 0 || k >= parts.count) throw new Said(400, 'There is no such part of the catalog.');
+      return send(res, 200, { hash: c.hash, part: k, parts: parts.count, b64: parts.buf.subarray(k * PART_BYTES, (k + 1) * PART_BYTES).toString('base64') });
+    }
+    if (url.searchParams.has('parts')) {
+      const parts = catalogParts(c);
+      return send(res, 200, { hash: c.hash, parts: parts.count, bytes: parts.buf.length });
+    }
     return send(res, 200, { hash: c.hash, data: c.data });
   }
   if (m === 'GET' && p[1] === 'images' && p[2] && !p[3]) {

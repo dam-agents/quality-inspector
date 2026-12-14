@@ -484,8 +484,14 @@ published once, and asks the server for everything it shows.
   service for an agent created without it (before 3.63.0), `restart` restarts it. Its log is
   `~/.local/state/rc/quality-inspector-dashboard.log`.
 - **What it serves:** `GET /api/catalog` — `work/catalog/data.json`, the data of the newest build
-  (the same data as the static page, every picture by reference, no 8 MiB budget, and each walk's
-  code — `code`, [dashboard-page.md](dashboard-page.md) → The test's code); `GET
+  (the same data as the static page, every picture by reference, and each walk's code — `code`,
+  [dashboard-page.md](dashboard-page.md) → The test's code), in parts when it is large: the platform's
+  relay refuses one answer over 1 MiB (`response-too-large`,
+  the platform-artifacts contract), so `?parts=1` names their count and size (`{hash, parts, bytes}`) and
+  `?part=<k>&hash=<h>` gives part k as base64 (512 KiB of the JSON); `?have=<hash>` answers
+  `unchanged`, a request with neither `part` nor `parts` gets the whole data in one answer for a page
+  of an older definition, and a part of another hash is refused (`409`): the page then asks again
+  from the count, twice at most; `GET
   /api/images/<id>` — one picture of it, only an image file under `work/catalog/thumbs/` or
   `work/design/`; `GET /api/videos/<id>?part=<k>` — one part of a report's video (1.5 MiB, base64,
   with its type, size and number of parts), only a `.webm` or `.mp4` under `work/suite/.e2e/runs/`,
