@@ -243,6 +243,41 @@ printf '| P-sign-in | profile | - | - | p1 | c1 | - | in_progress | 2026-11-16T1
 assert "status: the lock and the issue in progress, never the session" '.lock == {owner:"agent", since:"2026-11-16T10:00:00Z"} and .issues[0].issue == 42 and (tostring | contains("sess") | not)' "$(call "${VW[@]}" "$U/api/status")"
 assert "status: a profile scenario in progress too" '[.scenarios[] | .id] == ["P-sign-in"]' "$(call "${VW[@]}" "$U/api/status")"
 grep -v '^| P-sign-in ' "$W/SCENARIOS.md" > "$W/s.tmp"; mv "$W/s.tmp" "$W/SCENARIOS.md"
+# Now (docs/stepping-through.md): the suite run that runs, from its live feed; a test one step at a time.
+assert "status: no run, no step" '.live == null and .step == null' "$(call "${VW[@]}" "$U/api/status")"
+mkdir -p "$W/suite/.e2e/state" "$W/suite/.e2e/live" "$W/suite/.e2e/step"
+printf 'running smoke-c1 2026-11-16T10:10:00Z %s sess\n' "$$" > "$W/suite/.e2e/state/smoke-c1"
+printf 'done old 2026-11-16T09:00:00Z 0 sess\n' > "$W/suite/.e2e/state/old"
+{ echo '{"seq":1,"type":"plan","total":3}'
+  echo '{"seq":2,"type":"test-started","test":"tests/a.e2e.ts::one","title":"one","file":"tests/a.e2e.ts"}'
+  echo '{"seq":3,"type":"test-finished","test":"tests/a.e2e.ts::one","status":"failed"}'
+  echo '{"seq":4,"type":"test-finished","test":"tests/b.e2e.ts::skip","status":"skipped"}'
+  echo '{"seq":5,"type":"test-started","test":"tests/a.e2e.ts::two","title":"two","file":"tests/a.e2e.ts"}'
+  echo '{"seq":6,"type":"step","test":"tests/a.e2e.ts::two","phase":"start","api":"app.open","label":"/","index":0,"attempt":0}'
+  echo '{"seq":7,"type":"step","test":"tests/a.e2e.ts::two","phase":"end","api":"app.open","label":"/","status":"passed","ms":20,"index":0,"attempt":0}'
+  echo 'not json'
+  echo '{"seq":8,"type":"step","test":"tests/a.e2e.ts::two","phase":"start","api":"agent.act","label":"open the upload page","index":1,"attempt":0}'; } > "$W/suite/.e2e/live/smoke-c1.jsonl"
+R="$(call "${VW[@]}" "$U/api/status")"
+assert "now: the running run's test and its steps" '.live.label == "smoke-c1" and .live.total == 3 and .live.done == 1 and .live.failed == 1 and .live.test.title == "two" and ([.live.steps[] | [.api, .status]] == [["app.open","passed"],["agent.act","running"]])' "$R"
+printf 'running dead 2026-11-16T10:20:00Z 999999 sess\n' > "$W/suite/.e2e/state/dead"
+assert "a run whose process is gone is not now" '.live.label == "smoke-c1"' "$(call "${VW[@]}" "$U/api/status")"
+jq -n --argjson pid $$ '{seq:3, kind:"step", label:"step-42", file:"tests/issue-42.e2e.ts", title:"AC-1 the upload", status:"paused", at:2,
+  steps:[{k:1,line:5,code:"await app.open(\"/\");"},{k:2,line:7,code:"await add.click();"},{k:3,line:9,code:"the end of the test"}], since:"2026-11-16T10:30:00Z", pid:$pid}' > "$W/suite/.e2e/step/state.json"
+assert "status: the test one step at a time" '.step.kind == "step" and .step.status == "paused" and .step.at == 2 and (.step.steps | length) == 3' "$(call "${VW[@]}" "$U/api/status")"
+assert_eq "a viewer moves no step" 403 "$(code "${VW[@]}" -X POST -d '{"command":"next"}' "$U/api/step")"
+assert_eq "nor a developer: the Browser Panel is the operator's" 403 "$(code "${DV[@]}" -X POST -d '{"command":"next"}' "$U/api/step")"
+assert_eq "no other command" 400 "$(code "${OP[@]}" -X POST -d '{"command":"rm -rf /"}' "$U/api/step")"
+assert "an admin's next is written at once" '.ok == true' "$(call "${OP[@]}" -X POST -d '{"command":"next"}' "$U/api/step")"
+assert_eq "the command for step.mjs" "next" "$(cat "$W/suite/.e2e/step/cmd")"
+jq '.status = "running"' "$W/suite/.e2e/step/state.json" > "$W/s.tmp" && mv "$W/s.tmp" "$W/suite/.e2e/step/state.json"
+assert_eq "a step that runs takes no next" 409 "$(code "${OP[@]}" -X POST -d '{"command":"to 3"}' "$U/api/step")"
+assert "but a stop" '.ok == true' "$(call "${OP[@]}" -X POST -d '{"command":"stop"}' "$U/api/step")"
+jq -n --argjson pid $$ '{seq:1, kind:"hand", label:"hand-1", role:"owner", path:"/", status:"running", until:"2026-11-16T11:30:00Z", pid:$pid}' > "$W/suite/.e2e/step/state.json"
+assert_eq "the product in a person's hands: only stop" 400 "$(code "${OP[@]}" -X POST -d '{"command":"next"}' "$U/api/step")"
+jq -n '{seq:1, kind:"step", status:"paused", at:1, steps:[], pid:999999}' > "$W/suite/.e2e/step/state.json"
+assert "a run whose process is gone has ended" '.step.status == "ended"' "$(call "${VW[@]}" "$U/api/status")"
+assert_eq "and takes no command" 409 "$(code "${OP[@]}" -X POST -d '{"command":"next"}' "$U/api/step")"
+rm -rf "$W/suite/.e2e/state" "$W/suite/.e2e/live" "$W/suite/.e2e/step"
 
 # Jobs (docs/dashboard-page.md → Commands): work for the model, recorded with the role; jobs.mjs the agent's side.
 job() { call "$@" -X POST -d "$(jq -nc --arg c "$CMD" '{command:$c, label:"Run it again", item:"issue-42/AC-1"}')" "$U/api/jobs"; }

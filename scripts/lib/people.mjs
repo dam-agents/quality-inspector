@@ -14,9 +14,10 @@ import { read } from './util.mjs';
 
 export const ROLES = ['admin', 'developer', 'tester', 'viewer'];
 const HEAD = '| email | role | changed_utc |';
-// The commands only an admin gives: the settings and schedules, the focus area, a blocker's retry, a live walk, and what
+// The commands only an admin gives: the settings and schedules, the focus area, a blocker's retry, a live walk, a test one
+// step at a time and the product by hand (the Browser Panel is the operator's, docs/stepping-through.md), and what
 // the product knowledge holds as a requirement (confirm or retire a rule, docs/knowledge.md).
-const ADMIN_ONLY = [/^module /, /^focus /, /^retry B-/, /^walk these steps live: /, /^(confirm|retire) K-/];
+const ADMIN_ONLY = [/^module /, /^focus /, /^retry B-/, /^walk these steps live: /, /^step /, /^take over the product/, /^(confirm|retire) K-/];
 export const EMAIL_RE = /^[a-z0-9._%+-]{1,64}@[a-z0-9.-]{1,190}\.[a-z]{2,24}$/;
 
 const rowsOf = (text) => (text ?? '').split('\n').filter((l) => l.startsWith('|')).slice(2)

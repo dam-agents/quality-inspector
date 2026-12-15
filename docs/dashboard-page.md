@@ -127,6 +127,15 @@ new place is a page or a filter of these four tabs before it is a tab of its own
   it in its place): what it stops, its build, since when, how often, who repairs it and what to do (to a
   viewer who is not an admin, the operator's part is the operator's), the tests it stops, **Try again**,
   **Details**.
+- **Now runs, step by step** ([stepping-through.md](stepping-through.md)). With nothing open, under what
+  Quality Inspector does now, a run that runs shows its test, which test of how many, and its last steps
+  in words (**A step in words**), the step that runs in bold — `live` of `GET /api/status`, asked every 2 s
+  while it runs. A test **one step at a time** or the product **in the operator's hands** shows as a bar
+  above every page while it lasts and 10 minutes after (`step`): the step it stopped before, its code
+  line, and **The steps** folded; an admin's buttons **Next step**, **Run to the end**, **Stop**, and
+  **Stop here** at each step to come — or **Give it back** — go to `POST /api/step` and take effect at
+  once. A test's page has **Step through it** (`step <ref>`), Product → Map **Use the product yourself**
+  (`take over the product`): an admin's, as jobs.
 - **Knowledge warnings with their ways on.** A conflict: **Create a bug issue…** for the tests of the
   rule, **Check it now**, **It no longer holds**; an outdated test: **Repair the test…**; an old behaviour
   still there: **Create a bug issue…**, **Check it now**; nobody asked for it: **It is on purpose**, **It
@@ -437,7 +446,7 @@ new place is a page or a filter of these four tabs before it is a tab of its own
 
   | Role | Does |
   | --- | --- |
-  | **Admin** | everything: the settings, the schedules, Run now, the focus area, a blocker's **Try again**, **Do the steps live**, and the people |
+  | **Admin** | everything: the settings, the schedules, Run now, the focus area, a blocker's **Try again**, **Do the steps live**, **Step through it**, **Use the product yourself** and the step bar's buttons, and the people |
   | **Developer** | the work of the page: run, repair, keep, upkeep decisions, bug issues, delete, dismiss and reopen, collections, Ask for a test |
   | **Tester** | the same as a developer, for now |
   | **Viewer** | reads every page and asks questions in the chat; no button that changes anything shows |

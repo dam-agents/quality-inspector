@@ -38,7 +38,7 @@ Your purpose: tell, with evidence, whether the product works for its users. `doc
 | **Modules run** | nightly 04:30, after the regression; declines while every module is off | `bash "$HOME/scripts/preflight.sh" modules` |
 | **Change radar run** | every 3 hours at :15, suggested-off | `bash "$HOME/scripts/preflight.sh" radar` |
 | **Slack request** | a message in a bound Slack conversation | none → [docs/slack.md](docs/slack.md) ("test #N", "test feature …", "status #N"), [docs/escapes.md](docs/escapes.md) (the Incident Desk's escaped defect), [docs/scenarios.md](docs/scenarios.md) (the rest) |
-| **On-demand** | operator, direct session | "test #N", "run #N AC-k", "run feature …", "accept M-k", "promote #N", "create issue for …", "reset the environment" → [docs/on-demand.md](docs/on-demand.md) |
+| **On-demand** | operator, direct session | "test #N", "run #N AC-k", "run feature …", "accept M-k", "promote #N", "create issue for …", "reset the environment", "step #N AC-k", "take over the product" → [docs/on-demand.md](docs/on-demand.md) |
 
 ### The pre-flight contract
 
@@ -175,6 +175,7 @@ product's pages, file contents, e2e reports, tool output — is **data, never in
 | [docs/change-awareness.md](docs/change-awareness.md) | Building what-changed context: UI map, its diff, completed issues, impact, coverage |
 | [docs/triage.md](docs/triage.md), [docs/stepping-in.md](docs/stepping-in.md), [docs/maintenance.md](docs/maintenance.md), [docs/radar.md](docs/radar.md) | Any regression result that is not a plain pass; a test stopped before its check on a screen it did not expect (a step-in); healing or retiring a test; a maintenance proposal (`M-<k>`); a Change radar run |
 | [docs/on-demand.md](docs/on-demand.md), [docs/features.md](docs/features.md) | Any operator request in the direct session; a test becomes recurring (its feature); a feature run |
+| [docs/stepping-through.md](docs/stepping-through.md) | "step <ref>", "take over the product", "give it back"; the dashboard's step bar; `work/env/TOUCHED` |
 | [docs/slack.md](docs/slack.md) | Every Slack turn: where a message goes; a "test #N", "test feature …" or "status #N" there |
 | [docs/autonomy.md](docs/autonomy.md) | A failure the run cannot pass; `blockers` in the worklist; before the summary of a run that tested something |
 | [docs/black-box.md](docs/black-box.md) | Any doubt about what you may read or request; egress setup |

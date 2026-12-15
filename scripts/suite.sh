@@ -27,6 +27,27 @@
 #                                 of role names (`["owner","member"]`) — names only, never a
 #                                 value (docs/explorations.md → Identities)
 #   suite.sh budget <claim-iso>   the per-issue budgets since the claim, JSON with `exceeded`
+#   suite.sh step <label> <tests/file.e2e.ts> [--title <test title>] [--to <k>] [--minutes <m>]
+#                                 one test, one step at a time, live in the Browser Panel
+#                                 (scripts/step.mjs, docs/stepping-through.md): it stops before
+#                                 step <k> (default 1) and waits for `go`. Never a verdict: no
+#                                 video, no trace, the replay cache read-only. Needs the live
+#                                 browser and the environment held by `operator` (env.sh hold).
+#                                 A background task, like `run`; when it ends it unlocks
+#   suite.sh hand <label> [--role <role>] [--path </page>] [--minutes <m>]
+#                                 the product for a person: that page, signed in as <role>
+#                                 (default owner), live in the Browser Panel, until `go stop`
+#                                 or the minutes end. Same needs, same end
+#   suite.sh go next|to <k>|on|stop
+#                                 a command to the running `step` (`stop` also ends a `hand`);
+#                                 waits up to 540 s for its next stop or its end and prints
+#                                 where it is: {kind, status, at, step, steps, ended}
+#   suite.sh where                that state, now (exit 1: nothing runs one step at a time)
+#
+# Every run uses work/suite/qi.config.ts (scripts/suite-skeleton/qi.config.ts, copied over before
+# each run): the suite's own e2e.config.ts plus the live feed, .e2e/live/<label>.jsonl — the test and
+# the step that run now, for the dashboard (docs/catalog.md → The server → Now). A feed older than a
+# day is removed at the next run.
 #
 # The base URL is fixed to the nested product; any APP_URL that is not localhost
 # is refused (CLAUDE.md → Hard invariants: nested target only). After every run the
@@ -127,6 +148,52 @@ summarize() { # <report.json> <label>
                missed: ($modes | map(select(. == "missed")) | length)}}' "$1"
 }
 
+# Before any run: the suite is set up, and the files that belong to the definition are its own.
+prepare_run() {
+  [ -d "$SUITE/node_modules/e2e" ] || die "suite not initialized — run: bash \"\$HOME/scripts/suite.sh\" init"
+  [ -f "$CRED" ] || die "work/env/credentials.env missing — run: bash \"\$HOME/scripts/env.sh\" init"
+  # lib/criterion.ts, qi.config.ts and qi/hand.e2e.ts belong to the definition, not to the suite: the run
+  # uses the skeleton's copy, so a walk's stills are what scripts/lib/walk.mjs reads (docs/test-authoring.md
+  # → One walk, several checks) and the live feed is the dashboard's (qi.config.ts).
+  local f
+  for f in lib/criterion.ts qi.config.ts qi/hand.e2e.ts; do
+    cmp -s "$SCRIPT_DIR/suite-skeleton/$f" "$SUITE/$f" \
+      || { mkdir -p "$(dirname "$SUITE/$f")" && cp "$SCRIPT_DIR/suite-skeleton/$f" "$SUITE/$f"; } \
+      || die "cannot refresh work/suite/$f"
+  done
+  # A config from before 2.22.0 sends a key the gateway never swaps (CHANGELOG.md → 2.22.0).
+  [ ! -f "$SUITE/e2e.config.ts" ] || grep -q 'createAnthropic' "$SUITE/e2e.config.ts" \
+    || die "work/suite/e2e.config.ts predates 2.22.0 and sends no model credential — apply CHANGELOG.md → 2.22.0"
+  mkdir -p "$SUITE/.e2e/live" && find "$SUITE/.e2e/live" -type f -name '*.jsonl' -mtime +1 -delete 2>/dev/null
+  return 0
+}
+# The environment of a run, in its subshell, from work/suite: the credentials, the model's placeholder,
+# the profile's values, the browsers, and the live feed of <label>.
+run_env() { # <label>
+  set -a; . "$CRED"; set +a
+  export APP_URL E2E_MODEL E2E_TELEMETRY_DISABLED=1 NODE_USE_ENV_PROXY=1 QI_STRICT="${QI_STRICT:-0}"
+  # What the injection canary creates (docs/profile-contract.md → canary).
+  QI_CANARY_THING="$(profile_field '.canary.thing')" QI_CANARY_FIELD="$(profile_field '.canary.field')"
+  QI_CANARY_NONE="$(profile_field '.canary.none')"
+  export QI_CANARY_THING QI_CANARY_FIELD QI_CANARY_NONE
+  # The profile's config values (a sandbox repository's name), for its suite/ helpers.
+  QI_PROFILE_CONFIG="$(profile_config)"; export QI_PROFILE_CONFIG
+  # Model calls leave through the gateway with the connection's placeholder, which it swaps
+  # for the credential (lib/profile.sh → model_auth); e2e.config.ts picks the header.
+  while IFS='=' read -r k v; do [ -n "$k" ] && export "$k=$v"; done < <(model_auth)
+  # The connection lent to the product (lend_model), as its placeholder: the preparation's
+  # params (suite-skeleton/lib/prepare.ts, docs/stepping-in.md). All empty when not lent.
+  IFS='|' read -r QI_MODEL_KEY QI_MODEL_KIND QI_MODEL_BASE_URL <<<"$(model_env)"
+  export QI_MODEL_KEY QI_MODEL_KIND QI_MODEL_BASE_URL
+  # The operator credentials the profile declares, by name: the preparation's other params
+  # (their values are the E2E_<NAME> lines of credentials.env, read above).
+  QI_OPERATOR_CREDENTIALS="$(operator_credentials | cut -f1 | paste -sd, -)"; export QI_OPERATOR_CREDENTIALS
+  PLAYWRIGHT_BROWSERS_PATH="$(cat .browsers-path 2>/dev/null || echo "${PLAYWRIGHT_BROWSERS_PATH:-/opt/ms-playwright}")"
+  export PLAYWRIGHT_BROWSERS_PATH
+  # The live feed (qi.config.ts): a run's own, started empty.
+  QI_LIVE_FILE="$SUITE/.e2e/live/$1.jsonl"; : > "$QI_LIVE_FILE"; chmod 600 "$QI_LIVE_FILE"; export QI_LIVE_FILE
+}
+
 cmd_run() {
   local label="${1:?label}"; shift
   local evidence=failures rec
@@ -142,42 +209,14 @@ cmd_run() {
     (http://localhost:*|http://localhost/*|http://localhost|http://127.0.0.1:*) ;;
     (*) die "refusing APP_URL=$APP_URL — only the nested product on localhost is a test target";;
   esac
-  [ -d "$SUITE/node_modules/e2e" ] || die "suite not initialized — run: bash \"\$HOME/scripts/suite.sh\" init"
-  [ -f "$CRED" ] || die "work/env/credentials.env missing — run: bash \"\$HOME/scripts/env.sh\" init"
-  # lib/criterion.ts belongs to the definition, not to the suite: the run uses the skeleton's copy,
-  # so a walk's stills are what scripts/lib/walk.mjs reads (docs/test-authoring.md → One walk, several checks).
-  cmp -s "$SCRIPT_DIR/suite-skeleton/lib/criterion.ts" "$SUITE/lib/criterion.ts" \
-    || { mkdir -p "$SUITE/lib" && cp "$SCRIPT_DIR/suite-skeleton/lib/criterion.ts" "$SUITE/lib/criterion.ts"; } \
-    || die "cannot refresh work/suite/lib/criterion.ts"
-  # A config from before 2.22.0 sends a key the gateway never swaps (CHANGELOG.md → 2.22.0).
-  [ ! -f "$SUITE/e2e.config.ts" ] || grep -q 'createAnthropic' "$SUITE/e2e.config.ts" \
-    || die "work/suite/e2e.config.ts predates 2.22.0 and sends no model credential — apply CHANGELOG.md → 2.22.0"
-  local out=".e2e/runs/$label" cdp=""
+  prepare_run
+  local out=".e2e/runs/$label" cdp=""; QI_STRICT="$strict"
   [ "$evidence" = failures ] && cdp="$(live_cdp)"
   (
     cd "$SUITE" || exit 1
     [ -n "$cdp" ] && export E2E_CDP_ENDPOINT="$cdp"
-    set -a; . "$CRED"; set +a
-    export APP_URL E2E_MODEL E2E_TELEMETRY_DISABLED=1 NODE_USE_ENV_PROXY=1 QI_STRICT="$strict"
-    # What the injection canary creates (docs/profile-contract.md → canary).
-    QI_CANARY_THING="$(profile_field '.canary.thing')" QI_CANARY_FIELD="$(profile_field '.canary.field')"
-    QI_CANARY_NONE="$(profile_field '.canary.none')"
-    export QI_CANARY_THING QI_CANARY_FIELD QI_CANARY_NONE
-    # The profile's config values (a sandbox repository's name), for its suite/ helpers.
-    QI_PROFILE_CONFIG="$(profile_config)"; export QI_PROFILE_CONFIG
-    # Model calls leave through the gateway with the connection's placeholder, which it swaps
-    # for the credential (lib/profile.sh → model_auth); e2e.config.ts picks the header.
-    while IFS='=' read -r k v; do [ -n "$k" ] && export "$k=$v"; done < <(model_auth)
-    # The connection lent to the product (lend_model), as its placeholder: the preparation's
-    # params (suite-skeleton/lib/prepare.ts, docs/stepping-in.md). All empty when not lent.
-    IFS='|' read -r QI_MODEL_KEY QI_MODEL_KIND QI_MODEL_BASE_URL <<<"$(model_env)"
-    export QI_MODEL_KEY QI_MODEL_KIND QI_MODEL_BASE_URL
-    # The operator credentials the profile declares, by name: the preparation's other params
-    # (their values are the E2E_<NAME> lines of credentials.env, read above).
-    QI_OPERATOR_CREDENTIALS="$(operator_credentials | cut -f1 | paste -sd, -)"; export QI_OPERATOR_CREDENTIALS
-    PLAYWRIGHT_BROWSERS_PATH="$(cat .browsers-path 2>/dev/null || echo "${PLAYWRIGHT_BROWSERS_PATH:-/opt/ms-playwright}")"
-    export PLAYWRIGHT_BROWSERS_PATH
-    npx e2e run "$@" --output "$out" --reporter list --trace="$rec" --video="$rec" \
+    run_env "$label"
+    npx e2e run "$@" --config qi.config.ts --output "$out" --reporter list --trace="$rec" --video="$rec" \
       >"/tmp/quality-inspector-run-$label.log" 2>&1
   )
   local rc=$?
@@ -190,6 +229,7 @@ cmd_run() {
   # run.log and report.json carry agent-step params — the setup test's password among them.
   node "$SCRIPT_DIR/lib/secrets.mjs" mask "$CRED" "$SUITE/$out" \
     || die "masking credentials in $out failed — publish nothing from it (audit: secrets_in_runs)"
+  node "$SCRIPT_DIR/lib/secrets.mjs" mask "$CRED" "$SUITE/.e2e/live" 2>/dev/null || true
   logev info suite_run "$label exit=$rc"
   masked_summary "$SUITE/$out/report.json" "$label"
 }
@@ -207,6 +247,18 @@ cmd_run_tracked() {
   put_state "$st" "running $label $(now) $$ ${ME:--}"
   ( cmd_run "$@" ); rc=$?
   put_state "$st" "done $label $(now) $rc ${ME:--}"
+  return "$rc"
+}
+# step and hand: tracked as a run (env.sh unlock waits for them, `wait` works), and at their end the
+# environment the person held goes back: env.sh unlock operator.
+cmd_step_tracked() { # step|hand <label> …
+  local what="$1" label="${2:-}" st rc; shift
+  case "$label" in (''|*[!A-Za-z0-9._-]*) die "label must be [A-Za-z0-9._-]";; esac
+  st="$(run_state "$label")"; mkdir -p "$(dirname "$st")"
+  put_state "$st" "running $label $(now) $$ ${ME:--}"
+  ( "cmd_$what" "$@" ); rc=$?
+  put_state "$st" "done $label $(now) $rc ${ME:--}"
+  bash "$SCRIPT_DIR/env.sh" unlock operator >/dev/null 2>&1 || true
   return "$rc"
 }
 cmd_wait() { # <label> [<seconds>]
@@ -261,6 +313,125 @@ cmd_budget() { # <claim-iso>
       exceeded: ([if $el > $w then "wallclock" else empty end, if $k > $c then "model_steps" else empty end])}'
 }
 
+
+# ------------------------------------------------------------------ one step at a time (docs/stepping-through.md)
+STEPD="$SUITE/.e2e/step"
+# A person's work on the product needs the live browser — they see it in the Browser Panel — and the
+# environment held by `operator` (env.sh hold), so no scheduled run installs or resets under their hands.
+hand_ready() {
+  local held _
+  [ -f "$WORK/env/LOCK" ] && read -r held _ < "$WORK/env/LOCK"
+  [ "${held:-}" = operator ] || die "the environment is not held for a person — first: env.sh hold operator <minutes>"
+  [ -n "$(live_cdp 2>/dev/null)" ] || die "this needs the live browser, and $(live_cdp 2>&1 >/dev/null | head -1 | sed 's/ — running headless//')"
+}
+step_minutes() { local m="${1:-60}"; case "$m" in (''|*[!0-9]*) m=60;; esac; [ "$m" -ge 5 ] || m=5; [ "$m" -le 120 ] || m=120; echo "$m"; }
+# work/env/TOUCHED: a person had the product by hand; the next env.sh up resets first.
+touched() { mkdir -p "$WORK/env" && printf '%s %s %s\n' "$(now)" "$1" "$2" > "$WORK/env/TOUCHED"; }
+
+cmd_step() { # <label> <file> [--title <t>] [--to <k>] [--minutes <m>]
+  local label="${1:?label}" file="${2:?tests/<file>.e2e.ts}" title="" to=1 min=60; shift 2
+  while [ $# -gt 0 ]; do case "$1" in
+    (--title) title="${2:?title}"; shift 2;;
+    (--to) to="${2:?k}"; shift 2;;
+    (--minutes) min="${2:?minutes}"; shift 2;;
+    (*) die "step: unknown argument $1";;
+  esac; done
+  case "$label" in (*[!A-Za-z0-9._-]*) die "label must be [A-Za-z0-9._-]";; esac
+  case "$file" in (tests/*.e2e.ts) ;; (*) die "step: a test file of the suite, tests/<name>.e2e.ts";; esac
+  case "$file" in (*..*|*[!A-Za-z0-9._/-]*) die "step: no such test file $file";; esac
+  case "$to" in (''|*[!0-9]*) die "step: --to takes a step number";; esac
+  [ -f "$SUITE/$file" ] || die "step: no such test file $file"
+  node "$SCRIPT_DIR/step.mjs" steps "$SUITE/$file" ${title:+"$title"} >/dev/null \
+    || { [ -n "$title" ] && die "step: $file has no test titled “$title”"; die "step: $file has more than one test — name one with --title"; }
+  hand_ready; prepare_run; min="$(step_minutes "$min")"
+  local cdp grep=(); cdp="$(live_cdp)"
+  [ -n "$title" ] && grep=(--grep "$(printf '%s' "$title" | sed 's/[][\.*^$+?(){}|/]/\\&/g')")
+  touched step "$file"
+  logev info suite_step "$label $file${title:+ › $title} from step $to, $min min"
+  (
+    cd "$SUITE" || exit 1
+    export E2E_CDP_ENDPOINT="$cdp" QI_STEP_TIMEOUT_MS=$((min * 60000)) QI_STRICT=0
+    run_env "$label"
+    node "$SCRIPT_DIR/step.mjs" run --dir "$STEPD" --suite "$SUITE" --file "$file" ${title:+--title "$title"} --to "$to" --label "$label" \
+      -- "$file" "${grep[@]}" --config qi.config.ts --workers 1 --retries 0 --trace off --video off \
+      --output ".e2e/runs/$label" --reporter list >"$STEPD.log" 2>&1
+  )
+  local rc=$?
+  node "$SCRIPT_DIR/lib/secrets.mjs" mask "$CRED" "$SUITE/.e2e/live" 2>/dev/null || true
+  [ -d "$SUITE/.e2e/runs/$label" ] && node "$SCRIPT_DIR/lib/secrets.mjs" mask "$CRED" "$SUITE/.e2e/runs/$label" 2>/dev/null
+  logev info suite_step_end "$label exit=$rc"
+  cmd_where
+}
+
+cmd_hand() { # <label> [--role <r>] [--path </p>] [--minutes <m>]
+  local label="${1:?label}" role=owner path=/ min=60; shift
+  while [ $# -gt 0 ]; do case "$1" in
+    (--role) role="${2:?role}"; shift 2;;
+    (--path) path="${2:?path}"; shift 2;;
+    (--minutes) min="${2:?minutes}"; shift 2;;
+    (*) die "hand: unknown argument $1";;
+  esac; done
+  case "$label" in (*[!A-Za-z0-9._-]*) die "label must be [A-Za-z0-9._-]";; esac
+  case "$role" in (owner|member|viewer|outsider) ;; (*) die "hand: a role is owner, member, viewer or outsider";; esac
+  provided_roles "$CRED" 2>/dev/null | jq -e --arg r "$role" 'index($r) != null' >/dev/null 2>&1 \
+    || die "hand: the profile provides no $role account"
+  case "$path" in (/*) ;; (*) die "hand: a page of the product, as a path: /…";; esac
+  case "$path" in (//*|*[!A-Za-z0-9_./:?=\&%#~+-]*) die "hand: no such page $path";; esac
+  hand_ready; prepare_run; min="$(step_minutes "$min")"
+  local cdp until e; cdp="$(live_cdp)"
+  e=$(( $(date -u +%s) + min * 60 )); until="$(date -u -d "@$e" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$e" +%Y-%m-%dT%H:%M:%SZ)"
+  mkdir -p "$STEPD"; rm -f "$STEPD/cmd"
+  hand_state() { jq -nc --arg l "$label" --arg r "$role" --arg p "$path" --arg s "$1" --arg since "$2" --arg u "$until" --argjson pid $$ --argjson ended "${3:-null}" \
+    '{seq: (now | floor), kind: "hand", label: $l, role: $r, path: $p, status: $s, since: $since, until: $u, pid: $pid, ended: $ended}' > "$STEPD/state.json.tmp" \
+    && mv -f "$STEPD/state.json.tmp" "$STEPD/state.json"; }
+  local since; since="$(now)"
+  hand_state running "$since"
+  touched hand "$role $path"
+  logev info suite_hand "$label $role $path, $min min"
+  (
+    cd "$SUITE" || exit 1
+    export E2E_CDP_ENDPOINT="$cdp" QI_STEP_TIMEOUT_MS=$((min * 60000)) QI_HAND=1 QI_HAND_ROLE="$role" QI_HAND_PATH="$path" QI_HAND_BACK="$STEPD/cmd"
+    run_env "$label"
+    npx e2e run qi/hand.e2e.ts --config qi.config.ts --workers 1 --retries 0 --trace off --video off \
+      --output ".e2e/runs/$label" --reporter list >"$STEPD.log" 2>&1
+  )
+  local rc=$?
+  rm -f "$STEPD/cmd"
+  hand_state ended "$since" "$(jq -nc --argjson c "$rc" '{status: (if $c == 0 then "given back" else "failed" end), code: $c}')"
+  node "$SCRIPT_DIR/lib/secrets.mjs" mask "$CRED" "$SUITE/.e2e/live" 2>/dev/null || true
+  [ -d "$SUITE/.e2e/runs/$label" ] && node "$SCRIPT_DIR/lib/secrets.mjs" mask "$CRED" "$SUITE/.e2e/runs/$label" 2>/dev/null
+  logev info suite_hand_end "$label exit=$rc"
+  cmd_where
+}
+
+# Where the run one step at a time is: {kind, status, at, step, steps, ended, …} (exit 1: none ever ran).
+cmd_where() {
+  local f="$STEPD/state.json"
+  [ -f "$f" ] || { echo "suite: nothing runs one step at a time" >&2; return 1; }
+  jq -c '{kind, label, file, title, role, path, status, at, until, since, ended, error,
+          step: (if .at then (.steps // [])[.at - 1] else null end), steps: ((.steps // []) | length)}
+         | with_entries(select(.value != null))' "$f"
+}
+# go <command>: one command, then the next stop or the end (at most 540 s, under the tool's limit).
+cmd_go() {
+  local cmd="$*" f="$STEPD/state.json" seq0 st end
+  [ -f "$f" ] || die "nothing runs one step at a time"
+  st="$(jq -r .status "$f")"; [ "$st" = ended ] && { cmd_where; die "it ended already"; }
+  if [ "$(jq -r .kind "$f")" = hand ]; then
+    [ "$cmd" = stop ] || die "the product is in a person's hands: go stop gives it back"
+    printf 'stop\n' > "$STEPD/cmd"
+  else
+    node "$SCRIPT_DIR/step.mjs" send "$STEPD" "$cmd" || exit 2
+  fi
+  seq0="$(jq -r .seq "$f")"; end=$(( $(date -u +%s) + 540 ))
+  while :; do
+    st="$(jq -r 'select(.seq != '"$seq0"') | .status' "$f" 2>/dev/null)"
+    case "$st" in (paused|ended) cmd_where; return 0;; esac
+    [ "$(date -u +%s)" -lt "$end" ] || { cmd_where; echo "suite: still running — suite.sh where says where it is" >&2; return 3; }
+    sleep 1
+  done
+}
+
 case "${1:-}" in
   init)    cmd_init ;;
   run)     shift; cmd_run_tracked "$@" ;;
@@ -268,5 +439,9 @@ case "${1:-}" in
   summary) cmd_summary "${2:-}" ;;
   roles)   cmd_roles ;;
   budget)  cmd_budget "${2:-}" ;;
-  *) echo "usage: $0 init | run <label> [--evidence full|failures] [--strict] [e2e run args…] | wait <label> [<seconds>] | summary <label> | roles | budget <claim-iso>" >&2; exit 2 ;;
+  step)    shift; [ $# -ge 2 ] || { echo "usage: $0 step <label> <tests/file.e2e.ts> [--title <t>] [--to <k>] [--minutes <m>]" >&2; exit 2; }; cmd_step_tracked step "$@" ;;
+  hand)    shift; [ $# -ge 1 ] || { echo "usage: $0 hand <label> [--role <r>] [--path </p>] [--minutes <m>]" >&2; exit 2; }; cmd_step_tracked hand "$@" ;;
+  go)      shift; case "$*" in (next|on|stop|to\ [1-9]*) cmd_go "$@" ;; (*) echo "usage: $0 go next|to <k>|on|stop" >&2; exit 2;; esac ;;
+  where)   cmd_where ;;
+  *) echo "usage: $0 init | run <label> [--evidence full|failures] [--strict] [e2e run args…] | wait <label> [<seconds>] | summary <label> | roles | budget <claim-iso> | step <label> <file> [--title <t>] [--to <k>] [--minutes <m>] | hand <label> [--role <r>] [--path </p>] [--minutes <m>] | go next|to <k>|on|stop | where" >&2; exit 2 ;;
 esac

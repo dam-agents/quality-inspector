@@ -69,6 +69,9 @@ step — so a person signs in and looks, beyond the video and screenshots.
   idle; once it does not, the next run takes the lock at once and the pre-flight hands the
   holder's `in_progress` row over as a `takeover`. No runtime answer, or a lock without a
   session → age decides: past `lock_ttl_min` it is the next holder's.
+  `env.sh hold <owner> <minutes>` holds it until a time whatever its session does: a person who
+  steps through a test or uses the product by hand works between the turns
+  ([stepping-through.md](stepping-through.md)).
 - **`env.sh up <build>` and `suite.sh run <label>` run as harness background tasks** with a
   tool `timeout` of 7200000 (two hours, the maximum; otherwise an unattended run's harness
   stops a background task after 30 minutes) — a suite run that may take longer is split by
@@ -109,6 +112,8 @@ or the build order needs it:
 - **After a run whose data must not reach the next one** — the modules run, the security run,
   a validation recheck — and before the security run's own checks, which need a fresh product.
 - **As a repair** ([autonomy.md](autonomy.md) → **Diagnosis**, **Failures** below).
+- **After a person had it by hand** — `work/env/TOUCHED`, written by `suite.sh step` and `hand`: the
+  next `env.sh up` resets first, whoever calls it ([stepping-through.md](stepping-through.md) → **After it**).
 
 A run that resets brings a build back up before it unlocks: its last run ends on the candidate
 (red-green), or it runs `env.sh up <candidate>` and `wait` after its closing reset — the next
