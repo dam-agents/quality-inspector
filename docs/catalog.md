@@ -393,7 +393,11 @@ suite run no run names goes. The suite runs of the open problems that nobody dis
 the result's tags, as `render-report.mjs` does: steps capped at 60, labels at 400 characters, the
 error at 600, the agent's text rules as everywhere. Newest runs first while the text stays under
 768 KiB (`QI_CATALOG_REPORT_MAX`); the screenshots, JPEGs 720 px wide in `thumbs/rep-<hash>.jpg`,
-embed last, after every other image, while the budget lasts — a run past the text budget keeps
+embed last, after every other image, while the budget lasts. Each screenshot also has a sharp copy,
+a WebP up to 1440 px wide in `thumbs/rep-<hash>.full.webp`: only the server's copy names it (a side's
+shot `img_sharp`), and a click on a screenshot shows it at its full size (else the small one); the
+evidence kept keeps it too. The backup carries only the JPEG — a restored instance shows the small one
+until the suite run is read again — a run past the text budget keeps
 only its link, a screenshot past the image budget says "not on this page". Every move to another place (a view, a panel, a
 map page, a build, "as of") is a step the browser's back and forward walk; a filter, a sort, a
 search or a picked control of the map refines the place instead. The page's own **Back** (in the
@@ -502,10 +506,13 @@ published once, and asks the server for everything it shows.
   `unchanged`, a request with neither `part` nor `parts` gets the whole data in one answer for a page
   of an older definition, and a part of another hash is refused (`409`): the page then asks again
   from the count, twice at most; `GET
-  /api/images/<id>` — one picture of it, only an image file under `work/catalog/thumbs/` or
-  `work/design/`; `GET /api/videos/<id>?part=<k>` — one part of a report's video (1.5 MiB, base64,
-  with its type, size and number of parts), only a `.webm` or `.mp4` under `work/suite/.e2e/runs/`,
-  named in the data's `videos` map (each report side's `video`; the static page has none); `GET /api/status` — what the agent does now, read from `work/env/LOCK`, `QA.md` and
+  /api/images/<id>?part=<k>` — one part of a picture of it, only an image file under `work/catalog/thumbs/` or
+  `work/design/` (without `part`, the whole picture as a data URI, for a page of an older definition);
+  `GET /api/videos/<id>?part=<k>` — one part of a report's video, only a `.webm` or `.mp4` under `work/suite/.e2e/runs/`,
+  named in the data's `videos` map (each report side's `video`; the static page has none). A part of a
+  picture or a video is 512 KiB of the file, base64, with its type, size and number of parts — under the
+  relay's 1 MiB, so a picture or a video of any size shows; the page asks for part 0, then four parts
+  at a time, and joins them; `GET /api/status` — what the agent does now, read from `work/env/LOCK`, `QA.md` and
   `SCENARIOS.md` at the moment of the question (the header's status is live, not as of the build);
   `GET /api/me` — who looks, and the dashboard's share link (`link`: `work/catalog/artifact.url` when
   it is an `https://` link, else null) the new page's **Copy link** builds an item's link from, and the
@@ -627,10 +634,10 @@ A failed item's still shows its mark ([reporting.md](reporting.md) → **The mar
 `<id>: the failing check` with a red frame, else the agent's `mark` as an orange frame on the AC
 still; the framed copy is cached as `thumbs/<key>.mark-<hash>.png`.
 
-Images are the AC stills and the UI map's page shots, each twice in `work/catalog/thumbs/`, and the
-reports' screenshots once (**The report on the page**)
-(rendered by the suite's `playwright-core`; without it there are none; backed up, unlike the
-page; removed with their item, page or report):
+Images are the AC stills, the UI map's page shots and the reports' screenshots, each twice in
+`work/catalog/thumbs/` (a report's screenshot: a JPEG 720 px wide and a sharp WebP, **The report on the page**)
+(rendered by the suite's `playwright-core`; without it there are none; the JPEGs backed up, unlike the
+page and the WebPs; removed with their item, page or report):
 
 - **small** — a JPEG, 360 px (a still) or 720 px (a page shot) wide, for the lists and cards;
 - **sharp** — a WebP up to 1440 px wide (the screen at its own size), for a test case's panel,
