@@ -25,10 +25,10 @@
 // while the newest run of its kind (for the same issue or scenario; a night whose product did not start
 // skipped, unless it is that problem) still names it.
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
-import { REASONS, changeDismissal, dismissals } from './dismissals.mjs';
-import { readJson } from './util.mjs';
+import { appendFileSync, existsSync, mkdirSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { BY, NOTE_MAX, REASONS, byOf, changeDismissal, dismissals, noteOf } from './dismissals.mjs';
+import { read, readJson } from './util.mjs';
 
 export { REASONS };
 const SHAPE = { key: 'problem', title: '# Dismissed problems' };
@@ -68,18 +68,24 @@ export function runProblems(r) {
   return out.map((p) => ({ ...p, key: keyOf(p), legacy: legacyKeyOf(p) }));
 }
 const WORDS = ['title', 'what', 'where', 'why', 'fix', 'severity', 'certainty', 'owner', 'pre_existing', 'suspects', 'first_seen', 'tried', 'evidence'];
-// [{key, legacy: [old keys], title, cause, …, about, runs: [run], first, last, kind}] — the problems of the
-// runs, each one time, oldest first. The newest run's words stand: what it saw last.
+// The words whose change a problem's history shows (docs/dashboard-page.md → A problem's history).
+const TOLD = ['title', 'severity', 'owner', 'certainty'];
+// [{key, legacy: [old keys], title, cause, …, about, runs: [run], first, last, kind, changes}] — the problems
+// of the runs, each one time, oldest first. The newest run's words stand: what it saw last. `changes`: each
+// later run that said a TOLD word in another way, [{utc, run, field, from, to}]. `next`: the problem's own,
+// else its run's when the run has this one problem only — a run's first action is never another problem's.
 export function collect(runs) {
   const by = new Map();
   for (const r of ordered(runs)) {
-    for (const p of runProblems(r)) {
-      const had = by.get(p.key) ?? by.set(p.key, { key: p.key, legacy: new Set(), cause: p.cause ?? null, env: !!p.env, stage: p.stage ?? null, about: new Set(), runs: [], first: r.utc }).get(p.key);
+    const list = runProblems(r);
+    for (const p of list) {
+      const had = by.get(p.key) ?? by.set(p.key, { key: p.key, legacy: new Set(), cause: p.cause ?? null, env: !!p.env, stage: p.stage ?? null, about: new Set(), runs: [], first: r.utc, changes: [] }).get(p.key);
       had.legacy.add(p.legacy);
       if (!had.runs.includes(r)) had.runs.push(r);
       had.last = r.utc; had.kind = r.type;
+      for (const f of TOLD) if (had[f] != null && p[f] != null && p[f] !== '' && had[f] !== p[f]) had.changes.push({ utc: r.utc, run: r.id, field: f, from: had[f], to: p[f] });
       for (const f of WORDS) if (p[f] != null && p[f] !== '' && !(Array.isArray(p[f]) && !p[f].length)) had[f] = p[f];
-      had.next = p.next ?? r.analysis?.next ?? had.next ?? null;
+      had.next = p.next ?? (list.length === 1 ? r.analysis?.next : null) ?? null;
       for (const a of Array.isArray(p.about) ? p.about : []) had.about.add(a);
     }
   }
@@ -151,10 +157,29 @@ export function showing(i, pc, since = null) {
   }
   return 'unknown';
 }
+// The scenario whose text a problem is about (docs/reporting.md → problems[]): a scenario (S-<k>, P-<slug>) it
+// names that has no test — no criterion of it has a file — and whose text the judge turned down (its status
+// `rejected`). Its ref, or null. Such a problem has no check and no picture: its evidence is the judge's word.
+const SCEN_RE = /^(S-\d+|P-[a-z0-9][a-z0-9-]*)(?: AC-\d+)?$/;
+const scenItems = (p, items) => {
+  const refs = new Set((p.about || []).map((a) => (SCEN_RE.exec(a) ?? [])[1]).filter(Boolean));
+  return (Array.isArray(items) ? items : []).filter((i) => refs.has(i?.origin?.ref) && i.origin?.kind === 'scenario');
+};
+export function specOf(p, items) {
+  const its = scenItems(p, items);
+  if (!its.length || its.some((i) => i.file)) return null;
+  return its.find((i) => i.origin?.status === 'rejected')?.origin?.ref ?? null;
+}
 // {state: open | gone | replaced, checks: [{key, state: shows | passes | unknown | gone}]} of one problem.
+// A problem about a scenario's text: open while the judge's word stands (its status `rejected`); gone once a
+// changed text was accepted (another status), so the next night that skips the scenario never closes it.
 export function problemState(p, items, runs) {
   if ((p.about || []).length) {
     const cs = checksOf(p, items), live = cs.filter(liveCheck);
+    if (!cs.length) {
+      const its = scenItems(p, items);
+      if (its.length && !its.some((i) => i.file)) return { state: its.some((i) => i.origin?.status === 'rejected') ? 'open' : 'gone', checks: [] };
+    }
     const ran = (h) => h?.utc && (PASS.has(h.value) || (FAIL.has(h.value) && causeOfResult(h) !== 'environment'));
     const since = p.cause === 'environment' ? live.flatMap(histOf).filter(ran).map((h) => String(h.utc)).sort().at(-1) ?? null : null;
     const checks = cs.map((i) => ({ key: i.key, state: liveCheck(i) ? showing(i, p.cause, since) : 'gone' }));
@@ -174,10 +199,26 @@ export function problemsOf(runs, items, ids) {
       about: p.about, what: p.what ?? null, where: p.where ?? null, why: p.why ?? null, fix: p.fix ?? null, next: p.next ?? null, owner: ownerOf(p),
       pre_existing: p.pre_existing === true, suspects: p.suspects ?? [], first_seen: p.first_seen ?? null, env: p.env, stage: p.stage,
       ...(p.env ? { tried: p.tried ?? null, evidence: p.evidence ?? [] } : {}),
-      runs: p.runs.map((r) => r.id), first: p.first, last: p.last, kind: p.kind, state, checks };
+      runs: p.runs.map((r) => r.id), first: p.first, last: p.last, kind: p.kind, state, checks,
+      changes: (p.changes ?? []).slice(-20), scenario: specOf(p, items) };
     return out;
   });
 }
+
+// A problem's history (docs/dashboard-page.md → A problem's history): what people did to it, one JSON line an
+// act, append only, beside work/PROBLEMS.md — a reopen takes the dismissal's row out of PROBLEMS.md, the line
+// stays. {utc, key, id, event: dismissed | reopened, reason, by, note}; `by` a role, `note` a person's words (data).
+export const historyFile = (file) => join(dirname(file), 'PROBLEMS-history.jsonl');
+const ACTS = new Set(['dismissed', 'reopened']);
+export function problemHistory(file) {
+  return (read(historyFile(file)) ?? '').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } })
+    .filter((r) => r && typeof r.utc === 'string' && /^[0-9a-f]{16}$|\|/.test(String(r.key ?? '')) && ACTS.has(r.event))
+    .map((r) => ({ utc: r.utc, key: String(r.key), event: r.event, reason: REASONS.includes(r.reason) ? r.reason : null,
+      by: BY.includes(r.by) ? r.by : null, note: typeof r.note === 'string' && r.note ? r.note.slice(0, NOTE_MAX) : null }));
+}
+const logAct = (file, row) => {
+  try { mkdirSync(dirname(file), { recursive: true }); appendFileSync(historyFile(file), `${JSON.stringify(row)}\n`, { mode: 0o600 }); } catch { /* the history is not the act */ }
+};
 
 // [{key, utc, reason, by, note}] — the dismissed problems.
 export function dismissedProblems(file) {
@@ -197,10 +238,12 @@ export function changeProblem(file, runs, cmd, id, reason, now, { by = null, not
   if (cmd === 'dismiss') {
     if (rows.length) return { id, title: p.title, dismissed: false, reason: 'already dismissed' };
     const { id: _key, ...rest } = changeDismissal(file, SHAPE, cmd, p.key, { reason, by, note, now });
+    if (rest.dismissed) logAct(file, { utc: now, key: p.key, id, event: 'dismissed', reason, by: byOf(by), note: noteOf(note) });
     return { id, title: p.title, ...rest };
   }
   if (!rows.length) return { id, title: p.title, reopened: false, reason: 'not dismissed' };
   for (const k of new Set(rows.map((x) => x.key))) changeDismissal(file, SHAPE, cmd, k, { now });
+  logAct(file, { utc: now, key: p.key, id, event: 'reopened', reason: null, by: byOf(by), note: null });
   return { id, title: p.title, reopened: true };
 }
 export { ordered as orderedRuns };

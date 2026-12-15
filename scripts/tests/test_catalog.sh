@@ -134,7 +134,7 @@ printf 'SOURCE-SECRET verbatim text\nowner: Petr Svoboda\n' > "$W/scenarios/P-si
 # A rejected scenario: its criteria, the judge's reason, no test (Product → Criteria, never a test).
 mkdir -p "$W/scenarios/S-10"
 printf '# S-10 — export the report\n\n## AC-1 — the export starts\nGiven a report\nWhen the owner exports it\nThen a file downloads\nsurface: ui\ntestable: yes\n' > "$W/scenarios/S-10/criteria-s10.md"
-echo '{"verdict":"reject","reason":"The outcome is not observable on a screen."}' > "$W/scenarios/S-10/judge-spec-s10.json"
+echo '{"verdict":"reject","reason":"The outcome is not observable on a screen.","acs":[{"id":"AC-1","ok":false,"problems":["no result a person can see"],"fix":"name what the screen shows"},{"id":"AC-2","ok":true}]}' > "$W/scenarios/S-10/judge-spec-s10.json"
 cat > "$W/suite/tests/profile-sign-in.e2e.ts" <<'T'
 test('P-sign-in AC-1: the dashboard shows', { session: 'owner', tags: ['profile-sign-in', 'ac-1'] },
   async ({ app }) => { await app.open('/'); });
@@ -168,6 +168,13 @@ mkdir -p "$W/blockers"; echo 'BLOCKER-NOTES-SECRET: what the agent examined' > "
 mkdir -p "$W/catalog/thumbs"; echo old > "$W/catalog/thumbs/issue-99-ac-1.jpg"; echo old > "$W/catalog/thumbs/issue-99-ac-1.full.webp"
 printf '%s\n' '{"ts":"2026-10-02T14:05:00Z","run":"r","job":"issues","level":"info","event":"issue_done","msg":"issue=42 verdict=partial minutes=37 model_steps=120"}' \
   '{"ts":"2026-10-02T14:06:00Z","run":"r","job":"issues","level":"info","event":"issue_done","msg":"issue=420 verdict=failed minutes=5 model_steps=9"}' > "$W/logs/events-2026-10-02.jsonl"
+# A problem's history: a job that names its check (the role, never the email) and a dismissal and a reopen.
+mkdir -p "$W/dashboard"
+printf '%s\n' '{"id":"J-1","utc":"2099-01-01T00:00:00Z","event":"queued","command":"run #42 AC-1","label":"Run the tests again","item":null,"role":"developer","platform":"viewer","email":"dev@example.invalid"}' \
+  '{"id":"J-1","utc":"2099-01-01T00:05:00Z","event":"started"}' '{"id":"J-1","utc":"2099-01-01T00:20:00Z","event":"done","text":"The check passes on build c3."}' \
+  '{"id":"J-2","utc":"2099-01-01T00:00:00Z","event":"queued","command":"run #77 AC-1","role":"admin","platform":"owner","email":"a@example.invalid"}' > "$W/dashboard/jobs.jsonl"
+printf '%s\n' '{"utc":"2099-01-02T00:00:00Z","key":"0123456789abcdef","event":"dismissed","reason":"wont-fix","by":"tester","note":"later"}' \
+  '{"utc":"2099-01-03T00:00:00Z","key":"0123456789abcdef","event":"reopened","by":"admin"}' '{"utc":"x","key":"bad","event":"eaten"}' > "$W/PROBLEMS-history.jsonl"
 out="$(node "$SCRIPTS/catalog.mjs")"; rc=$?
 assert_eq "catalog exits 0" 0 "$rc"
 assert "summary" '.items == 6 and .changed == true and (.hash | test("^[0-9a-f]{12}$")) and (.thumbnails | test("none due|unavailable")) and .notes == []' "$out"
@@ -315,9 +322,9 @@ assert "a risk check in observe mode is no item and no run entry" '([.items[] | 
   and ([.runs[]? | .entries[]? | select(.key == "issue-42/EX-2")] | length == 0)' "$data"
 assert "AC-2 not testable" '.items[] | select(.key == "issue-42/AC-2") | .testable == false and .tier == "untracked" and .verdict.value == "not-testable"' "$data"
 assert "EX-1 exploration" '.items[] | select(.key == "issue-42/EX-1") | .kind == "exploration" and .tier == "exploratory" and (.history | all(.run != "regression")) and .session == "viewer" and .then == "renaming is not offered" and .checks.agent_asserts == 1' "$data"
-assert "scenario item" '.items[] | select(.key == "scenario-7/AC-1") | .origin == {"kind":"scenario","ref":"S-7","title":"upload a <i>large</i> file","source":"slack","status":"reported","result":{"verdict":"passed","build":"c1","utc":"2026-10-04T10:03:11Z"},"judge":null,"owner":null} and .verdict.value == "passed"
+assert "scenario item" '.items[] | select(.key == "scenario-7/AC-1") | .origin == {"kind":"scenario","ref":"S-7","title":"upload a <i>large</i> file","source":"slack","status":"reported","result":{"verdict":"passed","build":"c1","utc":"2026-10-04T10:03:11Z"},"judge":null,"judge_verdict":null,"judge_acs":[],"duplicate_of":null,"file":null,"owner":null} and .verdict.value == "passed"
   and .summary == "Big uploads finish." and .area == "files" and [.steps[].kind] == ["open","act"]' "$data"
-assert "profile scenario item" '.items[] | select(.key == "profile-sign-in/AC-1") | .origin == {"kind":"scenario","ref":"P-sign-in","title":"the owner signs in","source":"profile","status":"reported","result":{"verdict":"passed","build":"c1","utc":"2026-10-05T03:10:00Z"},"judge":null,"owner":"Petr Svoboda"} and .tier == "regression" and .then == "the dashboard shows"' "$data"
+assert "profile scenario item" '.items[] | select(.key == "profile-sign-in/AC-1") | .origin == {"kind":"scenario","ref":"P-sign-in","title":"the owner signs in","source":"profile","status":"reported","result":{"verdict":"passed","build":"c1","utc":"2026-10-05T03:10:00Z"},"judge":null,"judge_verdict":null,"judge_acs":[],"duplicate_of":null,"file":"scenarios/sign-in.md","owner":"Petr Svoboda"} and .tier == "regression" and .then == "the dashboard shows"' "$data"
 # People (docs/catalog.md → People): the issue's author and assignees (a login GitHub would not allow is
 # dropped), the labelled pull request that closes it with its author and assignees; no further ask then.
 assert "people: the issue's author, assignees and the pull request that closes it" "$i"' | .origin.author == "ann-writes" and .origin.assignees == ["kim"]
@@ -338,7 +345,10 @@ assert "the tests: one per test file, grouped by where they came from" '[.suites
 assert "a test's checks are what its file covers; a criterion with none stays out" '.suites[] | select(.key == "issue-42") | .ref == "#42" and .tier == "regression"
   and (.checks | index("issue-42/AC-1")) != null and (.checks | index("issue-42/EX-1")) != null and .criteria == ["issue-42/AC-2"] and .asked.via == "github"' "$data"
 assert "a requested test: who asked, from its first run" '.suites[] | select(.key == "scenario-7") | .asked == {"via":"slack","who":"Jana Nováková","why":"scenario request"} and .first_run == "2026-10-04T10:00:00Z"' "$data"
-assert "a rejected scenario: its criteria and the judge's reason, never a test" '(.items[] | select(.key == "scenario-10/AC-1") | .file == null and .origin.status == "rejected" and .origin.judge == "The outcome is not observable on a screen.")
+assert "a problem's history: the jobs about it (a role, no email), the dismissals and reopens" '(.problems[] | select(.title == "The tab moved") | .jobs == [{"id":"J-1","utc":"2099-01-01T00:00:00Z","command":"run #42 AC-1","label":"Run the tests again","role":"developer","state":"done","started":"2099-01-01T00:05:00Z","finished":"2099-01-01T00:20:00Z","text":"The check passes on build c3."}] and .changes == [] and .bug_events == [])
+  and ([.problems_history[] | [.event, .by, .reason]] == [["dismissed","tester","wont-fix"],["reopened","admin",null]]) and (tostring | test("example.invalid") | not)' "$data"
+assert "a rejected scenario: its criteria and the judge's reason, never a test" '(.items[] | select(.key == "scenario-10/AC-1") | .file == null and .origin.status == "rejected" and .origin.judge == "The outcome is not observable on a screen." and .origin.judge_verdict == "reject"
+  and .origin.judge_acs == [{"id":"AC-1","problems":["no result a person can see"],"fix":"name what the screen shows"}])
   and ([.suites[] | select(.ref == "S-10")] | length == 0)' "$data"
 assert "nights and builds" '(.nights | length) == 2 and .nights[0].counts.healed == 1 and ([.builds[].id] | index("c3")) != null' "$data"
 # What a build is (docs/catalog.md → Builds): work/builds/<build>.json from env.sh up; a kept Environment's
@@ -393,7 +403,7 @@ assert "coverage pages" '[.pages[] | {pattern, covered, nav}] | (map(select(.pat
 # The agent's analysis and its sentence on a result are written for the page (docs/reporting.md →
 # The agent's analysis): text only, a bad cause or reference dropped, a problem without a title dropped.
 assert "a night: the agent's analysis" '(.runs[1].analysis | .problems[0].key | test("^[0-9a-f]{16}$")) and (.runs[1].analysis | del(.problems[].key)) == {"summary":"One check was repaired.","next":null,"problems":[{"title":"The tab moved","cause":null,"severity":"low","certainty":"high",
-  "about":["#42 AC-1","#42"],"what":"The tab is not in the top bar.","where":"/projects","why":"The new build moved it.","fix":"Nothing: the agent repaired the check.","owner":"operator","pre_existing":false}]}
+  "about":["#42 AC-1","#42"],"what":"The tab is not in the top bar.","where":"/projects","why":"The new build moved it.","fix":"Nothing: the agent repaired the check.","next":null,"owner":"operator","pre_existing":false}]}
   and .runs[4].analysis == null' "$data"
 assert "a result's sentence in the history of its test case" '[.items[] | select(.key == "issue-42/AC-1") | .history[] | select(.build == "c2")][0].why == "The tab moved to the side bar."' "$data"
 assert "the open blockers: the register's fields, the signature as the agent's own text" '[.blockers[] | {id, scope, tests, owner, stage, signature, build, hits}] == [
