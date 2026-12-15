@@ -4692,7 +4692,9 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   const isDirect = (cmd) => DIRECT.some((re) => re.test(cmd)) || keepDirect(cmd);
   async function act(cmd, what, extra = {}) {
     const r = await api("POST", "/api/act", { command: cmd, ...extra });
+    // A large data does not come with the answer (the relay's 1 MiB): the act is done, the page loads it in parts.
     if (r.data) { S.data = r.data; S.hash = r.hash; }
+    else if (r.reload) { try { const c = await catalogData(S.hash); if (!c.unchanged && c.data) { S.data = c.data; S.hash = c.hash; } } catch { /* the next poll */ } }
     let d = {}; try { d = JSON.parse(r.done || "{}") || {}; } catch { /* a word, not JSON */ }
     toast(d.history === false ? `Done: ${what || cmd}. It is not in the problem's history: the history file cannot be written.` : `Done: ${what || cmd}.`); draw();
   }

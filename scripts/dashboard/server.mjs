@@ -18,7 +18,8 @@
 //                             admin's), dismiss, reopen or categorize D-<k>, dismiss or reopen a problem F-<k> or a
 //                             module's finding VAL-<k>, PROP-<k>, STRESS-<…>, add to or remove from a collection —
 //                             written by this server itself (not a viewer); a dismissal keeps the presser's role
-//                             and `note`, their words (lib/dismissals.mjs)
+//                             and `note`, their words (lib/dismissals.mjs); the new data comes with the answer when it fits one
+//                             part (PART_BYTES), else `reload: true` and the page loads it in parts
 //   POST /api/settings        {module, key, value} or {focus}: an admin's change of a module's setting,
 //                             written at once through modules.sh; the new state back
 //   POST /api/jobs            {command, label?, item?, note?}: work for Quality Inspector, a job J-<n> recorded with
@@ -559,7 +560,10 @@ async function route(req, res, url, who) {
     log('info', 'dashboard_act', `${text} by=${who.email || '-'}`);
     cache.at = '';
     const c = catalog();
-    return send(res, 200, { ok: true, done: (out || '').trim().slice(0, 400), hash: c.hash, data: c.data });
+    // The new data comes with the answer only when it fits one part: the relay refuses an answer over
+    // 1 MiB, and the act is done already. A larger data the page then loads in parts (GET /api/catalog).
+    const small = c.data && catalogParts(c).count === 1;
+    return send(res, 200, { ok: true, done: (out || '').trim().slice(0, 400), hash: c.hash, ...(small ? { data: c.data } : { reload: !!c.data }) });
   }
   if (m === 'POST' && p[1] === 'settings') {
     // An admin's press is their word (docs/modules.md → Control): this server writes it, after

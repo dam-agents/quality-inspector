@@ -163,7 +163,15 @@ A='{"command":"add #42 AC-1 to the collection Smoke"}'
 assert_eq "a viewer's action: refused" 403 "$(code "${VW[@]}" -X POST -d "$A" "$U/api/act")"
 assert "a test into a collection" '.ok == true and (.data.collections | map(select(.name == "Smoke")) | .[0].members) == ["#42 AC-1"]' "$(call "${OP[@]}" -X POST -d "$A" "$U/api/act")"
 grep -q '^| Smoke | #42 AC-1 |$' "$W/CATALOG.md"; assert_eq "the row is in CATALOG.md" 0 "$?"
-assert "out of it again: the emptied collection goes" '.ok == true and ((.data.collections // []) | map(select(.name == "Smoke")) | length) == 0' "$(call "${OP[@]}" -X POST -d '{"command":"remove #42 AC-1 from the collection Smoke"}' "$U/api/act")"
+# Out of it again, with a large data: it does not come with the act's answer (the relay's 1 MiB); the act is
+# done all the same, and the page loads the data in parts.
+cp "$W/catalog/data.json" "$W/data.small"
+jq -c '. + {hash:"h3", pad:("x" * 1100000)}' "$W/data.small" > "$W/catalog/data.json"
+out="$(call "${OP[@]}" -X POST -d '{"command":"remove #42 AC-1 from the collection Smoke"}' "$U/api/act")"
+assert "a large data: the act done, no data, a reload" '.ok == true and .reload == true and (has("data") | not)' "$out"
+[ "${#out}" -lt 1048576 ]; assert_eq "a large data: the act's answer is under 1 MiB" 0 "$?"
+mv "$W/data.small" "$W/catalog/data.json"
+assert "out of it again: the emptied collection goes" '((.data.collections // []) | map(select(.name == "Smoke")) | length) == 0' "$(call "${VW[@]}" "$U/api/catalog")"
 # A test renamed (docs/dashboard-page.md → Rename a test): a row of TEST-NAMES.md, the name on the data at once.
 R='{"command":"rename #42 AC-1 to: A clearer name"}'
 assert_eq "a viewer's rename: refused" 403 "$(code "${VW[@]}" -X POST -d "$R" "$U/api/act")"
