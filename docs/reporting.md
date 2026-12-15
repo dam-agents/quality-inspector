@@ -215,8 +215,16 @@ first thing the report and the dashboard show. The badges and the counts say *wh
   - `owner` — whose task the fix is: `product` (the product's team), `operator`, `profile` (the
     profile's owner) or `agent` (the agent's next run). An older file without it reads `product` for
     a `product` cause, else `operator`.
-  - `next` — optional: the one first action for this problem; the run's `next` stands for it when
-    the run has one problem.
+  - `next` — optional: the one first action for this problem, about this problem only; the run's
+    `next` stands for it only when the run has one problem — never write another problem's action here.
+  - A scenario whose text the judge turned down ([scenarios.md](scenarios.md), Adopt step 3 and **The
+    pipeline** step 4) is one problem: `about` names it (`P-<slug>`, `S-<k>`) — never empty, it is how the
+    page finds its criteria and the judge's word on each; `cause` `test`; `owner` `profile` (a profile
+    scenario) or `operator`; `what` says in plain words which criteria disagree or cannot be tested here and
+    why, naming each `AC-<k>`; `fix` the change of the text. It is no defect of the product.
+  - Words about what the product shows (a screen, a message, a count of steps) only when a check of this run
+    saw it — its screenshot is in the evidence. A judgement of a text, made before the product was
+    opened, says nothing about the product.
   - `suspects` — optional, a regression's: `[{"ref": "#123" | "PR #812", "why": "<one line>"}]`, the
     issues and pull requests of the window that touch the area.
   - `first_seen` — optional, a regression's: `{"build", "utc"}` of the first run that showed it.

@@ -7,7 +7,7 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
-## 4.3.0 — 2026-12-15
+## 4.4.0 — 2026-12-15
 
 **Upgrade:**
 1. `bash "$HOME/scripts/dashboard-service.sh" restart`, then rebuild and republish the catalog page
@@ -26,6 +26,24 @@ authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
    the definition itself (with `qi/hand.e2e.ts`) and that writes the live feed
    `work/suite/.e2e/live/<label>.jsonl`, every credential masked; the replay cache may record a test once
    more. No new configuration.
+
+## 4.3.0 — 2026-12-15
+
+**Upgrade:**
+1. `bash "$HOME/scripts/dashboard-service.sh" restart`, then rebuild and republish the catalog page
+   ([catalog.md](docs/catalog.md) → Build and publish): `node scripts/catalog.mjs`, and when `page_changed`
+   publish `work/catalog/live.html` as a revision of `work/catalog/artifact.id` and write `page.hash`.
+   **Behaviour change — a problem about a scenario's text:** when the judge turns a scenario's text down, the
+   night's problem names the scenario in `about` (`P-<slug>`, [reporting.md](docs/reporting.md) →
+   `problems[]`). Its page says first that this is no defect of the product, where the text is, why there is
+   no picture, and the judge's word on each criterion with the change it asks for (the catalog now keeps the
+   judge's `acs[]`); it stays open while the text is unchanged. A problem of an earlier night with no
+   `about` keeps the old page until the scenario is judged again. **A problem's history:** each problem page
+   has **History** in place of *Runs that found it* — the runs, changes of its words, its checks' results,
+   dismissals and reopens (new file `work/PROBLEMS-history.jsonl`, append only; earlier reopens are not in
+   it), the jobs about it with their result, and its bug issue's moves. A run's `next` is now a problem's
+   only when the run has that one problem. A problem that no check reached says why it has no picture.
+   No new configuration.
 
 ## 4.2.3 — 2026-12-15
 

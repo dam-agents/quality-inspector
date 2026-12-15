@@ -165,6 +165,24 @@ for (const [number, title, area, page, acs] of ISSUES) {
 for (const [n, title, area, page, ac] of SCENARIOS) addItem({ kind: 'scenario', ref: `S-${n}`, number: n, title, summary: null, labels: [], state: null, area }, ac, 1, page);
 addItem({ kind: 'scenario', ref: 'P-sign-in', number: null, title: 'The owner signs in', summary: null, labels: [], state: null, area: 'sign-in' },
   ['The home page shows after sign-in', 'the sign-in page', 'the owner signs in', 'the home page shows “Good morning”', null], 1, '/sign-in', 'regression');
+// A product scenario whose text the judge turned down (docs/scenarios.md → Adopt step 3): its criteria, no test.
+{
+  const o = { kind: 'scenario', ref: 'P-assistant', number: null, title: 'The assistant welcomes a new install', summary: null, labels: [], state: null, area: 'assistant',
+    source: 'profile', status: 'rejected', result: null, judge: 'Two criteria disagree on the welcome, one repeats another, and one needs an account the test product cannot have.',
+    judge_verdict: 'revise', duplicate_of: null, file: 'scenarios/assistant.md', owner: 'Petr Svoboda', judge_acs: [
+      { id: 'AC-1', problems: ['It says the welcome has three steps, but AC-3 says it has two steps'], fix: 'Say how many steps the welcome has once, in AC-1 only' },
+      { id: 'AC-3', problems: ['It says the welcome has two steps, but AC-1 says it has three steps'], fix: 'Drop the count of steps from AC-3' },
+      { id: 'AC-4', problems: ['It checks the same as AC-2: the assistant answers in the chat'], fix: 'Drop AC-4, or name the result that only AC-4 checks' },
+      { id: 'AC-5', problems: ['It needs a person who signed in with GitHub, and the test product has no GitHub account'], fix: 'Mark it "testable: no — no GitHub account here", or give the profile a GitHub sandbox account' }] };
+  [['The welcome has three steps', 'a new install', 'the owner opens the assistant for the first time', 'the welcome shows “1 of 3”'],
+    ['The assistant answers a question', 'the welcome is closed', 'the owner asks “What can you do?”', 'an answer shows in the chat'],
+    ['The welcome ends on the chat', 'a new install', 'the owner goes through the welcome', 'the last step shows “2 of 2” and then the chat opens'],
+    ['The chat shows the answer', 'the welcome is closed', 'the owner asks a question', 'the chat shows the answer'],
+    ['The assistant reads the owner’s repositories', 'the owner signed in with GitHub', 'the owner asks for their repositories', 'the chat lists them']]
+    .forEach(([name, given, when, then], j) => items.push({ key: `profile-assistant/AC-${j + 1}`, file: null, origin: o, id: `AC-${j + 1}`, kind: 'criterion', name, goal: null,
+      quote: null, from: null, given, when, then, surface: 'ui', testable: true, tier: 'untracked', promoted_utc: null, drift: false, area: 'assistant', summary: null, session: null,
+      pages: [], steps: [], checks: null, verdict: null, history: [], heals: [], flaky: [], duration_ms: [], still: null, marked: null, mark_saw: null, evidence: null, still_sharp: null }));
+}
 
 // One walk, several checks: #104 drags a task (AC-1), then reloads and checks it stayed (AC-2). One
 // test does both, so the two run together each time. One night the drag timed out: AC-2 was not reached.
@@ -191,6 +209,9 @@ const PROBLEMS = {
     what: 'A link older than 15 minutes signed the person in.', where: '/sign-in', why: 'The link’s age was not checked on build r1836.', fix: 'Fixed on build r1838: the link is refused again.' },
   inboxDown: { title: 'The inbox does not load', cause: 'environment', owner: 'operator', pre_existing: false, severity: 'medium', certainty: 'medium', about: ['#120 AC-1'],
     what: 'The inbox shows a spinner for more than 60 s.', where: '/inbox', why: 'Not known: the product gave no error on the screen.', fix: 'Not known yet.' },
+  assistantText: { title: 'The assistant scenario text does not match this install', cause: 'test', owner: 'profile', pre_existing: false, severity: 'low', certainty: 'medium', about: ['P-assistant'],
+    what: 'The judge turned the text down twice: AC-1 and AC-3 disagree on how many steps the welcome has, AC-4 repeats AC-2, and AC-5 needs a GitHub account that the test product cannot have.',
+    why: 'The scenario text says two different things about the welcome. The judge read only the text: the product was not opened.', fix: 'Change the scenario text as the judge asks for each criterion.' },
   invitedWord: { title: 'Invited people show as “Pending”', cause: 'product', owner: 'product', pre_existing: false, severity: 'low', certainty: 'high', about: ['#112 AC-1'],
     what: 'The member list says “Pending” where it said “Invited”.', where: '/settings/members', why: 'The word changed in the new build. It may be on purpose.', fix: 'A person decides which word is right.' },
 };
@@ -205,7 +226,8 @@ for (let d = 10; d >= 0; d--) {
   }
   const c = counts0(); c.unchanged = 14 + Math.floor(rnd() * 6);
   const probs = [];
-  if (d <= 4) { c.regression++; probs.push(PROBLEMS.emptyName); }
+  if (d <= 4) { c.regression++; probs.push(d === 0 ? { ...PROBLEMS.emptyName, severity: 'critical' } : PROBLEMS.emptyName); }
+  if (d <= 1) probs.push(PROBLEMS.assistantText);
   if (d <= 2) { c.regression++; probs.push(PROBLEMS.boardMove); }
   if (d === 4 || d === 2 || d === 0) { c.flaky++; probs.push(PROBLEMS.boardSlow); }
   if (d >= 4 && d <= 5) { c.regression++; probs.push(PROBLEMS.expiredLink); }
@@ -320,7 +342,7 @@ const pages = SCREENS.map(([pattern, title, covered], k) => {
 // so the page finds the line of a failed step by its words (docs/dashboard-page.md → The test's code).
 const code = {};
 const q = (t) => `'${String(t ?? '').replace(/\\/g, '\\\\').replace(/'/g, "\\'")}'`;
-for (const i of items) {
+for (const i of items.filter((x) => x.file)) {
   const line = 12 + (Number(i.id.slice(3)) - 1) * 18;
   i.code = `${i.file}:${line}`;
   code[i.code] = [`test(${q(`${i.origin.ref} ${i.id}: ${i.name}`)}, { session: 'owner', tags: [${q(i.key.split('/')[0])}, ${q(i.id.toLowerCase())}] },`,
@@ -450,6 +472,21 @@ for (const r of runs) for (const p of r.analysis?.problems ?? []) p.key = proble
 data.problems = problemsOf(runs, items, null);
 data.problem_ids = Object.fromEntries(data.problems.map((p) => [p.key, p.id]));
 data.problems_dismissed = [];
+// A problem's history (docs/dashboard-page.md → A problem's history): a dismissal and its reopen, jobs and a bug issue's moves.
+{
+  const pb = (t) => data.problems.find((p) => p.title === t);
+  const word = pb(PROBLEMS.invitedWord.title), move = pb(PROBLEMS.boardMove.title);
+  data.problems_history = [{ utc: iso(5 * H), key: word.key, event: 'dismissed', reason: 'by-design', by: 'developer', note: 'Pending is the new word.' },
+    { utc: iso(3 * H), key: word.key, event: 'reopened', reason: null, by: 'admin', note: null }];
+  writeFileSync(join(W, 'PROBLEMS-history.jsonl'), data.problems_history.map((r) => JSON.stringify(r)).join('\n') + '\n');
+  const jobs = [
+    { id: 'J-1', utc: iso(40 * H), command: 'repair #104 AC-2', label: 'Repair the test…', role: 'tester', state: 'failed', started: iso(39.8 * H), finished: iso(39 * H), text: 'The test is right: the task goes back to To do after a reload. This is the product, not the test.' },
+    { id: 'J-2', utc: iso(30 * H), command: 'run #104 AC-2', label: 'Run the tests again', role: 'admin', state: 'done', started: iso(29.9 * H), finished: iso(29.5 * H), text: 'It still fails on build ' + NEWEST + ': after a reload the task is in To do.' }];
+  move.jobs = jobs;
+  move.bug_events = [{ utc: iso(26 * H), issue: 140, from: 'open', to: 'assigned', pr: null }, { utc: iso(6 * H), issue: 140, from: 'assigned', to: 'fix-open', pr: 812 }];
+  writeFileSync(join(W, 'dashboard', 'jobs.jsonl'), jobs.flatMap((j) => [{ id: j.id, utc: j.utc, event: 'queued', command: j.command, label: j.label, item: move.id, role: j.role, platform: 'viewer', email: 'pat@example.com' },
+    { id: j.id, utc: j.started, event: 'started' }, { id: j.id, utc: j.finished, event: j.state, text: j.text }]).map((r) => JSON.stringify(r)).join('\n') + '\n');
+}
 data.hash = createHash('sha256').update(JSON.stringify(data)).digest('hex').slice(0, 12);
 // The settings behind the modules' state, so a change from the page (the server's modules.sh set)
 // starts from the same values: each switch's bullet, the schedules as the platform listed them.

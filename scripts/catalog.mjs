@@ -39,8 +39,10 @@
 // `knowledge` is work/KNOWLEDGE.md (docs/knowledge.md): the rules by topic with their versions, and the
 // warnings — a conflict, an outdated test, an old behaviour still there, a behaviour nobody asked for.
 // `problem_ids` numbers each problem of the runs F-<k> for good (work/catalog/problem-ids.json, lib/problems.mjs);
-// `problems` is the one list both pages show — each problem's words, runs, state now and checks — and
-// `problems_dismissed` the rows of work/PROBLEMS.md;
+// `problems` is the one list both pages show — each problem's words, runs, state now and checks, the scenario
+// whose text it is about, its words' changes, the jobs about it and its bug issue's moves (its history) — and
+// `problems_dismissed` the rows of work/PROBLEMS.md, `problems_history` the dismissals and reopens of
+// work/PROBLEMS-history.jsonl;
 // `found` rows that moved on GitHub since the last build are events of work/catalog/bugs.json (lib/bugs.mjs),
 // the dashboard's notifications. `alignment` lists the conflicts C-<k> of a pull request with the issue it
 // closes (work/ALIGNMENT.md and its files, docs/pr-alignment.md): ids, numbers and the agent's own sentence only.
@@ -66,7 +68,8 @@ import { closingNumbers } from './lib/scan-issues.mjs';
 import { deskRef } from './lib/ux-field.mjs';
 import { mtime, read, readJson, tableRows } from './lib/util.mjs';
 import { designDismissal, dismissals, withFindingDismissals } from './lib/dismissals.mjs';
-import { OWNERS, dismissedProblems, keyOf as problemKey, numberProblems, ownerOf, problemIds, problemsOf } from './lib/problems.mjs';
+import { OWNERS, dismissedProblems, keyOf as problemKey, numberProblems, ownerOf, problemHistory, problemIds, problemsOf } from './lib/problems.mjs';
+import { jobs as jobsOf } from './lib/jobs.mjs';
 import { track as trackBugs } from './lib/bugs.mjs';
 import { parse as parseAlignment } from './alignment.mjs';
 
@@ -326,7 +329,7 @@ const analysisOf = (v) => {
     const cause = CAUSES.includes(p.cause) ? p.cause : null;
     return { title: said(p.title, 120), cause, severity: PROBLEM_SEVERITY.has(p.severity) ? p.severity : null, certainty: CERTAINTY.has(p.certainty) ? p.certainty : null,
       about: (Array.isArray(p.about) ? p.about : []).map((r) => txt(r, 80)).filter((r) => r && /^(#\d+|S-\d+|P-[a-z0-9][a-z0-9-]*)( (AC|IN|EX)-\d+)?$/.test(r)).slice(0, 30),
-      what: said(p.what), where: said(p.where), why: said(p.why), fix: said(p.fix),
+      what: said(p.what), where: said(p.where), why: said(p.why), fix: said(p.fix), next: said(p.next),
       // Whose task the fix is: its own, else by its cause (a file of an earlier version has none).
       owner: OWNERS.includes(p.owner) ? p.owner : ownerOf({ cause }), pre_existing: p.pre_existing === true,
       ...(suspectsOf(p.suspects).length ? { suspects: suspectsOf(p.suspects) } : {}), ...(firstSeenOf(p.first_seen) ? { first_seen: firstSeenOf(p.first_seen) } : {}) };
@@ -847,8 +850,9 @@ function metaOf(n) {
 }
 
 // A scenario's state beside its criteria (docs/catalog.md → People): its row's status; when the judge
-// turned its text down, the judge's reason (the agent's words, said); a profile scenario's `owner:`
-// line, the product team's person answerable for it (docs/profile-contract.md → scenarios/).
+// turned its text down, the judge's reason (the agent's words, said), its verdict, and each criterion it
+// turned down with its problems and its fix (docs/judge.md → Spec: `acs[]`); a profile scenario's `owner:`
+// line, the product team's person answerable for it, and its file in the profile (docs/profile-contract.md → scenarios/).
 const OWNER_RE = /^[\p{L}\p{N}][\p{L}\p{N} .,'@()_+-]{0,79}$/u;
 function scenarioFacts(ref) {
   const row = scen.get(ref), dir = join(work, 'scenarios', ref), h = row?.specHash;
@@ -856,7 +860,15 @@ function scenarioFacts(ref) {
   const src = h ? read(join(dir, `source-${h}.md`)) ?? read(join(dir, `source-${h}.feature`)) : null;
   const owner = (/^[ \t#]*owner:[ \t]*(.+?)[ \t]*$/im.exec((src ?? '').split('\n').slice(0, 30).join('\n')) ?? [])[1] ?? null;
   // The row's verdict: the scenario's last result as a whole, for when its runs' files are gone (retention).
-  return { status: row?.status ?? null, result: row?.result ?? null, judge: row?.status === 'rejected' && judge && typeof judge === 'object' ? said(judge.reason, 400) : null,
+  const no = row?.status === 'rejected' && judge && typeof judge === 'object' && !Array.isArray(judge);
+  const acs = no && Array.isArray(judge.acs) ? judge.acs.filter((a) => a && /^AC-\d{1,3}$/.test(String(a.id)) && a.ok === false).slice(0, 30)
+    .map((a) => ({ id: a.id, problems: (Array.isArray(a.problems) ? a.problems : []).map((x) => said(x, 300)).filter(Boolean).slice(0, 5), fix: said(a.fix, 300) }))
+    .filter((a) => a.problems.length || a.fix) : [];
+  const feature = h && !read(join(dir, `source-${h}.md`)) && src != null;
+  return { status: row?.status ?? null, result: row?.result ?? null, judge: no ? said(judge.reason, 400) : null,
+    judge_verdict: no && ['revise', 'reject'].includes(judge.verdict) ? judge.verdict : null, judge_acs: acs,
+    duplicate_of: no ? said(judge.duplicate_of, 120) : null,
+    file: ref.startsWith('P-') ? `scenarios/${ref.slice(2)}.${feature ? 'feature' : 'md'}` : null,
     owner: ref.startsWith('P-') && owner && OWNER_RE.test(owner) ? owner : null };
 }
 
@@ -1595,6 +1607,23 @@ const bugItem = (n) => {
   return p ? p.id : refs.length ? refKey(refs[0]) ?? refs[0] : null;
 };
 try { trackBugs(join(outDir, 'bugs.json'), found, bugItem, new Date().toISOString().replace(/\.\d+Z$/, 'Z')); } catch { notes.push('bug issue stages not kept (work/catalog/bugs.json cannot be written)'); }
+// A problem's history (docs/dashboard-page.md → A problem's history): what people did about it and what came
+// of it — the jobs that name it or its checks (the page's own commands; the presser's role, never an email; the
+// agent's words when it ended) and the moves of its bug issue. People's dismissals and reopens are the data's
+// `problems_history` (lib/problems.mjs → problemHistory), the dashboard server's file.
+const HIST_REFS = /(#\d+(?: (?:AC|IN|EX)-\d+)?|S-\d+(?: AC-\d+)?|P-[a-z0-9][a-z0-9-]*(?: AC-\d+)?|F-\d+)/g;
+const sameHistRef = (a, b) => a === b || a.startsWith(`${b} `) || b.startsWith(`${a} `);
+const allJobs = (() => { try { return jobsOf(join(work, 'dashboard', 'jobs.jsonl')); } catch { notes.push('the jobs are not in the problems\' history (work/dashboard/jobs.jsonl cannot be read)'); return []; } })();
+const bugEvents = (readJson(join(outDir, 'bugs.json'))?.events ?? []).filter((e) => e && Number.isInteger(e.issue) && typeof e.utc === 'string' && typeof e.item === 'string');
+for (const p of problems) {
+  const refs = [p.id, ...p.about];
+  p.jobs = allJobs.filter((j) => j.utc >= String(p.first ?? '') && (j.item === p.id
+      || [...String(j.command ?? '').matchAll(HIST_REFS)].some((m) => refs.some((r) => sameHistRef(m[1], r)))))
+    .slice(-20).map((j) => ({ id: j.id, utc: j.utc, command: txt(j.command, 300), label: txt(j.label, 80), role: j.role ?? null, state: j.state,
+      started: j.started ?? null, finished: j.finished ?? null, text: said(j.text, 600) }));
+  p.bug_events = bugEvents.filter((e) => e.item === p.id).slice(-20).map((e) => ({ utc: e.utc, issue: e.issue, from: e.from ?? null, to: e.to, pr: Number.isInteger(e.pr) ? e.pr : null }));
+}
+const problemsHistory = problemHistory(join(work, 'PROBLEMS.md'));
 // The conflicts of a pull request with the issue it closes (docs/pr-alignment.md): the ledger's rows with a
 // conflict, each C-<k> from the pair's alignment file — its criterion and the agent's own sentence, never a
 // quote of the issue or the pull request. Its build: the issue's tested build when the row's ac_hash is the
@@ -1627,7 +1656,7 @@ const data = {
   // A build's commit as a link for people (the agent never opens it: docs/black-box.md).
   commit_url: target ? `https://${host}/${target.split('/').slice(-2).join('/')}/commit/{sha}` : null,
   builds, collections, features, knowledge, maintenance, preparation, blockers, items, suites, pages, uncovered_nav: uncoveredNav, nights, runs,
-  modules, design, findings, activity, areas, found, drafts, problem_ids: problemIdsNow, problems, problems_dismissed: problemsDismissed, alignment,
+  modules, design, findings, activity, areas, found, drafts, problem_ids: problemIdsNow, problems, problems_dismissed: problemsDismissed, problems_history: problemsHistory, alignment,
   // The labels a new issue gets: found_label always, fix_label (the software architect's) on request.
   issue_labels: { found: cfg('found_label') || 'qa:found', fix: cfg('fix_label') || null },
   interactive: modules?.global?.dashboard_interactive?.value === 'enabled', images,

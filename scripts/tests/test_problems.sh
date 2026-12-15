@@ -112,4 +112,30 @@ process.stdout.write(JSON.stringify({ held: held?.key ?? null, again, reopened, 
 });')"
 assert "dismissals: an old key holds; a reopen takes it out; a new one is written by the fingerprint" '.held == "The upload | never ends|/upload"
   and .again.dismissed == false and .reopened.reopened == true and .after == 0 and .fresh.dismissed == true and .rows == ["developer"]' "$out"
+# A problem about a scenario's text: open while the judge's word stands (no test, status rejected); once a changed
+# text was accepted, by its checks as any problem (none yet: replaced); `scenario` names it. A run's `next` is a problem's only when the run has one problem.
+# A later run that says a told word in another way is a change. A dismissal and a reopen go to the history.
+out="$(run '
+import("node:fs").then(({ writeFileSync }) => {
+const crit = (status, file = null) => ({ key: "profile-assistant/AC-1", id: "AC-1", kind: "criterion", file, tier: "untracked", origin: { kind: "scenario", ref: "P-assistant", status }, history: [] });
+const night = (utc, problems, next = null) => ({ type: "regression", ref: null, utc, analysis: { problems, next } });
+const T = { title: "The assistant scenario text does not match", cause: "test", owner: "profile", about: ["P-assistant"], severity: "low" };
+const runs = [night("2026-12-15T03:00:00Z", [T, { title: "Other", cause: "product", about: ["#9 AC-1"] }], "Drive the GitHub sign-in window"),
+  night("2026-12-16T03:00:00Z", [{ ...T, severity: "medium" }])];
+const [open] = P.problemsOf(runs.slice(0, 1), [crit("rejected")], null);
+const [gone] = P.problemsOf(runs.slice(0, 1), [crit("queued")], null);
+const [tested] = P.problemsOf(runs.slice(0, 1), [crit("rejected", "tests/profile-assistant.e2e.ts")], null);
+const both = P.problemsOf(runs, [crit("rejected")], null);
+const one = P.problemsOf([night("2026-12-17T03:00:00Z", [{ title: "Alone", cause: "product" }], "Open a bug issue")], [], null);
+const file = W + "/hist/PROBLEMS.md";
+P.changeProblem(file, runs, "dismiss", "F-1", "by-design", "2026-12-18T00:00:00Z", { by: "developer", note: "on purpose" });
+P.changeProblem(file, runs, "reopen", "F-1", null, "2026-12-18T01:00:00Z", { by: "admin" });
+const hist = P.problemHistory(file);
+process.stdout.write(JSON.stringify({ open: [open.state, open.scenario, open.next], gone: [gone.state, gone.scenario], tested: tested.scenario,
+  changes: both[0].changes.map((c) => [c.field, c.from, c.to]), next1: one[0].next,
+  hist: hist.map((h) => [h.event, h.by, h.reason, h.note, h.key === both[0].key]), still: P.dismissedProblems(file).length }));
+});')"
+assert "scenario text: open while rejected, by its checks once accepted; next only of a one-problem run; changes; the history keeps a reopen" '.open == ["open","P-assistant",null]
+  and .gone == ["replaced",null] and .tested == null and .changes == [["severity","low","medium"]] and .next1 == "Open a bug issue"
+  and .hist == [["dismissed","developer","by-design","on purpose",true],["reopened","admin",null,null,true]] and .still == 0' "$out"
 exit $FAILED

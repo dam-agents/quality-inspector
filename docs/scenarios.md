@@ -248,7 +248,9 @@ wait?" in the direct session is answered from it. The dashboard shows it
 3. **Judge** it ([judge.md](judge.md) → Spec). `revise` → apply the fixes, judge once more;
    a second `revise` or a `reject` → `set P-<slug> source=profile status=rejected
    spec_hash=<h>` — the next night skips it until the text changes; the report names it
-   with the judge's reasons, for the product team.
+   with the judge's reasons, for the product team: one problem in `analysis` with `about`
+   `["P-<slug>"]` ([reporting.md](reporting.md) → **The agent's analysis**, `problems[]`) — the
+   dashboard shows it with the judge's word on each criterion, open while the text is unchanged.
 4. **Author** the test as **The pipeline** step 7 (one `test` per AC, tags
    `['profile-<slug>', 'ac-<k>']`), and run it as step 8 with `--evidence full --strict`
    on the candidate only — no baseline: the scenario holds on `main`, nothing is under test.
