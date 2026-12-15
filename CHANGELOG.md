@@ -7,6 +7,18 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 4.2.3 — 2026-12-15
+
+**Upgrade:**
+1. `bash "$HOME/scripts/dashboard-service.sh" restart`, then rebuild and republish the catalog page
+   ([catalog.md](docs/catalog.md) → Build and publish): `node scripts/catalog.mjs`, and when `page_changed`
+   publish `work/catalog/live.html` as a revision of `work/catalog/artifact.id` and write `page.hash`.
+   **Fix:** the dashboard played no video over about 750 KB and could lose a large picture — each answer
+   was over the platform relay's 1 MiB; a picture and a video now come in parts of 512 KiB. A report's
+   screenshot now has a sharp copy (`thumbs/rep-<hash>.full.webp`, up to 1440 px wide) that a click shows
+   at its full size; the catalog renders it for the suite runs it still reads, so an older run whose suite
+   run is gone keeps its 720 px picture. No new configuration.
+
 ## 4.2.2 — 2026-12-15
 
 **Upgrade:**

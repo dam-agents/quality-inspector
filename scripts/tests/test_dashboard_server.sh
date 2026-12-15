@@ -9,7 +9,7 @@ command -v node >/dev/null || { echo "  node missing"; exit 1; }
 seed_work
 W="$WORK_DIR"
 mkdir -p "$W/catalog/thumbs" "$W/design/crops" "$W/env"
-printf 'x' > "$W/catalog/thumbs/a.jpg"; printf 'secret' > "$W/env/credentials.env"
+printf 'x' > "$W/catalog/thumbs/a.jpg"; head -c 1200000 /dev/urandom > "$W/catalog/thumbs/big.full.webp"; printf 'secret' > "$W/env/credentials.env"
 ln -s "$W/env/credentials.env" "$W/catalog/thumbs/link.jpg"
 mkdir -p "$W/suite/.e2e/runs/r1"; head -c 2000000 /dev/zero > "$W/suite/.e2e/runs/r1/v.webm"; printf 'x' > "$W/env/v.webm"
 ln -s "$W/env/v.webm" "$W/suite/.e2e/runs/r1/link.webm"
@@ -17,7 +17,7 @@ jq -n '{schema:"qi-catalog/v1", hash:"h1", items:[{key:"issue-42/AC-1", id:"AC-1
   runs:[{type:"issue", ref:"#42", utc:"2026-11-16T09:00:00Z", analysis:{problems:[{title:"The upload | never ends", where:"/upload"}]}},
         {type:"issue", ref:"#43", utc:"2026-11-15T09:00:00Z", analysis:{problems:[{title:"First seen", where:null}]}}],
   design:[{id:"D-7", status:"open"}],
-  findings:{validation:{cases:[{id:"VAL-3", result:"finding"}]}, property:{properties:[{id:"PROP-1", result:"finding"}]}, stress:{checks:[{id:"STRESS-API-2", target:"GET /api/x", status:"fail"}]}}, images:{r0:"catalog/thumbs/a.jpg", r1:"env/credentials.env", r2:"catalog/thumbs/link.jpg", r3:"../etc/passwd.jpg"},
+  findings:{validation:{cases:[{id:"VAL-3", result:"finding"}]}, property:{properties:[{id:"PROP-1", result:"finding"}]}, stress:{checks:[{id:"STRESS-API-2", target:"GET /api/x", status:"fail"}]}}, images:{r0:"catalog/thumbs/a.jpg", r1:"env/credentials.env", r2:"catalog/thumbs/link.jpg", r3:"../etc/passwd.jpg", r4:"catalog/thumbs/big.full.webp"},
   videos:{v0:"suite/.e2e/runs/r1/v.webm", v1:"env/v.webm", v2:"suite/.e2e/runs/r1/link.webm", v3:"catalog/thumbs/a.jpg"}}' > "$W/catalog/data.json"
 printf 'agent 2026-11-16T10:00:00Z sess\n' > "$W/env/LOCK"
 printf '| 42 | abc | c1 | b1 | - | in_progress | 2026-11-16T10:00:00Z |\n' >> "$W/QA.md"
@@ -79,13 +79,24 @@ assert "catalog: a large data, in parts" '.hash == "h2" and .parts == 2 and .byt
 assert_eq "catalog: its two parts reassemble it" 700000 "$({ call "${VW[@]}" "$U/api/catalog?part=0&hash=h2" | jq -r .b64 | base64 -d; call "${VW[@]}" "$U/api/catalog?part=1&hash=h2" | jq -r .b64 | base64 -d; } | jq -r '.pad | length')"
 mv "$W/data.small" "$W/catalog/data.json"
 assert "a picture under thumbs" '.uri | startswith("data:image/jpeg;base64,")' "$(call "${VW[@]}" "$U/api/images/r0")"
+# A picture and a video in parts of 512 KiB: no answer over the relay's 1 MiB (docs/catalog.md → The server).
+assert "a picture in parts: one part when it is small" '.mime == "image/jpeg" and .size == 1 and .parts == 1 and .part == 0 and .b64 == "eA=="' "$(call "${VW[@]}" "$U/api/images/r0?part=0")"
+assert "a large picture: three parts, its type" '.mime == "image/webp" and .size == 1200000 and .parts == 3' "$(call "${VW[@]}" "$U/api/images/r4?part=0")"
+big=0; for k in 0 1 2; do n="$(call "${VW[@]}" "$U/api/images/r4?part=$k" | wc -c)"; [ "$n" -lt 1048576 ] || big=1; done
+assert_eq "a large picture: every answer under 1 MiB" 0 "$big"
+assert_eq "a large picture: its parts reassemble it" "$(sha256sum < "$W/catalog/thumbs/big.full.webp")" \
+  "$(for k in 0 1 2; do call "${VW[@]}" "$U/api/images/r4?part=$k" | jq -r .b64 | base64 -d; done | sha256sum)"
+assert_eq "a picture: a part past its end, refused" 400 "$(code "${VW[@]}" "$U/api/images/r4?part=3")"
+assert_eq "a picture in parts outside the roots: refused" 404 "$(code "${VW[@]}" "$U/api/images/r1?part=0")"
 assert_eq "a picture outside the roots: refused" 404 "$(code "${VW[@]}" "$U/api/images/r1")"
 assert_eq "a link out of the roots: refused" 404 "$(code "${VW[@]}" "$U/api/images/r2")"
 assert_eq "a path that climbs out: refused" 404 "$(code "${VW[@]}" "$U/api/images/r3")"
 assert_eq "an id the data does not name: refused" 404 "$(code "${VW[@]}" "$U/api/images/constructor")"
-assert "a video: its first part, its type and size" '.mime == "video/webm" and .size == 2000000 and .parts == 2 and .part == 0 and (.b64 | length) == 2097152' "$(call "${VW[@]}" "$U/api/videos/v0")"
-assert "a video: its last part" '.part == 1 and (.b64 | length) > 0 and (.b64 | length) < 2097152' "$(call "${VW[@]}" "$U/api/videos/v0?part=1")"
-assert_eq "a video: a part past its end, refused" 400 "$(code "${VW[@]}" "$U/api/videos/v0?part=2")"
+assert "a video: its first part, its type and size" '.mime == "video/webm" and .size == 2000000 and .parts == 4 and .part == 0 and (.b64 | length) == 699052' "$(call "${VW[@]}" "$U/api/videos/v0")"
+assert "a video: its last part" '.part == 3 and (.b64 | length) > 0 and (.b64 | length) < 699052' "$(call "${VW[@]}" "$U/api/videos/v0?part=3")"
+big=0; for k in 0 1 2 3; do n="$(call "${VW[@]}" "$U/api/videos/v0?part=$k" | wc -c)"; [ "$n" -lt 1048576 ] || big=1; done
+assert_eq "a video: every answer under 1 MiB" 0 "$big"
+assert_eq "a video: a part past its end, refused" 400 "$(code "${VW[@]}" "$U/api/videos/v0?part=4")"
 assert_eq "a video outside the e2e runs: refused" 404 "$(code "${VW[@]}" "$U/api/videos/v1")"
 assert_eq "a video's link out of the runs: refused" 404 "$(code "${VW[@]}" "$U/api/videos/v2")"
 assert_eq "a picture as a video: refused" 404 "$(code "${VW[@]}" "$U/api/videos/v3")"

@@ -3388,7 +3388,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   // A shot button carries what the full-size view says beside it: what is wrong, where to look, the step.
   const shotData = (sh, ctx) => [["frame", sh.frame ? JSON.stringify(sh.frame) : ""], ["wrong", ctx?.wrong], ["expected", ctx?.expected], ["where", ctx?.where], ["step", ctx?.step], ["nobox", ctx?.nobox], ["stepexp", ctx?.stepexp]]
     .filter(([, v]) => v).map(([k, v]) => ` data-${k}="${esc(v)}"`).join("");
-  const shotBtn = (sh, cls = "", ctx = null) => sh.img ? `<button type="button" class="qi-thumb${cls}" data-shot="${esc(sh.img)}" data-cap="${esc(sh.cap)}"${shotData(sh, ctx)} title="Shows the screenshot at its full size${ctx?.wrong ? ", with what is wrong" : ""}"><img data-img="${esc(sh.img)}" alt="${esc(sh.cap)}" />${framesHtml(sh.frame)}</button>` : `<div class="qi-thumb none">Not on this page</div>`;
+  const shotBtn = (sh, cls = "", ctx = null) => sh.img ? `<button type="button" class="qi-thumb${cls}" data-shot="${esc(sh.img_sharp || sh.img)}" data-cap="${esc(sh.cap)}"${shotData(sh, ctx)} title="Shows the screenshot at its full size${ctx?.wrong ? ", with what is wrong" : ""}"><img data-img="${esc(sh.img)}" alt="${esc(sh.cap)}" />${framesHtml(sh.frame)}</button>` : `<div class="qi-thumb none">Not on this page</div>`;
   // A step in plain words (docs/dashboard-page.md → The walk): who did it — the tester, or the product
   // that answered — and what, read from its locator. The technical form stays in the tooltip.
   const productName = () => { const p = D().product; return (typeof p === "string" ? p : p?.name || p?.display_name) || "The product"; };
@@ -4428,12 +4428,27 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const m = /^(R-\d+)(?:@(.+))?$/.exec(id); if (!m) return null;
     const r = runs().find((x) => x.id === m[1]); return r && { kind: "run", x: r, focus: m[2] || null };
   }
-  const images = new Map(), imgNow = new Map(); // a picture's data URI, once it came
+  // A picture or a video from the server, in parts: the platform's relay carries at most 1 MiB in one
+  // answer, so the server sends 512 KiB of the file in each (docs/catalog.md → The server). Part 0 names
+  // their count; the others come four at a time, and the page joins them.
+  async function fileParts(kind, id, progress = () => {}) {
+    const at = (k) => api("GET", `/api/${kind}/${encodeURIComponent(id)}?part=${k}`);
+    const first = await at(0), all = Math.max(1, first.parts | 0), parts = [first];
+    let next = 1, done = 1; progress(done, all);
+    const worker = async () => { while (next < all) { const k = next++; parts[k] = await at(k); progress(++done, all); } };
+    await Promise.all(Array.from({ length: Math.min(4, all - 1) }, worker));
+    if (parts.some((x) => x.size !== first.size || x.parts !== first.parts)) throw new Said("The file changed while it loaded. Try again.");
+    return new Blob(parts.map((x) => Uint8Array.from(atob(x.b64), (c) => c.charCodeAt(0))), { type: first.mime });
+  }
+  const images = new Map(), imgNow = new Map(); // a picture's address on the page, once it came
+  function imageUrl(id) {
+    if (!images.has(id)) images.set(id, fileParts("images", id).then((b) => URL.createObjectURL(b)).catch(() => null));
+    return images.get(id);
+  }
   async function loadImages(root) {
     for (const img of root.querySelectorAll("img[data-img]")) {
       const id = img.dataset.img;
-      if (!images.has(id)) images.set(id, api("GET", `/api/images/${encodeURIComponent(id)}`).then((r) => r.uri).catch(() => null));
-      const uri = await images.get(id); if (uri) { imgNow.set(id, uri); img.src = uri; img.removeAttribute("data-img"); } else img.remove();
+      const uri = await imageUrl(id); if (uri) { imgNow.set(id, uri); img.src = uri; img.removeAttribute("data-img"); } else img.remove();
     }
   }
 
@@ -5115,16 +5130,10 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const x = kind === "feature" ? features().find((f) => f.id === key) : collections().find((c) => c.name === key); if (!x) return;
     await navigator.clipboard.writeText(gherkin(x.name, membersOf(x.members))); toast("Copied as Gherkin.");
   }));
-  // A report's video, played on the page: the server sends it in parts, the page joins them.
+  // A report's video, played on the page: the server sends it in parts, the page joins them (fileParts).
   const videos = new Map(); let videoWant = null;
   async function videoUrl(id, progress) {
-    if (!videos.has(id)) videos.set(id, (async () => {
-      const first = await api("GET", `/api/videos/${encodeURIComponent(id)}?part=0`), parts = [first];
-      progress(1, first.parts);
-      for (let k = 1; k < first.parts; k++) { parts.push(await api("GET", `/api/videos/${encodeURIComponent(id)}?part=${k}`)); progress(k + 1, first.parts); }
-      const bytes = parts.map((x) => Uint8Array.from(atob(x.b64), (c) => c.charCodeAt(0)));
-      return URL.createObjectURL(new Blob(bytes, { type: first.mime }));
-    })().catch((e) => { videos.delete(id); throw e; }));
+    if (!videos.has(id)) videos.set(id, fileParts("videos", id, progress).then((b) => URL.createObjectURL(b)).catch((e) => { videos.delete(id); throw e; }));
     return videos.get(id);
   }
   document.addEventListener("click", guard(async (e) => {
@@ -5193,7 +5202,9 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   document.addEventListener("click", guard(async (e) => {
     const b = e.target.closest?.("[data-shot]"); if (!b) return;
     const id = b.dataset.shot; let uri = imgNow.get(id);
-    if (!uri) { uri = (await api("GET", `/api/images/${encodeURIComponent(id)}`)).uri; if (uri) imgNow.set(id, uri); }
+    if (!uri) { uri = await imageUrl(id); if (uri) imgNow.set(id, uri); }
+    // The sharp copy did not come: the small one the button shows, rather than nothing.
+    if (!uri) uri = b.querySelector("img[src]")?.src || "";
     $("#shot-img").src = uri || ""; $("#shot-img").alt = b.dataset.cap || ""; $("#shot-cap").textContent = b.dataset.cap || "";
     let frame = null; try { frame = b.dataset.frame ? JSON.parse(b.dataset.frame) : null; } catch { frame = null; }
     $("#shot-frames").outerHTML = framesHtml(frame).replace("<span class=\"qi-frames\"", "<span id=\"shot-frames\" class=\"qi-frames\"") || `<span id="shot-frames"></span>`;
