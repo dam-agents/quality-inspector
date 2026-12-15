@@ -204,15 +204,17 @@ with exactly this method and path — no other method, no wildcard but the query
 | `POST` | `/session` | the password |
 | `GET` | `/sessions/two-factor/app` | the TOTP page |
 | `POST` | `/sessions/two-factor` | the TOTP code |
+| `GET` | `/settings/two_factor_checkup` | GitHub's one-time 2FA checkup, which stands in for every page about 28 days after the user turned on 2FA, until it takes a new TOTP code on its own page |
+| `POST` | `/settings/two_factor_checkup` | the checkup's TOTP code |
 | `GET` | `/login/oauth/authorize?*` | the authorize page |
 | `POST` | `/login/oauth/authorize` | the consent |
 | `POST` | `/login/oauth/access_token` | the product's server-side code exchange |
 
 None names an owner or a repository, and a query never changes the page GitHub serves; the
 redirect after the sign-in to anything else (a repository page in `return_to`) meets the
-host's deny. `_` in `access_token` is a pattern wildcard for any one character and opens
-`/login/oauth/access?token`, `/login/oauth/access/token` and the like too, pages that do not
-exist — the stated limit. The probes request the target's web
+host's deny. `_` in `access_token` and `two_factor_checkup` is a pattern wildcard for any one
+character and opens `/login/oauth/access?token`, `/login/oauth/access/token`,
+`/settings/two-factor-checkup` and the like too, pages that do not exist — the stated limit. The probes request the target's web
 pages (`blob`, `raw`, and a `blob` behind an encoded dot segment out of the authorize page),
 which a browser signed in this way would render. The identity lookup after the exchange
 (`GET /user` on the API host) the kit already allows. A device-verification e-mail, a passkey

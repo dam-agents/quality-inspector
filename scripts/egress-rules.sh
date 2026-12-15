@@ -88,8 +88,9 @@ _github_host() { # <host>
   return 1
 }
 # The OAuth sign-in through which a sandbox user connects GitHub to the nested product, on
-# the web host: the login form, the password, the two-factor (TOTP) page and its answer, the
-# authorize page and its consent, and the product's server-side code exchange — each one
+# the web host: the login form, the password, the two-factor (TOTP) page and its answer,
+# GitHub's one-time 2FA checkup and its answer, the authorize page and its consent, and the
+# product's server-side code exchange — each one
 # exact path with its one method. Only the login form (its return_to) and the authorize page
 # take a query, and a query never changes the page GitHub serves; no path names an owner or
 # a repository, and a redirect to one meets the host's deny. '_' in access_token is a pattern
@@ -99,6 +100,7 @@ _github_oauth() { # <method> <path>
   case "$1 $2" in
     ('GET /login'|'GET /login?*'|'POST /session') return 0;;
     ('GET /sessions/two-factor/app'|'POST /sessions/two-factor') return 0;;
+    ('GET /settings/two_factor_checkup'|'POST /settings/two_factor_checkup') return 0;;
     ('GET /login/oauth/authorize?*'|'POST /login/oauth/authorize'|'POST /login/oauth/access_token') return 0;;
   esac
   return 1
