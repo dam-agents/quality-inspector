@@ -301,7 +301,7 @@ shows it (a failure of the same cause, a `blocked` or `environment` of the same 
 check looks further back; a problem about a scenario's text (`scenario`: the `S-<k>` or `P-<slug>` it names
 that has no test, its status `rejected`) `open` while that status stands — once a changed text was
 accepted, by its checks as any problem; without checks, `open` while the newest run of its kind has the same key. Its history
-([dashboard-page.md](dashboard-page.md) → **A problem's history**): `changes` `[{utc, run, field, from, to}]`
+([dashboard-page.md](dashboard-page.md) → **A test's page, Criteria and People**, its bullet *A problem's history*): `changes` `[{utc, run, field, from, to}]`
 (a later run said its title, severity, owner or certainty in another way), `jobs` (the dashboard jobs
 whose `item` is its `F-<k>` or whose command names it or its checks, since it was first seen: `{id, utc,
 command, label, role, state, started, finished, text}`, the presser's role, never an email), `bug_events`
