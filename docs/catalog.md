@@ -293,11 +293,21 @@ then the highest number given + 1, in the order the runs found them — no numbe
 The data's `problem_ids` (`{"<key>": "F-<k>"}`) is what the server's `dismiss F-<k>` reads. The data's
 `problems` is `[{id, key, keys (the key and the old keys), title, cause, severity, certainty, about, what,
 where, why, fix, next, owner, pre_existing, suspects, first_seen, env, stage, runs (R-<n>), first, last,
-kind, state, checks}]`, the newest run's words standing. `state`: `replaced` when each check it is
+kind, state, checks, changes, scenario, jobs, bug_events}]`, the newest run's words standing; `next` is the
+problem's own, else its run's only when that run has this one problem. `state`: `replaced` when each check it is
 about was retired or superseded; else `open` while the newest decisive result of one of its checks still
 shows it (a failure of the same cause, a `blocked` or `environment` of the same cause) or is not known,
 `gone` when each passes — a `not-run`, `drift` or a `blocked` without a cause is not decisive, and the
-check looks further back; without checks, `open` while the newest run of its kind has the same key.
+check looks further back; a problem about a scenario's text (`scenario`: the `S-<k>` or `P-<slug>` it names
+that has no test, its status `rejected`) `open` while that status stands — once a changed text was
+accepted, by its checks as any problem; without checks, `open` while the newest run of its kind has the same key. Its history
+([dashboard-page.md](dashboard-page.md) → **A test's page, Criteria and People**, its bullet *A problem's history*): `changes` `[{utc, run, field, from, to}]`
+(a later run said its title, severity, owner or certainty in another way), `jobs` (the dashboard jobs
+whose `item` is its `F-<k>` or whose command names it or its checks, since it was first seen: `{id, utc,
+command, label, role, state, started, finished, text}`, the presser's role, never an email), `bug_events`
+(its bug issue's moves, work/catalog/bugs.json). A scenario's item `origin` carries, when the judge turned
+its text down, `judge_verdict`, `judge_acs` `[{id, problems, fix}]` (each criterion it turned down,
+[judge.md](judge.md) → Spec), `duplicate_of`, and a profile scenario's `file` (`scenarios/<slug>.md`).
 `checks`: `[{key, state: shows | passes | unknown | gone}]`.
 
 **Found issues** (`found`): one row per problem of `work/FOUND.md` — `ref`, `issue`, `url`, `build`,
@@ -351,6 +361,9 @@ dismissed); each validation case, property and stress check its `triage` (`open`
 same four fields — a validation case and a property also `status`, the same as `triage`; a stress
 check's `status` stays its result. `problems_dismissed` (the build's, the server's overlay on the live
 page) is `[{key, utc, reason, by, note}]`; a problem is dismissed when one of its `keys` is there.
+`problems_history` (the same overlay) is `[{utc, key, event: dismissed | reopened, reason, by, note}]`,
+`work/PROBLEMS-history.jsonl`: each dismissal and reopen, append only — a reopen takes the row out of
+`work/PROBLEMS.md`, the history keeps it.
 
 **Bug issue drafts** (`drafts`): each `work/found/<id>/` with `draft.json`, `title.txt` and `body.md`
 that waits for a person — not discarded (`discarded_utc`, `issue-draft.mjs --discard`) and with a ref

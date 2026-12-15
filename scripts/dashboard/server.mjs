@@ -43,7 +43,7 @@
 import { createServer } from 'node:http';
 import { execFileSync } from 'node:child_process';
 import { changeCollection } from '../lib/collections.mjs';
-import { changeProblem, dismissedProblems, orderedRuns } from '../lib/problems.mjs';
+import { changeProblem, dismissedProblems, orderedRuns, problemHistory } from '../lib/problems.mjs';
 import { FINDING_RE, changeDismissal, designDismissal, dismissals, fingerprintOf, noteOf, withFindingDismissals } from '../lib/dismissals.mjs';
 import { jobs as jobsOf, queue as queueJob, ping as pingJob, lastSent, JOB_RE, STATES as JOB_STATES } from '../lib/jobs.mjs';
 import { may, people, roleOf, setRole, ROLES } from '../lib/people.mjs';
@@ -126,8 +126,8 @@ function withConfig(modules) {
 }
 // The operator's actions on the page show at once too: a dismissal or a reopened finding from
 // work/design/DISMISSED.md and work/findings/DISMISSED.md, the collections from work/CATALOG.md, when the
-// file is newer than the data. The dismissed problems (work/PROBLEMS.md) are always the file's: the data's
-// copy is the catalog build's, for the static page.
+// file is newer than the data. The dismissed problems (work/PROBLEMS.md) and the problems' history
+// (work/PROBLEMS-history.jsonl) are always the files': the data's copy is the catalog build's, for the static page.
 const DISMISSED = join(WORK, 'design', 'DISMISSED.md'), COLLECTIONS = join(WORK, 'CATALOG.md'), PROBLEMS = join(WORK, 'PROBLEMS.md'), NAMES = join(WORK, 'TEST-NAMES.md');
 const FINDINGS_DISMISSED = join(WORK, 'findings', 'DISMISSED.md');
 const MAINT_FILE = join(WORK, 'MAINTENANCE.md');
@@ -154,7 +154,8 @@ function catalog() {
       const names = new Map(tableOf(read(NAMES)).filter(([key, name]) => key && name));
       data.items = data.items.map((i) => (names.has(i.key) ? { ...i, name: names.get(i.key), renamed: true } : i));
     }
-    if (data) data.problems_dismissed = dismissedProblems(PROBLEMS);
+    // A problem's history (lib/problems.mjs → problemHistory) is written with each dismissal and reopen: the file's too.
+    if (data) { data.problems_dismissed = dismissedProblems(PROBLEMS); data.problems_history = problemHistory(PROBLEMS); }
     cache = { at: key, data, hash: data ? `${data.hash ?? t}${newer.length ? `-${Math.round(Math.max(...newer))}` : ''}` : null };
   }
   return cache;
@@ -246,6 +247,7 @@ const ACTIONS = [
     const data = catalog().data;
     try { done = changeProblem(PROBLEMS, data?.runs, m[1], m[2], m[3] ?? null, NOW(), { by: ctx.by, note: ctx.note, ids: data?.problem_ids ?? null }); } catch (e) { throw new Said(400, e.message); }
     if (done.dismissed || done.reopened) logEvent(`module=problems key=dismiss old=${m[1] === 'dismiss' ? '-' : m[2]} new=${m[1] === 'dismiss' ? `${m[2]}:${m[3] || '-'}` : '-'}`);
+    if (done.history === false) log('warn', 'dashboard_act', `${m[2]}: the act is not in work/PROBLEMS-history.jsonl (it cannot be written)`);
     return done; }],
   // A test's new name (docs/dashboard-page.md → Rename a test): work/TEST-NAMES.md, one row a test, the last name wins.
   [/^rename (#\d{1,7} (?:AC|IN)-\d{1,3}|S-\d{1,6} AC-\d{1,3}|P-[a-z0-9][a-z0-9-]{0,40} AC-\d{1,3}) to: ([^\u0000-\u001f\u007f|]{1,80})$/, (m) => {

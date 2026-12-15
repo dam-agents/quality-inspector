@@ -54,7 +54,7 @@ the page asks for — a schedule on or off, Run now — is an admin's job `J-<n>
 | `focus <area>` | `modules.sh focus <area>` — the next modules run takes it |
 | `dismiss D-<k>` / `dismiss D-<k> as <reason>` | `modules.sh dismiss D-<k> [<reason>]` — a row in `work/design/DISMISSED.md`; `<reason>` one of `false-positive`, `wont-fix`, `duplicate`, `by-design` ([ui-sweep.md](ui-sweep.md) → **4. Triage**) |
 | `reopen D-<k>` | `modules.sh reopen D-<k>` — its row off `DISMISSED.md`; the next merge decides open or resolved |
-| `dismiss F-<k>` / `dismiss F-<k> as <reason>` / `reopen F-<k>` | `node scripts/problems.mjs dismiss F-<k> [<reason>]` / `reopen F-<k>` — a dashboard problem's row in `work/PROBLEMS.md`, by its key — its fingerprint; a row by its old words still holds ([dashboard-page.md](dashboard-page.md)) |
+| `dismiss F-<k>` / `dismiss F-<k> as <reason>` / `reopen F-<k>` | `node scripts/problems.mjs dismiss F-<k> [<reason>]` / `reopen F-<k>` — a dashboard problem's row in `work/PROBLEMS.md`, by its key — its fingerprint; a row by its old words still holds; each one also a line of `work/PROBLEMS-history.jsonl`, the problem's history ([dashboard-page.md](dashboard-page.md)) |
 | `dismiss VAL-<k>` / `dismiss PROP-<k>` / `dismiss STRESS-<…>` [`as <reason>`] / `reopen` the same | a press on the dashboard only: the server writes the row in `work/findings/DISMISSED.md` with the presser's role and note ([catalog.md](catalog.md) → **Dismissals**). The finding stays in its run's results; the dashboard shows it as dismissed. In the direct session, say it to the operator: they press it on the dashboard |
 | `categorize D-<k> <category>` | `modules.sh categorize D-<k> <category>` — a row in `work/design/CATEGORIES.md` (lower-case letters, digits, `-`, up to 30; `-` clears it) |
 | `recheck D-<k>` / `discuss D-<k>[: <question>]` | [ui-sweep.md](ui-sweep.md) → **5. Recheck** / **6. Discuss** — no `modules.sh` write |
@@ -72,7 +72,7 @@ or one plain read-only command (`grep`, `cat`, …), either optionally ending in
 dashboard server on loopback (an address with `:5555`), `QI_DASHBOARD_PORT` or its dev harness
 (`dashboard-api`; an address built at run time is out of reach of text, the relay's caller headers are
 the server's own check), and refuses edits of
-`work/CONFIG.md`, `work/FOCUS.md`, `work/design/DISMISSED.md`, `work/design/CATEGORIES.md`, `work/PROBLEMS.md` and `work/findings/DISMISSED.md` (`module-set`, `scheduled-def`).
+`work/CONFIG.md`, `work/FOCUS.md`, `work/design/DISMISSED.md`, `work/design/CATEGORIES.md`, `work/PROBLEMS.md`, `work/PROBLEMS-history.jsonl` and `work/findings/DISMISSED.md` (`module-set`, `scheduled-def`).
 **Limit:** a schedule is switched through the platform's tools, which the policy hook does not
 see — only this rule keeps it the operator's. The hook reads a `$'…'` span as bash decodes it,
 and does not count a glob of `*` alone (`*`, `*.sh`), so ordinary scheduled commands pass. Such
