@@ -99,6 +99,9 @@ cat > "$QI_PROFILE_DIR/profile.json" <<'J'
            {"host":"github.com","method":"POST","path":"/session","why":"oauth: the password"},
            {"host":"github.com","method":"GET","path":"/sessions/two-factor/app","why":"oauth: the TOTP page"},
            {"host":"github.com","method":"POST","path":"/sessions/two-factor","why":"oauth: the TOTP code"},
+           {"host":"github.com","method":"GET","path":"/settings/two_factor_checkup","why":"oauth: the 2FA checkup"},
+           {"host":"github.com","method":"POST","path":"/settings/two_factor_checkup","why":"oauth: the checkup's code"},
+           {"host":"github.com","method":"GET","path":"/settings/two_factor_checkup?*","why":"oauth: the checkup with a query"},
            {"host":"github.com","method":"GET","path":"/login/oauth/authorize?*","why":"oauth: the authorize page"},
            {"host":"github.com","method":"POST","path":"/login/oauth/authorize","why":"oauth: the consent"},
            {"host":"github.com","method":"POST","path":"/login/oauth/access_token","why":"oauth: the code exchange"},
@@ -137,6 +140,9 @@ by-hand GET github.com /login?*
 by-hand POST github.com /session
 by-hand GET github.com /sessions/two-factor/app
 by-hand POST github.com /sessions/two-factor
+by-hand GET github.com /settings/two_factor_checkup
+by-hand POST github.com /settings/two_factor_checkup
+refused GET github.com /settings/two_factor_checkup?*
 by-hand GET github.com /login/oauth/authorize?*
 by-hand POST github.com /login/oauth/authorize
 by-hand POST github.com /login/oauth/access_token

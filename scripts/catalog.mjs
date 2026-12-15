@@ -1343,7 +1343,9 @@ async function renderThumbs(list) {
 // ------------------------------------------------------------------- reports
 // The report of a run on the page (docs/catalog.md → **The report on the page**): per result, its test
 // on each side — the status, the length, the error and the steps — and up to REPORT_SHOTS screenshots
-// per side as JPEGs REPORT_W wide, embedded last, while the image budget lasts. Newest runs first,
+// per side as JPEGs REPORT_W wide, embedded last, while the image budget lasts — and each as a sharp WebP
+// up to SHARP_W wide (`thumbs/rep-<hash>.full.webp`), by reference only: the server's copy shows it at full
+// size (docs/catalog.md → The report on the page). Newest runs first,
 // while the text stays under REPORT_MAX; an older run has none, and the page links its report only.
 // The video stays in the report artifact: it does not fit in the page.
 const REPORT_MAX = Number(process.env.QI_CATALOG_REPORT_MAX ?? 768 * 1024);
@@ -1376,11 +1378,13 @@ const evKept = (name) => { if (!evRead.has(name)) { const j = readJson(join(evDi
 const ownRun = (run, utc) => !!run && !(Number.isFinite(run.start) && Number.isFinite(Date.parse(utc ?? '')) && run.start > Date.parse(utc) + 60000);
 const repName = (src) => `rep-${createHash('sha256').update(src).digest('hex').slice(0, 16)}`;
 const THUMB_NAME = /^rep-[0-9a-f]{16}\.jpg$/;
+// A report screenshot's sharp copy, beside its thumbnail: the same name, `.full.webp`.
+const repSharp = (dst) => dst.replace(/\.jpg$/, '.full.webp');
 // A side from the evidence kept: as it was read, its screenshots from their thumbnails, `kept: true` (no video).
 function keptSide(name, key) {
   const k = evKept(name)?.[key]; if (!k || typeof k !== 'object' || typeof k.st !== 'string') return null;
   const shots = (Array.isArray(k.shots) ? k.shots : []).filter((x) => x && THUMB_NAME.test(x.thumb ?? '')).map((x) => {
-    const dst = join(thumbsDir, x.thumb); evKeptThumbs.add(dst);
+    const dst = join(thumbsDir, x.thumb); evKeptThumbs.add(dst); evKeptThumbs.add(repSharp(dst));
     const shot = { cap: txt(x.cap, 200) ?? '', img: null, at: Number.isInteger(x.at) ? x.at : null, ...(x.fail ? { fail: true } : {}), ...(x.frame ? { frame: x.frame } : {}) };
     if (existsSync(dst)) repShots.push({ shot, src: null, dst }); return existsSync(dst) ? shot : null; }).filter(Boolean);
   return { ...k, shots, kept: true };
@@ -1428,7 +1432,7 @@ function sideOf(label, key, mark = null, utc = null) {
   const vsrc = video ? fileOf(video) : null;
   if (vsrc) sideVideo.set(side, vsrc);
   keep({ ...side, shots: picked.map(({ cap, src, at, fail: f, frame }) => ({ cap, at, thumb: `${repName(src)}.jpg`, ...(f ? { fail: true } : {}), ...(frame ? { frame } : {}) })) });
-  for (const x of picked) evKeptThumbs.add(join(thumbsDir, `${repName(x.src)}.jpg`));
+  for (const x of picked) { const dst = join(thumbsDir, `${repName(x.src)}.jpg`); evKeptThumbs.add(dst); evKeptThumbs.add(repSharp(dst)); }
   return side;
 }
 let repUsed = 0; let repCut = 0;
@@ -1453,8 +1457,9 @@ for (const r of runs) {
 for (const r of runs) for (const e of r.entries ?? []) delete e._mark;
 if (repCut) notes.push(`${repCut} older report(s) not on the page: their text is over ${Math.round(REPORT_MAX / 1024)} KiB; the page links them`);
 for (const x of repShots) {
-  x.dst ??= join(thumbsDir, `${repName(x.src)}.jpg`);
+  x.dst ??= join(thumbsDir, `${repName(x.src)}.jpg`); x.sharp = repSharp(x.dst);
   if (x.src && mtime(x.src) > mtime(x.dst)) jobs.push({ src: x.src, dst: x.dst, w: REPORT_W, tall: 2, type: 'image/jpeg', q: 0.72 });
+  if (x.src && mtime(x.src) > mtime(x.sharp)) jobs.push({ src: x.src, dst: x.sharp, w: SHARP_W, tall: 2, type: 'image/webp', q: 0.82 });
 }
 // The evidence kept: a file per suite run a run names, written again when read from the run; the files of
 // suite runs no run names any more go. The raw runs of an open problem's runs stay (keep-runs.txt, read by
@@ -1470,7 +1475,7 @@ try {
 const thumbnails = await renderThumbs(jobs);
 
 // Thumbnails of items and pages that no longer exist are a stale cache: removed one by one.
-const wanted = new Set([...[...items, ...pages].flatMap((x) => [x._thumb, x._sharp]), ...repShots.map((x) => x.dst), ...evKeptThumbs]);
+const wanted = new Set([...[...items, ...pages].flatMap((x) => [x._thumb, x._sharp]), ...repShots.flatMap((x) => [x.dst, x.sharp]), ...evKeptThumbs]);
 for (const f of ls(thumbsDir).filter((x) => x.endsWith('.jpg') || x.endsWith('.webp') || /\.mark-[0-9a-f]+\.png$/.test(x))) if (!wanted.has(join(thumbsDir, f)) && !markCache.has(join(thumbsDir, f))) { try { rmSync(join(thumbsDir, f)); } catch { /* next run */ } }
 
 // Embed within the budget — what the data leaves of PAGE_MAX, at most IMG_BUDGET: regression
@@ -1529,11 +1534,14 @@ const live = {
   items: items.map((i) => ({ ...i, ...pictureFields(i, 'still', i._thumb, i._sharp) })),
   pages: pages.map((p) => ({ ...p, ...pictureFields(p, 'shot', p._thumb, p._sharp) })),
   design: design.map((f) => ({ ...f, crop: refOf(f._crop) })),
-  // A report's screenshots by reference too, each one once; the report's text is the same.
+  // A report's screenshots by reference too, each one once, with its sharp copy (`img_sharp`, null when
+  // there is none: no browser rendered it, or a restore brought back only the thumbnail); the report's text is the same.
   runs: (() => {
     const shotRef = new Map(); const byDst = new Map();
-    for (const { shot, dst } of repShots) { if (!byDst.has(dst)) byDst.set(dst, refOf(dst)); shotRef.set(shot, byDst.get(dst)); }
-    const side = (x) => (x?.shots ? { ...x, shots: x.shots.map((sh) => ({ ...sh, img: shotRef.get(sh) ?? null })), video: videoOf(x) } : x);
+    const once = (path) => { if (!byDst.has(path)) byDst.set(path, refOf(path)); return byDst.get(path); };
+    for (const { shot, dst, sharp } of repShots) shotRef.set(shot, [once(dst), once(sharp)]);
+    const side = (x) => (x?.shots ? { ...x, shots: x.shots.map((sh) => { const [img, sharp] = shotRef.get(sh) ?? [];
+      return { ...sh, img: img ?? null, img_sharp: img ? sharp ?? null : null }; }), video: videoOf(x) } : x);
     return runs.map((r) => (r.rep ? { ...r, rep: { ...r.rep, results: Object.fromEntries(Object.entries(r.rep.results)
       .map(([k, v]) => [k, { ...v, c: side(v.c), b: side(v.b) }])) } } : r));
   })(),

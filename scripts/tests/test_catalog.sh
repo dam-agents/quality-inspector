@@ -872,10 +872,12 @@ done
 # internal key travels; over its text budget a run keeps only its link, with a note.
 jq '.run.results[0].attempts[0] += {durationMs: 4200, error: {code: "assert", message: "The list shows the old name."}} | .run.results[0].attempts[0].steps[0] += {status: "passed", durationMs: 900}' \
   "$W/suite/.e2e/runs/cand/report.json" > "$W/r.tmp" && mv "$W/r.tmp" "$W/suite/.e2e/runs/cand/report.json"
-# A rendered report picture, as the renderer leaves it (no browser here): rep-<sha256 of the source path>.jpg.
+# A rendered report picture, as the renderer leaves it (no browser here): rep-<sha256 of the source path>.jpg,
+# and its sharp copy rep-<…>.full.webp.
 mkdir -p "$W/catalog/thumbs"
 while IFS= read -r src; do
-  h="$(printf '%s' "$src" | sha256sum | cut -c1-16)"; cp "$src" "$W/catalog/thumbs/rep-$h.jpg"; touch "$W/catalog/thumbs/rep-$h.jpg"
+  h="$(printf '%s' "$src" | sha256sum | cut -c1-16)"; cp "$src" "$W/catalog/thumbs/rep-$h.jpg"; cp "$src" "$W/catalog/thumbs/rep-$h.full.webp"
+  touch "$W/catalog/thumbs/rep-$h.jpg" "$W/catalog/thumbs/rep-$h.full.webp"
 done < <(find "$W/suite/.e2e/runs/cand" -name 's*.png')
 out="$(node "$SCRIPTS/catalog.mjs")"; data="$(page_data)"
 assert "an issue run carries its report: candidate and baseline sides" '(.runs[] | select(.type == "issue" and .ref == "#42") | .rep.side == "both"
@@ -885,6 +887,12 @@ assert "an issue run carries its report: candidate and baseline sides" '(.runs[]
   and .rep.results["issue-42/AC-1"].b.st == "missing")' "$data"
 assert "a report screenshot has its caption, and its image when it fits" '[.runs[] | select(.type == "issue" and .rep) | .rep.results["issue-42/AC-1"].c.shots[]] | length >= 1 and (.[0].cap == "AC-1: the page")' "$data"
 assert "data.json: a report screenshot is a reference to its rep- picture" '.images as $im | [.runs[] | select(.type == "issue" and .rep) | .rep.results["issue-42/AC-1"].c.shots[].img] | length >= 1 and all(. != null and test("^r[0-9]+$") and ($im[.] | test("^catalog/thumbs/rep-[0-9a-f]{16}\\.jpg$")))' "$(cat "$W/catalog/data.json")"
+# Its sharp copy (docs/catalog.md → The report on the page): by reference for the server's copy, never in the static page.
+assert "data.json: a report screenshot's sharp copy, the WebP beside it" '.images as $im | [.runs[] | select(.type == "issue" and .rep) | .rep.results["issue-42/AC-1"].c.shots[]] | length >= 1 and all(.img_sharp != null and ($im[.img_sharp] == ($im[.img] | sub("\\.jpg$"; ".full.webp"))))' "$(cat "$W/catalog/data.json")"
+assert "the static page carries no sharp report screenshot" '[.runs[] | select(.rep) | .rep.results[] | (.c, .b) | select(.) | .shots[]? | has("img_sharp")] | any | not' "$data"
+[ "$(ls "$W/catalog/thumbs" | grep -c '^rep-[0-9a-f]*\.full\.webp$')" -ge 1 ] || { echo "  a report screenshot's sharp copy was taken as stale"; FAILED=1; }
+rm -f "$W"/catalog/thumbs/rep-*.full.webp; node "$SCRIPTS/catalog.mjs" >/dev/null
+assert "data.json: without its sharp copy, the screenshot keeps its thumbnail" '[.runs[] | select(.type == "issue" and .rep) | .rep.results["issue-42/AC-1"].c.shots[]] | length >= 1 and all(.img != null and .img_sharp == null)' "$(cat "$W/catalog/data.json")"
 assert "no internal key of a run travels" '[.runs[] | has("_ev")] | any | not' "$data"
 assert "the output counts the reports on the page" '.reports >= 1 and (.report_shots | type == "number") and (.report_shots_dropped | type == "number")' "$out"
 out="$(QI_CATALOG_REPORT_MAX=10 node "$SCRIPTS/catalog.mjs")"; data="$(page_data)"

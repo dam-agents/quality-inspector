@@ -6,8 +6,9 @@
 // The page is published once and asks this server for everything it shows:
 //   GET  /api/me              who is looking (the platform's verified caller), their role, the page's switches
 //   GET  /api/catalog?have=h  the newest catalog data (work/catalog/data.json, written by catalog.mjs)
-//   GET  /api/images/<id>     one picture of that data, as a data URI
-//   GET  /api/videos/<id>?part=k  one part of a report's video (VIDEO_PART bytes, base64), with its size
+//   GET  /api/images/<id>?part=k  one part of a picture of that data (PART_BYTES, base64), with its size;
+//                             without `part`, the whole picture as a data URI (a page of an older definition)
+//   GET  /api/videos/<id>?part=k  one part of a report's video (PART_BYTES, base64), with its size
 //   GET  /api/asks            the caller's own questions from the page's chat, each with its answer
 //   POST /api/asks            {text, context, command?, request?}: a question or a request to Quality Inspector,
 //                             recorded with who asked; its ping the page sends to the agent — the page's
@@ -161,7 +162,20 @@ function catalog() {
 }
 // The catalog in parts, for the platform's relay: serialized once per read of data.json, cut into
 // PART_BYTES pieces. Part k comes back base64 (699 KB for 512 KiB, under the relay's 1 MiB answer limit).
-const PART_BYTES = 512 * 1024;
+// A picture and a video go in parts of the same size (filePart).
+export const PART_BYTES = 512 * 1024;
+// Part k of a file, base64, with its type, size and number of parts: one answer of the relay at most.
+function filePart(path, mime, id, partArg, what) {
+  const size = statSync(path).size, parts = Math.max(1, Math.ceil(size / PART_BYTES));
+  const part = Number(partArg ?? 0);
+  if (!Number.isInteger(part) || part < 0 || part >= parts) throw new Said(400, `There is no such part of the ${what}.`);
+  const fd = openSync(path, 'r');
+  try {
+    const buf = Buffer.alloc(Math.min(PART_BYTES, size - part * PART_BYTES));
+    readSync(fd, buf, 0, buf.length, part * PART_BYTES);
+    return { id, mime, size, parts, part, b64: buf.toString('base64') };
+  } finally { closeSync(fd); }
+}
 let partsCache = { at: null, buf: null, count: 0 };
 function catalogParts(c) {
   if (partsCache.at !== c.at) {
@@ -274,11 +288,10 @@ export function imagePath(work, rel) {
 }
 
 // A report's video: its `videos` map names a file under work/ (catalog.mjs → videoRefs). Only a video
-// inside the e2e runs (work/suite/.e2e/runs/) is read. It goes in parts, so no answer of the relay is
-// large: the page joins them and plays the video on the page.
+// inside the e2e runs (work/suite/.e2e/runs/) is read. It goes in parts (filePart), so no answer of the
+// relay is large: the page joins them and plays the video on the page.
 const VIDEO_ROOT = join('suite', '.e2e', 'runs');
 const VIDEO_MIME = { '.webm': 'video/webm', '.mp4': 'video/mp4' };
-export const VIDEO_PART = 1536 * 1024;
 export function videoPath(work, rel) {
   if (typeof rel !== 'string' || !rel || rel.includes('\0')) return null;
   const mime = VIDEO_MIME[extname(rel).toLowerCase()];
@@ -462,6 +475,7 @@ async function route(req, res, url, who) {
     const rel = Object.prototype.hasOwnProperty.call(catalog().data?.images ?? {}, id) ? catalog().data.images[id] : null;
     const img = imagePath(WORK, rel);
     if (!img) throw new Said(404, 'There is no such picture.');
+    if (url.searchParams.has('part')) return send(res, 200, filePart(img.path, img.mime, id, url.searchParams.get('part'), 'picture'));
     return send(res, 200, { id, uri: `data:${img.mime};base64,${readFileSync(img.path).toString('base64')}` });
   }
   if (m === 'GET' && p[1] === 'videos' && p[2] && !p[3]) {
@@ -469,15 +483,7 @@ async function route(req, res, url, who) {
     const rel = Object.prototype.hasOwnProperty.call(catalog().data?.videos ?? {}, id) ? catalog().data.videos[id] : null;
     const v = videoPath(WORK, rel);
     if (!v) throw new Said(404, 'This video is no longer kept here. Its report keeps it.');
-    const size = statSync(v.path).size, parts = Math.max(1, Math.ceil(size / VIDEO_PART));
-    const part = Number(url.searchParams.get('part') ?? 0);
-    if (!Number.isInteger(part) || part < 0 || part >= parts) throw new Said(400, 'There is no such part of the video.');
-    const fd = openSync(v.path, 'r');
-    try {
-      const buf = Buffer.alloc(Math.min(VIDEO_PART, size - part * VIDEO_PART));
-      readSync(fd, buf, 0, buf.length, part * VIDEO_PART);
-      return send(res, 200, { id, mime: v.mime, size, parts, part, b64: buf.toString('base64') });
-    } finally { closeSync(fd); }
+    return send(res, 200, filePart(v.path, v.mime, id, url.searchParams.get('part'), 'video'));
   }
   if (m === 'POST' && p[1] === 'act') {
     const b = await body(req);

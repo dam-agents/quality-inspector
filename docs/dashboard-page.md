@@ -130,8 +130,9 @@ new place is a page or a filter of these four tabs before it is a tab of its own
   then proposes a repair or closes the proposal), **Retire the test** — and **Keep it as it is**.
 - **An older result.** A run's page says, at a result that is not the check's newest, *This is an older
   result. Now: <state> in R-n, build, day*.
-- **Blockers on every tab.** A blocker shows above every page while it lasts (the Problems overview shows
-  it in its place): what it stops, its build, since when, how often, who repairs it and what to do (to a
+- **Blockers in the page.** A blocker shows in the page while it lasts, never as a band above it: at the
+  top of each tab's overview (on Problems, in the overview's first line), and at the top of the page of a
+  test it stops (a check's page shows the blockers of its test): what it stops, its build, since when, how often, who repairs it and what to do (to a
   viewer who is not an admin, the operator's part is the operator's), the tests it stops, **Try again**,
   **Details**.
 - **Knowledge warnings with their ways on.** A conflict: **Create a bug issue…** for the tests of the
@@ -408,7 +409,10 @@ new place is a page or a filter of these four tabs before it is a tab of its own
   - **A job for Quality Inspector** — run, repair, keep each night, a bug issue's draft and its opening,
     an upkeep decision, delete, a new test from an issue's number, a schedule on or off, Run now. The press
     sends it at once (`POST /api/jobs`): the server records `J-<n>` with who pressed and their role, and the
-    page sends its ping `do dashboard job J-<n>` ([on-demand.md](on-demand.md)). A toast says it went; the
+    page sends its ping `do dashboard job J-<n>` ([on-demand.md](on-demand.md)). The page cannot know if
+    the ping came (the platform refuses it when no chat is open beside the page, and says so in its own
+    toast), so the toast never says *Sent*: it names the job, and says that a chat open beside the page
+    starts it now, else the next hourly run (**Send again** says the same); the
     item shows it above its title — *Waiting for Quality Inspector*, *Quality Inspector works on it*, then
     *Done* or *Did not work* with Quality Inspector's two or three sentences, an hour after it ended — and
     the bell tells the person when it ends. The ping goes once and can be lost: a job that still waits two
@@ -512,7 +516,7 @@ new place is a page or a filter of these four tabs before it is a tab of its own
   each result in its history open that report at the test's own result (`#runs/R-12@issue-42/AC-1`).
   Under the summary, each test of the run, folded when it passed: the agent's sentence, then its
   test on the **New build** and on the **Last release** — the status and length, the error in red,
-  the screenshots (a click shows one at its full size) and the steps (a failed one red, open when
+  the screenshots (a click shows one at its full size: its sharp copy, `img_sharp`) and the steps (a failed one red, open when
   one failed). The data is catalog.mjs's `rep` ([catalog.md](catalog.md) → The report on the page).
   Each side's **▶ Play the video** plays it on the page, in a dialog, with its steps beside it (**The video, step by step**): the server sends it in parts
   ([catalog.md](catalog.md) → The server), the page joins them. A run whose videos are no longer kept
