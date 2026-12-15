@@ -112,8 +112,8 @@ process.stdout.write(JSON.stringify({ held: held?.key ?? null, again, reopened, 
 });')"
 assert "dismissals: an old key holds; a reopen takes it out; a new one is written by the fingerprint" '.held == "The upload | never ends|/upload"
   and .again.dismissed == false and .reopened.reopened == true and .after == 0 and .fresh.dismissed == true and .rows == ["developer"]' "$out"
-# A problem about a scenario's text: open while the judge's word stands (no test, status rejected), gone once a
-# changed text was accepted; `scenario` names it. A run's `next` is a problem's only when the run has one problem.
+# A problem about a scenario's text: open while the judge's word stands (no test, status rejected); once a changed
+# text was accepted, by its checks as any problem (none yet: replaced); `scenario` names it. A run's `next` is a problem's only when the run has one problem.
 # A later run that says a told word in another way is a change. A dismissal and a reopen go to the history.
 out="$(run '
 import("node:fs").then(({ writeFileSync }) => {
@@ -135,7 +135,7 @@ process.stdout.write(JSON.stringify({ open: [open.state, open.scenario, open.nex
   changes: both[0].changes.map((c) => [c.field, c.from, c.to]), next1: one[0].next,
   hist: hist.map((h) => [h.event, h.by, h.reason, h.note, h.key === both[0].key]), still: P.dismissedProblems(file).length }));
 });')"
-assert "scenario text: open while rejected; next only of a one-problem run; changes; the history keeps a reopen" '.open == ["open","P-assistant",null]
-  and .gone == ["gone",null] and .tested == null and .changes == [["severity","low","medium"]] and .next1 == "Open a bug issue"
+assert "scenario text: open while rejected, by its checks once accepted; next only of a one-problem run; changes; the history keeps a reopen" '.open == ["open","P-assistant",null]
+  and .gone == ["replaced",null] and .tested == null and .changes == [["severity","low","medium"]] and .next1 == "Open a bug issue"
   and .hist == [["dismissed","developer","by-design","on purpose",true],["reopened","admin",null,null,true]] and .still == 0' "$out"
 exit $FAILED

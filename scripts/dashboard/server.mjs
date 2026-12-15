@@ -233,6 +233,7 @@ const ACTIONS = [
     const data = catalog().data;
     try { done = changeProblem(PROBLEMS, data?.runs, m[1], m[2], m[3] ?? null, NOW(), { by: ctx.by, note: ctx.note, ids: data?.problem_ids ?? null }); } catch (e) { throw new Said(400, e.message); }
     if (done.dismissed || done.reopened) logEvent(`module=problems key=dismiss old=${m[1] === 'dismiss' ? '-' : m[2]} new=${m[1] === 'dismiss' ? `${m[2]}:${m[3] || '-'}` : '-'}`);
+    if (done.history === false) log('warn', 'dashboard_act', `${m[2]}: the act is not in work/PROBLEMS-history.jsonl (it cannot be written)`);
     return done; }],
   // A test's new name (docs/dashboard-page.md → Rename a test): work/TEST-NAMES.md, one row a test, the last name wins.
   [/^rename (#\d{1,7} (?:AC|IN)-\d{1,3}|S-\d{1,6} AC-\d{1,3}|P-[a-z0-9][a-z0-9-]{0,40} AC-\d{1,3}) to: ([^\u0000-\u001f\u007f|]{1,80})$/, (m) => {

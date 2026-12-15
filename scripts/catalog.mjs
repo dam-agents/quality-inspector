@@ -1605,7 +1605,7 @@ try { trackBugs(join(outDir, 'bugs.json'), found, bugItem, new Date().toISOStrin
 // `problems_history` (lib/problems.mjs → problemHistory), the dashboard server's file.
 const HIST_REFS = /(#\d+(?: (?:AC|IN|EX)-\d+)?|S-\d+(?: AC-\d+)?|P-[a-z0-9][a-z0-9-]*(?: AC-\d+)?|F-\d+)/g;
 const sameHistRef = (a, b) => a === b || a.startsWith(`${b} `) || b.startsWith(`${a} `);
-const allJobs = (() => { try { return jobsOf(join(work, 'dashboard', 'jobs.jsonl')); } catch { return []; } })();
+const allJobs = (() => { try { return jobsOf(join(work, 'dashboard', 'jobs.jsonl')); } catch { notes.push('the jobs are not in the problems\' history (work/dashboard/jobs.jsonl cannot be read)'); return []; } })();
 const bugEvents = (readJson(join(outDir, 'bugs.json'))?.events ?? []).filter((e) => e && Number.isInteger(e.issue) && typeof e.utc === 'string' && typeof e.item === 'string');
 for (const p of problems) {
   const refs = [p.id, ...p.about];

@@ -3885,7 +3885,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
       else if (m > k) { merged.push(...asc.slice(k, m)); k = m; } else merged.push(asc[k++]); }
     const now = p.dismissed ? "Dismissed" : probWord(p), list = merged.reverse();
     const li = (e) => `<li><span class="t">${esc(when(e.utc))}</span><span class="w">${esc(e.who)}</span><span>${e.html}</span></li>`;
-    const head = `<li data-now><span class="t">Now</span><span class="w">${esc(now)}</span><span class="k">${p.dismissed ? "It is out of the open problems." : p.scenario ? (p.open ? "The judge's word on the scenario's text stands." : "A changed text of the scenario was accepted.") : p.open ? "Its newest results still show it." : "Its newest results do not show it."}</span></li>`;
+    const head = `<li data-now><span class="t">Now</span><span class="w">${esc(now)}</span><span class="k">${p.dismissed ? "It is out of the open problems." : p.scenario ? "The judge's word on the scenario's text stands." : p.open ? "Its newest results still show it." : "Its newest results do not show it."}</span></li>`;
     return `<ol class="qi-phist">${head}${list.slice(0, 12).map(li).join("")}</ol>`
       + (list.length > 12 ? `<details class="qi-fold"><summary>${plural(list.length - 12, "older event", "older events")}</summary><ol class="qi-phist">${list.slice(12).map(li).join("")}</ol></details>` : "");
   }
@@ -3913,7 +3913,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const firstRun = p.runs[0];
     const status = p.dismissed ? statusBox("none", "Dismissed", `${p.dismissed.by ? `${/^[aeiou]/i.test(p.dismissed.by) ? "An" : "A"} ${p.dismissed.by}` : "A person"} dismissed it: ${(DISMISS_WHY.find(([r]) => r === p.dismissed.reason) || [, "no reason given"])[1].toLowerCase()}.${p.dismissed.note ? ` “${p.dismissed.note}”` : ""}`, actions, `dismissed ${esc(ago(p.dismissed.utc))}${p.dismissed.by ? ` by ${esc(p.dismissed.by)}` : ""}${p.dismissed.note ? ` · “${esc(p.dismissed.note)}”` : ""}`)
       : statusBox(p.open ? (hand ? "look" : p.env ? "blocked" : "fail") : p.replaced ? "none" : "pass", p.open ? (hand ? "In hand" : "Still there") : probWord(p),
-        sc ? (p.open ? "The judge's word stands: the scenario's text did not change since. Quality Inspector writes its test when a changed text is accepted." : "A changed text of the scenario was accepted: Quality Inspector writes its test from it.")
+        sc ? "The judge's word stands: the scenario's text did not change since. Quality Inspector writes its test when a changed text is accepted."
         : p.open ? (hand ? "Its newest results still show it, and somebody took it: a bug issue is open or being fixed, or Quality Inspector works on it." : "Its newest results still show it, and nobody took it yet.")
           : p.replaced ? "No test of it runs any more: its tests were retired, replaced by a newer issue, or deleted." : its.length ? "Its newest results do not show it: the tests that found it pass now." : "The newest run of its kind did not find it again.", actions, plural(p.runs.length, "run", "runs") + " found it");
     // Evidence: the facts, the screens and the steps of the run whose words the page shows — the newest run that
@@ -4640,7 +4640,8 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   async function act(cmd, what, extra = {}) {
     const r = await api("POST", "/api/act", { command: cmd, ...extra });
     if (r.data) { S.data = r.data; S.hash = r.hash; }
-    toast(`Done: ${what || cmd}.`); draw();
+    let d = {}; try { d = JSON.parse(r.done || "{}") || {}; } catch { /* a word, not JSON */ }
+    toast(d.history === false ? `Done: ${what || cmd}. It is not in the problem's history: the history file cannot be written.` : `Done: ${what || cmd}.`); draw();
   }
   // Roles (docs/dashboard-page.md → Roles): an admin does everything; a developer and a tester the work
   // of the page, not the settings, schedules, focus or a blocker's retry; a viewer reads. The server checks it again.

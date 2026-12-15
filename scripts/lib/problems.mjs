@@ -171,15 +171,12 @@ export function specOf(p, items) {
   return its.find((i) => i.origin?.status === 'rejected')?.origin?.ref ?? null;
 }
 // {state: open | gone | replaced, checks: [{key, state: shows | passes | unknown | gone}]} of one problem.
-// A problem about a scenario's text: open while the judge's word stands (its status `rejected`); gone once a
-// changed text was accepted (another status), so the next night that skips the scenario never closes it.
+// A problem about a scenario's text: open while the judge's word stands (its status `rejected`), so the next
+// night that skips the scenario never closes it; once a changed text was accepted, by its checks as any problem.
 export function problemState(p, items, runs) {
   if ((p.about || []).length) {
     const cs = checksOf(p, items), live = cs.filter(liveCheck);
-    if (!cs.length) {
-      const its = scenItems(p, items);
-      if (its.length && !its.some((i) => i.file)) return { state: its.some((i) => i.origin?.status === 'rejected') ? 'open' : 'gone', checks: [] };
-    }
+    if (!cs.length && specOf(p, items)) return { state: 'open', checks: [] };
     const ran = (h) => h?.utc && (PASS.has(h.value) || (FAIL.has(h.value) && causeOfResult(h) !== 'environment'));
     const since = p.cause === 'environment' ? live.flatMap(histOf).filter(ran).map((h) => String(h.utc)).sort().at(-1) ?? null : null;
     const checks = cs.map((i) => ({ key: i.key, state: liveCheck(i) ? showing(i, p.cause, since) : 'gone' }));
@@ -216,9 +213,11 @@ export function problemHistory(file) {
     .map((r) => ({ utc: r.utc, key: String(r.key), event: r.event, reason: REASONS.includes(r.reason) ? r.reason : null,
       by: BY.includes(r.by) ? r.by : null, note: typeof r.note === 'string' && r.note ? r.note.slice(0, NOTE_MAX) : null }));
 }
+// The act stands without its line: a failed write is `history: false` in the act's result, for its caller to say.
 const logAct = (file, row) => {
-  try { mkdirSync(dirname(file), { recursive: true }); appendFileSync(historyFile(file), `${JSON.stringify(row)}\n`, { mode: 0o600 }); } catch { /* the history is not the act */ }
+  try { mkdirSync(dirname(file), { recursive: true }); appendFileSync(historyFile(file), `${JSON.stringify(row)}\n`, { mode: 0o600 }); return true; } catch { return false; }
 };
+const kept = (ok) => (ok ? {} : { history: false });
 
 // [{key, utc, reason, by, note}] — the dismissed problems.
 export function dismissedProblems(file) {
@@ -238,12 +237,12 @@ export function changeProblem(file, runs, cmd, id, reason, now, { by = null, not
   if (cmd === 'dismiss') {
     if (rows.length) return { id, title: p.title, dismissed: false, reason: 'already dismissed' };
     const { id: _key, ...rest } = changeDismissal(file, SHAPE, cmd, p.key, { reason, by, note, now });
-    if (rest.dismissed) logAct(file, { utc: now, key: p.key, id, event: 'dismissed', reason, by: byOf(by), note: noteOf(note) });
-    return { id, title: p.title, ...rest };
+    const ok = !rest.dismissed || logAct(file, { utc: now, key: p.key, id, event: 'dismissed', reason, by: byOf(by), note: noteOf(note) });
+    return { id, title: p.title, ...rest, ...kept(ok) };
   }
   if (!rows.length) return { id, title: p.title, reopened: false, reason: 'not dismissed' };
   for (const k of new Set(rows.map((x) => x.key))) changeDismissal(file, SHAPE, cmd, k, { now });
-  logAct(file, { utc: now, key: p.key, id, event: 'reopened', reason: null, by: byOf(by), note: null });
-  return { id, title: p.title, reopened: true };
+  const ok = logAct(file, { utc: now, key: p.key, id, event: 'reopened', reason: null, by: byOf(by), note: null });
+  return { id, title: p.title, reopened: true, ...kept(ok) };
 }
 export { ordered as orderedRuns };
