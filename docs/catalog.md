@@ -546,7 +546,7 @@ published once, and asks the server for everything it shows.
   `collections.mjs` and `problems.mjs`; a dismissal with the presser's role and `note` (**Dismissals**
   above; a note over 300 characters, of more than one line or not text: 400),
   a setting checked first by `modules.sh valid` — and logs (`module_set … via=dashboard`), with the new
-  data back; a viewer gets 403, and so does a developer or tester for a setting or a focus area; `GET /api/asks` — the caller's own questions from the
+  data back when it fits one part (else `reload: true`, and the page loads it in parts — the relay's 1 MiB); a viewer gets 403, and so does a developer or tester for a setting or a focus area; `GET /api/asks` — the caller's own questions from the
   page's chat, each with its answer and its command, and a scenario request's `request.scenario` — its
   `S-<k>` (linked by `asks.mjs link` in `links.jsonl`), status, verdict, build, the frozen criteria's
   names, and whether the test file, the runs and the report exist; `POST /api/asks` — `{text, context, command?, request?}`, a
