@@ -15,6 +15,8 @@ cat > "$QI_PROFILE_DIR/profile.json" <<'J'
            {"host":"github.com","method":"POST","path":"/session","why":"oauth"},
            {"host":"github.com","method":"GET","path":"/sessions/two-factor/app","why":"oauth"},
            {"host":"github.com","method":"POST","path":"/sessions/two-factor","why":"oauth"},
+           {"host":"github.com","method":"GET","path":"/settings/two_factor_checkup","why":"oauth"},
+           {"host":"github.com","method":"POST","path":"/settings/two_factor_checkup","why":"oauth"},
            {"host":"github.com","method":"GET","path":"/login/oauth/authorize?*","why":"oauth"},
            {"host":"github.com","method":"POST","path":"/login/oauth/authorize","why":"oauth"},
            {"host":"github.com","method":"POST","path":"/login/oauth/access_token","why":"oauth"}]}
@@ -184,6 +186,8 @@ allow GET https://github.com/login?client_id=Ov23li&return_to=%2Flogin%2Foauth%2
 allow POST https://github.com/session
 allow GET https://github.com/sessions/two-factor/app
 allow POST https://github.com/sessions/two-factor
+allow GET https://github.com/settings/two_factor_checkup
+allow POST https://github.com/settings/two_factor_checkup
 allow GET https://github.com/login/oauth/authorize?client_id=Ov23li&redirect_uri=http%3A%2F%2Flocalhost%3A4444%2Fapi%2Foauth%2Fcallback&state=x
 allow POST https://github.com/login/oauth/authorize
 allow POST https://github.com/login/oauth/access_token
@@ -200,6 +204,8 @@ deny POST https://github.com/login/oauth/authorize/acme/widgets
 deny GET https://github.com/login/oauth/authorize
 deny GET https://github.com/sessions/two-factor
 deny POST https://github.com/sessions/two-factor/recovery
+deny GET https://github.com/settings/two_factor_checkup/../../acme/widgets
+deny GET https://github.com/settings/two_factor_checkup?/acme/widgets
 deny GET https://github.com/settings/tokens
 deny GET https://github.com/acme/widgets?/login
 deny GET https://github.com/acme/widgets/blob/HEAD/README.md?/login/oauth/authorize?x

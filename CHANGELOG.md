@@ -7,6 +7,14 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 4.2.2 — 2026-12-15
+
+**Upgrade:**
+Nothing — `scripts/egress-rules.sh` reads the profile's `egress` each time it runs. A profile may now
+list `GET` and `POST /settings/two_factor_checkup` on GitHub's web host for its sandbox user's sign-in
+([black-box.md](docs/black-box.md) → **Sandbox accounts**). They are profile rules, so they land like the
+other sign-in rules: **operator-only**, by hand, from `bash scripts/egress-rules.sh`.
+
 ## 4.2.1 — 2026-12-15
 
 **Upgrade:**
