@@ -518,7 +518,7 @@ new place is a page or a filter of these four tabs before it is a tab of its own
   each result in its history open that report at the test's own result (`#runs/R-12@issue-42/AC-1`).
   Under the summary, each test of the run, folded when it passed: the agent's sentence, then its
   test on the **New build** and on the **Last release** — the status and length, the error in red,
-  the screenshots (a click shows one at its full size) and the steps (a failed one red, open when
+  the screenshots (a click shows one at its full size: its sharp copy, `img_sharp`) and the steps (a failed one red, open when
   one failed). The data is catalog.mjs's `rep` ([catalog.md](catalog.md) → The report on the page).
   Each side's **▶ Play the video** plays it on the page, in a dialog, with its steps beside it (**The video, step by step**): the server sends it in parts
   ([catalog.md](catalog.md) → The server), the page joins them. A run whose videos are no longer kept

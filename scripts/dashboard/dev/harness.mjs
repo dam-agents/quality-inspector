@@ -9,7 +9,9 @@
 //   open "http://localhost:5600/?page=old"                 (the old page, scripts/catalog/viewer.html, as index.html shows it)
 // The harness starts the server itself on the second port (QI_DASHBOARD_PORT), unless one answers
 // there already. The stand-in sets the caller headers the platform's relay would set; sendPrompt only
-// logs. It is never part of a deployment. The page is read again on every load.
+// logs. Like the platform's relay, it refuses an answer over 1 MiB (`response-too-large`: the request
+// fails), so a part too large shows here as it would on the platform. It is never part of a
+// deployment. The page is read again on every load.
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -17,6 +19,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const [port = '5600', apiPort = '5599'] = process.argv.slice(2);
+const RELAY_MAX = 1024 * 1024; // the platform relay's largest answer (agent-runtime-api: ARTIFACT_API_MAX_BODY_BYTES)
 const HERE = dirname(fileURLToPath(import.meta.url));
 const viewer = join(HERE, '..', '..', 'catalog', 'viewer.html');
 const page = join(HERE, '..', 'page.html');
@@ -40,6 +43,7 @@ window.platform = (() => {
     sendPrompt(p, o) { console.log("[sendPrompt]", p, o || ""); },
     async request({ method, path, body, contentType }) {
       const r = await fetch("/relay" + path, { method, body, headers: { "content-type": contentType || "text/plain", "x-as": as, "x-role": role } });
+      if (r.headers.get("x-relay-refused")) throw new Error(r.headers.get("x-relay-refused"));
       return { status: r.status, contentType: r.headers.get("content-type"), body: await r.text() };
     },
     async whoami() { return { role, email: as, sub: "dev-" + as }; },
@@ -62,8 +66,10 @@ createServer(async (req, res) => {
       res.writeHead(502, { 'content-type': 'application/json' });
       return res.end(JSON.stringify({ error: `The dashboard server on port ${apiPort} does not answer (${e.cause?.code || e.message}).` }));
     }
+    const out = Buffer.from(await r.arrayBuffer());
+    if (out.length > RELAY_MAX) { res.writeHead(502, { 'x-relay-refused': 'response-too-large' }); return res.end(); }
     res.writeHead(r.status, { 'content-type': r.headers.get('content-type') || 'application/json' });
-    return res.end(Buffer.from(await r.arrayBuffer()));
+    return res.end(out);
   }
   const url = new URL(req.url, 'http://x');
   let html;
