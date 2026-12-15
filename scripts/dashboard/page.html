@@ -2611,8 +2611,6 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
     const out = [];
     if (S.offline) out.push(`<div class="banner warn">Can't reach Quality Inspector right now. Retrying… <button class="btn small" data-reload>Reload the page</button></div>`);
     if (S.note) out.push(`<div class="banner">${esc(S.note)}</div>`);
-    // A blocker shows on every tab but the Problems overview, which shows it in full.
-    if (S.data && blockers().length && !(S.tab === "problems" && !S.item)) out.push(`<div class="banner warn qi-blk-ban">${blockers().map(blockerHtml).join("")}</div>`);
     out.push(stepBar());
     const html = out.join(""); if ($("#banners").drawn !== html) { $("#banners").innerHTML = html; $("#banners").drawn = html; }
   }
@@ -4126,8 +4124,8 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   const BLOCKER_OWNER = { agent: ["Quality Inspector", "It repairs it and tries again by itself."], operator: ["you", "Change what the cause names, then press Try again."],
     profile: ["the product profile", "Its repository needs a fix; Quality Inspector tries again when it changes."], product: ["the product team", "It is a defect of the build; tell the team."],
     platform: ["the platform", "When the platform works again, press Try again."], unknown: ["not known yet", "Quality Inspector is still looking for the cause."] };
-  // A blocker (docs/autonomy.md): what it stops, who repairs it and what to do, its tests, and Try again. On
-  // every tab, above the page, while it lasts.
+  // A blocker (docs/autonomy.md): what it stops, who repairs it and what to do, its tests, and Try again. In the
+  // page, while it lasts: at the top of each tab's overview, and at the top of the page of a test it stops.
   function blockerHtml(b) {
     const [who0, todo] = BLOCKER_OWNER[b.owner] || BLOCKER_OWNER.unknown, who = b.owner === "operator" && S.me?.role !== "admin" ? "the operator" : who0;
     const its = (b.tests || []).map((r) => byRef(r) || suiteByRef(r)).filter(Boolean).slice(0, 4);
@@ -4136,6 +4134,10 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
       + (its.length ? `<p class="k">It stops: ${its.map((x) => x.its ? `<button class="anchor" data-goto="tests" data-item="test:${esc(x.key)}">${esc(text(x.title || x.ref))}</button>` : `<button class="anchor" data-goto="tests" data-item="${esc(x.key)}">${esc(x.name || x.id)} <span class="num">${esc(testLabel(x))}</span></button>`).join(", ")}${(b.tests || []).length > its.length ? ` +${b.tests.length - its.length}` : ""}</p>` : "") + `</div>`
       + `<div class="actions">${["operator", "platform"].includes(b.owner) ? cmdBtn(`retry ${b.id}`, "Try again", "Quality Inspector tries the blocked work again now") : ""}${cmdBtn("show blockers", "Details", "Quality Inspector writes in your chat what it found out about the blockers")}</div></div>`;
   }
+  // The blockers that stop an open item: a blocker names a test (`P-sign-in`, `S-7`, `#42`) or a check of one
+  // (`#42 AC-1`); a check's page shows the blockers of its test too.
+  const blockersOf = (it) => { const refs = it.kind === "test" ? [testNum(it.x), it.x.origin?.ref] : it.kind === "suite" ? [it.x.ref] : [];
+    return blockers().filter((b) => (b.tests || []).some((r) => r && refs.includes(r))).map(blockerHtml).join(""); };
   const SCHED_NAME = { "issues-1h": "Issues", "regression-nightly": "Nightly regression", "modules-nightly": "Nightly checks", "security-weekly": "Security checks", "scenarios-weekly": "Scenario discovery",
     "audit-weekly": "Self-check", "benchmark-monthly": "Benchmark", "radar-3h": "Change radar" };
   // The next time a simple cron fires (UTC, the platform's clock): hourly, every n hours, daily, weekly, monthly.
@@ -4393,7 +4395,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   // Nothing open: what Quality Inspector does now, a tile per state, then the tab's intro.
   function renderEmpty() {
     const st = S.status, busy = [...(st?.issues || []).map((x) => `Testing issue #${x.issue}${x.build ? ` on build ${x.build}` : ""}`), ...(st?.scenarios || []).map((x) => `Running scenario ${x.id}`)];
-    const now = S.tab === "problems" ? renderOverview() : busy.length ? `<div class="qi-now"><span class="spin"></span><div><b>Now:</b> ${esc(busy.join("; "))}${st?.lock ? ` · started ${esc(ago(st.lock.since))}` : ""}</div></div>` : "";
+    const now = S.tab === "problems" ? renderOverview() : blockers().map(blockerHtml).join("") + (busy.length ? `<div class="qi-now"><span class="spin"></span><div><b>Now:</b> ${esc(busy.join("; "))}${st?.lock ? ` · started ${esc(ago(st.lock.since))}` : ""}</div></div>` : "");
     const tile = (k, n, w, s, t) => `<button class="qi-tile" data-filter="${k}" style="--t: var(${t})"><span class="n">${n}</span><span class="w">${esc(w)}</span><span class="s">${esc(s)}</span></button>`;
     const tiles = S.tab === "tests" ? `<div class="qi-tiles">${tile("testFilter:failing", suiteList("failing").length, "Failing", "or the result needs a person", "--closed")}${tile("testFilter:passing", suiteList("passing").length, "Passing", "on their newest run", "--approved")}${tile("testFilter:other", suiteList("other").length, "Not decided", "blocked or not run yet", "--decided")}</div>`
       : S.tab === "product" && S.productPage === "design" ? `<div class="qi-tiles">${tile("designFilter:open", design().filter(DESIGN_FILTER.open).length, "Open", "they look wrong now", "--closed")}${tile("designFilter:fixed", design().filter(DESIGN_FILTER.fixed).length, "Fixed", "a newer build fixed them", "--approved")}${tile("designFilter:dismissed", design().filter(DESIGN_FILTER.dismissed).length, "Dismissed", "a person decided they are fine", "--decided")}</div>`
@@ -4435,7 +4437,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     if (S.item !== shown) { shown = S.item; d.scrollTop = 0; d.classList.remove("enter"); void d.offsetWidth; d.classList.add("enter"); clearTimeout(entered); entered = setTimeout(() => d.classList.remove("enter"), 400); }
     $("#main").classList.toggle("has-detail", Boolean(it) || PAGE_TABS.includes(S.tab));
     const html = S.tab === "guide" ? `<div class="guide">${GUIDE()}</div>` : S.tab === "settings" ? `<div class="guide qi-settings">${renderSettings()}</div>` : S.tab === "people" ? `<div class="guide qi-settings">${renderPeople()}</div>` : !it ? renderEmpty()
-      : jobStrip(S.item, itemRefs(it)) + (it.kind === "test" ? renderTest(it.x) : it.kind === "suite" ? renderSuite(it.x) : it.kind === "source" ? renderSource(it.x) : it.kind === "request" ? renderRequest(it.x) : it.kind === "run" ? renderRun(it.x, it.focus) : it.kind === "problem" ? renderProblem(it.x) : it.kind === "screen" ? renderScreen(it.x) : it.kind === "design" ? renderDesign(it.x) : it.kind === "finding" ? renderFinding(it.x) : it.kind === "upkeep" ? renderUpkeep(it.x) : it.kind === "feature" || it.kind === "collection" ? renderGroup(it.kind, it.x) : it.kind === "topic" ? renderTopic(it.x, it.focus) : renderBuild(it.x));
+      : jobStrip(S.item, itemRefs(it)) + blockersOf(it) + (it.kind === "test" ? renderTest(it.x) : it.kind === "suite" ? renderSuite(it.x) : it.kind === "source" ? renderSource(it.x) : it.kind === "request" ? renderRequest(it.x) : it.kind === "run" ? renderRun(it.x, it.focus) : it.kind === "problem" ? renderProblem(it.x) : it.kind === "screen" ? renderScreen(it.x) : it.kind === "design" ? renderDesign(it.x) : it.kind === "finding" ? renderFinding(it.x) : it.kind === "upkeep" ? renderUpkeep(it.x) : it.kind === "feature" || it.kind === "collection" ? renderGroup(it.kind, it.x) : it.kind === "topic" ? renderTopic(it.x, it.focus) : renderBuild(it.x));
     if (it?.kind === "topic" && it.focus && S.item !== d.focusedRule) { d.focusedRule = S.item; d.querySelector(`#rule-${CSS.escape(it.focus)}`)?.scrollIntoView({ block: "start" }); }
     if (d.drawn !== html && same && busy(d)) return; // the next redraw brings it
     if (d.drawn !== html) { const put = () => keepFocus(d, () => { d.innerHTML = html; d.drawn = html; d.tab = S.tab; }); if (same) keepWork(d, put); else put(); loadImages(d);
@@ -4649,8 +4651,12 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const yes = await confirmPress(cmd, prefill); if (!yes) return;
     const r = await api("POST", "/api/jobs", { command: cmd, label: label || null, item: item || null, ...yes });
     J.list.unshift({ id: r.id, utc: new Date().toISOString(), command: cmd, label, item: item || null, state: "queued", state_word: "Waiting", mine: true, by: "you" });
-    toast(`Sent to Quality Inspector: ${label || cmd}. The bell tells you when it is done.`); draw();
+    toast(jobSaid(r.id, label || cmd)); draw();
   }
+  // What a press says: the server keeps the job, but the page cannot know whether its ping came to
+  // Quality Inspector — the platform refuses it when no chat is open beside the page. So it never says
+  // "sent": it names the job and both ways it starts (docs/dashboard-page.md → Commands).
+  const jobSaid = (id, what) => `Quality Inspector has ${id}: ${what}. A chat with Quality Inspector beside this page starts it now. With no chat open, the next hourly run starts it. The bell tells you when it is done.`;
   // A command from a dialog (Ask for a test, Add to a collection).
   async function send(cmd, text = "") { await doCmd(cmd, text || ""); }
   // A button's command: at once, as its role allows.
@@ -4696,7 +4702,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     try {
       const r = await api("POST", `/api/jobs/${encodeURIComponent(b.dataset.jobPing)}/ping`, {});
       const j = J.list.find((x) => x.id === r.id); if (j) j.sent = r.sent;
-      toast(`Sent again: ${j?.label || r.id}. The bell tells you when it is done.`);
+      toast(jobSaid(r.id, j?.label || j?.command || "the job"));
     } finally { S.quiet = true; renderDetail(); S.quiet = false; }
   }));
   // ---------- notifications ----------

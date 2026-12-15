@@ -27,6 +27,17 @@ authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
    `work/suite/.e2e/live/<label>.jsonl`, every credential masked; the replay cache may record a test once
    more. No new configuration.
 
+## 4.2.1 — 2026-12-15
+
+**Upgrade:**
+1. Rebuild and republish the catalog page ([catalog.md](docs/catalog.md) → Build and publish):
+   `node scripts/catalog.mjs`, and when `page_changed` publish `work/catalog/live.html` as a revision of
+   `work/catalog/artifact.id` and write `page.hash`. **Behaviour change:** a blocker is no longer a band
+   above every page; it shows in the page — at the top of each tab's overview, and at the top of the page
+   of a test it stops. A press of a job's button no longer says *Sent*: the page cannot know if its ping
+   came (the platform refuses it when no chat is open beside the page), so the toast names the job and
+   says that an open chat starts it now, else the next hourly run.
+
 ## 4.2.0 — 2026-12-14
 
 **Upgrade:**
