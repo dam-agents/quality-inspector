@@ -8,6 +8,9 @@
 # turn: running → the lock holds whatever its age; not running → it is free at once. A
 # line without a session (older versions, a harness without the variable) or a runtime
 # that does not answer falls back to age: free once older than lock_ttl_min.
+# A hold (`env.sh hold`, docs/stepping-through.md) adds a fourth field, `until=<ISO>`: until then
+# the lock holds whether its session runs a turn or not — a person works on the product between
+# the turns; after it, the rules above decide.
 
 # session_running <id>: 0 running a turn · 1 not running, or unknown to the runtime (an
 # empty list) · 2 no runtime to ask, it did not answer, or it listed only other sessions.
@@ -33,9 +36,12 @@ _lock_epoch() { date -u -d "$1" +%s 2>/dev/null || date -j -u -f '%Y-%m-%dT%H:%M
 # field). state: free (no lock) · live (its session runs a turn) · dead (its session does
 # not) · held (liveness unknown, younger than the TTL) · stale (liveness unknown, older).
 lock_state() {
-  local held="" ts="" sess="" age
-  [ -f "$1" ] && read -r held ts sess _ < "$1" 2>/dev/null
+  local held="" ts="" sess="" hold="" age
+  [ -f "$1" ] && read -r held ts sess hold _ < "$1" 2>/dev/null
   [ -n "$held" ] || { echo "free - - -"; return 0; }
+  case "$hold" in
+    (until=????-??-??T??:??:??Z) [ "$(date -u +%s)" -lt "$(_lock_epoch "${hold#until=}")" ] && { echo "held $held ${ts:--} ${sess:--}"; return 0; };;
+  esac
   session_running "$sess"
   case $? in
     (0) echo "live $held ${ts:--} $sess"; return 0;;

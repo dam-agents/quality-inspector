@@ -206,6 +206,14 @@ session ([persistence.md](persistence.md) → **Handoff**) — never refused wit
   the build. It is never a verdict: no criteria, no test file, no `work/` state but the log, no
   comment, no catalog build. End with the same steps as one `test this scenario: …` line, for a
   real test.
+- **"step <ref>[ from step <k>]"** (the dashboard's **Step through it**) — the test of that check, live in
+  the Browser Panel, one step at a time; "next", "to step <k>", "run to the end", "stop" move it, and
+  between two steps the operator may use the product: [stepping-through.md](stepping-through.md) →
+  **One step at a time**. Never a verdict.
+- **"take over the product[ as <role>][ on the page /<path>]"** (the dashboard's **Use the product
+  yourself**), "give it back" — the product signed in, live in the Browser Panel, no test on it
+  meanwhile: [stepping-through.md](stepping-through.md) → **The product for you**. The next install
+  resets the product first (→ **After it**).
 - **"create issue for <ref>[, <ref>…][ for the architect]"** — one GitHub issue for one or more
   problems (a failed test, a design finding, a validation case, a stress check):
   [skills/create-issue](../skills/create-issue/SKILL.md). The research comes first, every time: the

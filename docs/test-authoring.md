@@ -221,6 +221,9 @@ session whose transcript the shell cannot find (`CLAUDE_CODE_SESSION_ID`), and e
 `--evidence full` run stay headless, so evidence never depends on it. When you start exploring live, paste the
 line `bash "$HOME/scripts/env.sh" watch` prints into your reply, once and unchanged: the
 chat shows it as a button that opens the panel on the product.
+A test one step at a time and the product by hand use the same browser:
+[stepping-through.md](stepping-through.md). Every run's live feed (`qi.config.ts`) shows its test and
+steps on the dashboard, a headless run's too.
 
 ## Model access
 

@@ -7,6 +7,26 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 4.4.0 — 2026-12-15
+
+**Upgrade:**
+1. `bash "$HOME/scripts/dashboard-service.sh" restart`, then rebuild and republish the catalog page
+   ([catalog.md](docs/catalog.md) → Build and publish): `node scripts/catalog.mjs`, and when `page_changed`
+   publish `work/catalog/live.html` as a revision of `work/catalog/artifact.id` and write `page.hash`.
+   **New — a test one step at a time, the product by hand, and what runs now**
+   ([docs/stepping-through.md](docs/stepping-through.md)): "step <ref>[ from step <k>]" runs that check's
+   test live in the Browser Panel and stops before each step ("next", "to step <k>", "run to the end",
+   "stop"); "take over the product[ as <role>][ on the page /<path>]" gives the operator the product signed
+   in until "give it back". Both hold the environment with `env.sh hold operator <minutes>` (a new field
+   `until=` in `work/env/LOCK`, which a scheduled run respects between the operator's turns), and leave
+   `work/env/TOUCHED`: the next `env.sh up` resets the product first. The dashboard shows the run that runs
+   and its steps (**Now runs**), the step bar with its buttons (an admin's, `POST /api/step`), **Step through
+   it** and **Use the product yourself**. **Behaviour change — the suite's config:** every suite run now
+   runs with `--config qi.config.ts`, a wrapper of `work/suite/e2e.config.ts` that `suite.sh` copies from
+   the definition itself (with `qi/hand.e2e.ts`) and that writes the live feed
+   `work/suite/.e2e/live/<label>.jsonl`, every credential masked; the replay cache may record a test once
+   more. No new configuration.
+
 ## 4.3.0 — 2026-12-15
 
 **Upgrade:**

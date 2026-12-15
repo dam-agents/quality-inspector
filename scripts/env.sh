@@ -7,6 +7,13 @@
 #   env.sh lock <owner> | unlock <owner>     one run at a time (exit 1 when a live holder has it;
 #                                            lib/lock.sh); unlock refuses while an `up` or a
 #                                            background `suite.sh run` still runs
+#   env.sh hold <owner> <minutes>            the lock, held for <minutes> (1-240) whether the
+#                                            session runs a turn or not: a person works on the
+#                                            product between the turns (docs/stepping-through.md);
+#                                            again by its holder: a new end. Unlock ends it
+#   env.sh touched               the line of work/env/TOUCHED (exit 0) when a person had the
+#                                product by hand since the last reset; exit 1 otherwise. The next
+#                                `up` resets first and a `reset` removes it (docs/stepping-through.md)
 #   env.sh init | up <build> | reset | status | down    → the profile, where the product runs; a
 #                                              successful up keeps the build's bin/build-info once
 #                                              in work/builds/<build>.json
@@ -90,7 +97,20 @@ cmd_lock() {
       (dead|stale) logev warn env_lock_takeover "$state environment lock of $held ($ts) taken over by $owner";;
     esac
   fi
-  printf '%s %s %s\n' "$owner" "$(now)" "$ME" > "$ENVD/LOCK.tmp" && mv -f "$ENVD/LOCK.tmp" "$ENVD/LOCK"
+  if [ -n "${HOLD_UNTIL:-}" ]; then printf '%s %s %s until=%s\n' "$owner" "$(now)" "${ME:--}" "$HOLD_UNTIL"
+  else printf '%s %s %s\n' "$owner" "$(now)" "$ME"; fi > "$ENVD/LOCK.tmp" && mv -f "$ENVD/LOCK.tmp" "$ENVD/LOCK"
+}
+# hold <owner> <minutes>: the lock until a time (lib/lock.sh → lock_state), so a person's work on the
+# product between the turns is not a free product for the next scheduled run.
+cmd_hold() {
+  local owner="${1:?owner}" min="${2:-}" e
+  case "$min" in (''|*[!0-9]*) echo "usage: $0 hold <owner> <minutes 1-240>" >&2; exit 2;; esac
+  [ "$min" -ge 1 ] && [ "$min" -le 240 ] || { echo "env: a hold is 1 to 240 minutes" >&2; exit 2; }
+  e=$(( $(date -u +%s) + min * 60 ))
+  HOLD_UNTIL="$(date -u -d "@$e" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$e" +%Y-%m-%dT%H:%M:%SZ)"
+  ( cmd_lock "$owner" ) || exit 1
+  logev info env_hold "$owner holds the environment until $HOLD_UNTIL"
+  echo "$HOLD_UNTIL"
 }
 up_running() { local st b ts x _; [ -f "$UPF" ] && read -r st b ts x _ < "$UPF" && [ "$st" = running ] && kill -0 "$x" 2>/dev/null; }
 # A background `suite.sh run` (its state line in work/suite/.e2e/state/) still drives the product.
@@ -227,6 +247,14 @@ cmd_up() {
   printf 'running %s %s %s %s\n' "$1" "$(now)" "$$" "${ME:--}" > "$UPF"
   resume_wait
   ( umask 077; printf 'env.sh up %s at %s\n' "$1" "$(now)" > "$ENVD/last-up.log" )
+  # A person had the product by hand (work/env/TOUCHED): what they did must not reach a run's result,
+  # so the product starts again from no data (docs/stepping-through.md → After it).
+  if [ -f "$ENVD/TOUCHED" ]; then
+    echo "env: a person had the product by hand ($(head -c 200 "$ENVD/TOUCHED" | tr -d '\n')) — reset first" | tee -a "$ENVD/last-up.log" >&2
+    if ( umask 077; delegate reset > "$ENVD/last-reset.log" 2>&1 ); then rm -f "$ENVD/TOUCHED"; logev info env_touched_reset "reset before up $1: a person had the product by hand"
+    else rc=1; logev error env_failed "the reset before up $1 failed (a person had the product by hand; output: work/env/last-reset.log)"
+      printf 'done %s %s %s %s\n' "$1" "$(now)" "$rc" "${ME:--}" > "$UPF"; return "$rc"; fi
+  fi
   ( up_where "$1" ); rc=$?
   printf 'done %s %s %s %s\n' "$1" "$(now)" "$rc" "${ME:--}" > "$UPF"
   return "$rc"
@@ -423,7 +451,9 @@ case "${1:-}" in
   lock)   cmd_lock "${2:-}" ;;
   unlock) cmd_unlock "${2:-}" ;;
   init)   delegate init ;;
-  reset)  resume_stop "a reset"; resume_off; delegate reset ;;
+  reset)  resume_stop "a reset"; resume_off; delegate reset && rm -f "$ENVD/TOUCHED" ;;
+  hold)   cmd_hold "${2:-}" "${3:-}" ;;
+  touched) [ -f "$ENVD/TOUCHED" ] && cat "$ENVD/TOUCHED" ;;
   status) cmd_status ;;
   down)   resume_stop "a down"; resume_off; cmd_down ;;
   resume) cmd_resume ;;
@@ -436,5 +466,5 @@ case "${1:-}" in
   up)     [ -n "${2:-}" ] || { echo "usage: $0 up <build>" >&2; exit 2; }; cmd_up "$2" ;;
   wait)   [ -n "${2:-}" ] || { echo "usage: $0 wait <build> [<seconds>]" >&2; exit 2; }; cmd_wait "$2" "${3:-}" ;;
   watch)  live_link "$(profile_field '.app.url')" ;;
-  *) echo "usage: $0 lock <owner>|unlock <owner>|init|up <build>|wait <build> [<seconds>]|reset|status|down|resume|where|keep <label> [<days>]|extend <label> <days>|release <label|name>|kept|between <from> <to>|resolve <build>|watch" >&2; exit 2 ;;
+  *) echo "usage: $0 lock <owner>|unlock <owner>|init|up <build>|wait <build> [<seconds>]|reset|status|down|resume|where|keep <label> [<days>]|extend <label> <days>|release <label|name>|kept|between <from> <to>|resolve <build>|watch|hold <owner> <minutes>|touched" >&2; exit 2 ;;
 esac

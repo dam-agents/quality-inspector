@@ -526,7 +526,16 @@ published once, and asks the server for everything it shows.
   picture or a video is 512 KiB of the file, base64, with its type, size and number of parts — under the
   relay's 1 MiB, so a picture or a video of any size shows; the page asks for part 0, then four parts
   at a time, and joins them; `GET /api/status` — what the agent does now, read from `work/env/LOCK`, `QA.md` and
-  `SCENARIOS.md` at the moment of the question (the header's status is live, not as of the build);
+  `SCENARIOS.md` at the moment of the question (the header's status is live, not as of the build),
+  with **Now**: `live`, the newest suite run that runs (its state line `running`, its process alive) — its
+  test, how many tests ended and failed, and its last 12 steps (api, words, result, time), read from the
+  tail of its live feed `work/suite/.e2e/live/<label>.jsonl` (`qi.config.ts` writes it, every value of a
+  credential masked; the page asks every 2 s while it runs) — and `step`, a test run one step at a time or
+  the product in a person's hands (`work/suite/.e2e/step/state.json`, until 10 minutes after its end;
+  [stepping-through.md](stepping-through.md)); `POST /api/step` — `{command}`: `next`, `to <k>`, `on` or
+  `stop` to that run (a person's product: `stop` only), an admin's only (403 else), written at once to
+  `work/suite/.e2e/step/cmd`, which `scripts/step.mjs` reads; a step that runs takes only `on` or `stop`
+  (409);
   `GET /api/me` — who looks, and the dashboard's share link (`link`: `work/catalog/artifact.url` when
   it is an `https://` link, else null) the new page's **Copy link** builds an item's link from, and the
   caller's `role` (admin, developer, tester, viewer) and `owner`; `POST /api/act` — `{command, note?}`, an action done without the

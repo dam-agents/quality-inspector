@@ -30,7 +30,10 @@
 //   POST /api/people          {email, role|null}: an admin gives a person a role, or takes the row out
 //   GET  /api/notifications   what happened in the last 30 days, newest first, read or not, for the caller
 //   POST /api/notifications/read {id} · /api/notifications/seen   the caller reads one, or every one
-//   GET  /api/status          what the agent does now, read live from work/ (the lock, rows in progress)
+//   GET  /api/status          what the agent does now, read live from work/ (the lock, rows in progress), with
+//                             `live` — the test and the step a suite run runs now (its live feed) — and `step`, a
+//                             test run one step at a time or the product in a person's hands (docs/stepping-through.md)
+//   POST /api/step            {command}: next, to <k>, on or stop to that run — an admin's, written at once
 //   POST /api/commands        a command of the page: checked against the page's own patterns,
 //                             recorded with who sent it, then handed back as the ping the page sends
 //   GET  /api/commands        the caller's own commands from the page, newest first
@@ -315,7 +318,64 @@ export function status(work) {
     .map(([n, , candidate, , , st, at]) => ({ issue: +n, status: st, build: candidate && candidate !== '-' ? candidate : null, utc: at || null }));
   const scenarios = tableRows(read(join(work, 'SCENARIOS.md'))).filter(([id, , , , , , , st]) => /^(?:S-\d+|P-[a-z0-9][a-z0-9-]*)$/.test(id ?? '') && busy(st))
     .map(([id, , , , , build, , st, at]) => ({ id, status: st, build: build && build !== '-' ? build : null, utc: at || null }));
-  return { utc: utc(), lock, issues, scenarios };
+  return { utc: utc(), lock, issues, scenarios, live: liveRun(work), step: stepState(work) };
+}
+
+// What a suite run does now (docs/catalog.md → The server → Now): the newest run whose state line says
+// `running` and whose process lives, read from its live feed (.e2e/live/<label>.jsonl, written by
+// work/suite/qi.config.ts). Only the feed's tail is read: the last LIVE_TAIL bytes.
+const LIVE_TAIL = 256 * 1024;
+const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+const LABEL_RE = /^[A-Za-z0-9._-]{1,120}$/;
+const cut = (v, n) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').slice(0, n) : null);
+function tail(f, n) {
+  let fd = null;
+  try { const size = statSync(f).size, len = Math.min(size, n), buf = Buffer.alloc(len); fd = openSync(f, 'r'); readSync(fd, buf, 0, len, size - len);
+    const text = buf.toString('utf8'); return size > n ? text.slice(text.indexOf('\n') + 1) : text; } catch { return ''; } finally { if (fd != null) closeSync(fd); }
+}
+export function liveRun(work) {
+  const dir = join(work, 'suite', '.e2e');
+  let names = []; try { names = readdirSync(join(dir, 'state')); } catch { return null; }
+  const running = names.map((n) => (read(join(dir, 'state', n)) ?? '').trim().split(/\s+/))
+    .filter(([st, label, ts, pid]) => st === 'running' && LABEL_RE.test(label ?? '') && /^\d+$/.test(pid ?? '') && alive(+pid))
+    .map(([, label, ts]) => ({ label, since: ts })).sort((a, b) => String(b.since).localeCompare(String(a.since)));
+  const r = running[0]; if (!r) return null;
+  const events = tail(join(dir, 'live', `${r.label}.jsonl`), LIVE_TAIL).split('\n').map((l) => { try { return JSON.parse(l); } catch { return null; } }).filter((e) => e && typeof e === 'object');
+  let total = null, test = null, steps = [], done = 0, failed = 0;
+  for (const e of events) {
+    if (e.type === 'plan' && Number.isInteger(e.total)) total = e.total;
+    else if (e.type === 'test-started') { test = { id: cut(e.test, 300), title: cut(e.title, 200), file: cut(e.file, 200), since: cut(e.at, 30) }; steps = []; }
+    else if (e.type === 'step' && test && e.test === test.id) {
+      const k = Number.isInteger(e.index) ? e.index : steps.length;
+      const s = steps.find((x) => x.index === k && x.attempt === e.attempt) ?? (steps.push({ index: k, attempt: e.attempt ?? 0, api: cut(e.api, 60), label: cut(e.label, 300), status: 'running', at: cut(e.at, 30) }), steps.at(-1));
+      if (e.phase === 'end') { s.status = cut(e.status, 20) ?? 'passed'; s.ms = Number.isFinite(e.ms) ? e.ms : null; }
+    } else if (e.type === 'test-finished' && e.status !== 'skipped') { done += 1; if (e.status !== 'passed') failed += 1; if (test && e.test === test.id) test.status = cut(e.status, 20); }
+  }
+  return { label: r.label, since: r.since, total, done, failed, test, steps: steps.slice(-12), step_count: steps.length };
+}
+// A run one step at a time, or the product in a person's hands: work/suite/.e2e/step/state.json (scripts/step.mjs,
+// scripts/suite.sh hand). An ended one shows for 10 minutes more.
+export function stepState(work) {
+  let s = null; try { s = JSON.parse(read(join(work, 'suite', '.e2e', 'step', 'state.json')) ?? 'null'); } catch { return null; }
+  if (!s || typeof s !== 'object' || !['step', 'hand'].includes(s.kind)) return null;
+  const ended = s.status === 'ended' || !(Number.isInteger(s.pid) && alive(s.pid));
+  const at = mtime(join(work, 'suite', '.e2e', 'step', 'state.json'));
+  if (ended && Date.now() - at > 10 * 60 * 1000) return null;
+  const steps = Array.isArray(s.steps) ? s.steps.slice(0, 400).filter((x) => Number.isInteger(x?.k)).map((x) => ({ k: x.k, line: Number.isInteger(x.line) ? x.line : null, code: cut(x.code, 240) })) : [];
+  return { kind: s.kind, label: cut(s.label, 120), file: cut(s.file, 200), title: cut(s.title, 200), role: cut(s.role, 20), path: cut(s.path, 200),
+    status: ended ? 'ended' : cut(s.status, 20), at: Number.isInteger(s.at) ? s.at : null, steps, since: cut(s.since, 30), until: cut(s.until, 30),
+    paused_at: cut(s.paused_at, 30), ended: s.ended && typeof s.ended === 'object' ? { status: cut(s.ended.status, 30) } : (ended ? { status: 'ended' } : null), error: cut(s.error, 300) };
+}
+// A command to it (POST /api/step): the commands of scripts/step.mjs; a person's product ends with `stop`.
+export const STEP_COMMAND = /^(?:next|on|stop|to [1-9]\d{0,3})$/;
+export function stepCommand(work, command) {
+  const s = stepState(work);
+  if (!s || s.status === 'ended') throw new Said(409, 'Nothing runs one step at a time now.');
+  if (!STEP_COMMAND.test(command)) throw new Said(400, 'A command is next, to <step>, on or stop.');
+  if (s.kind === 'hand' && command !== 'stop') throw new Said(400, 'The product is in a person\'s hands: only “Give it back” ends it.');
+  if (s.kind === 'step' && s.status !== 'paused' && !['on', 'stop'].includes(command)) throw new Said(409, 'A step runs now. Wait for its stop.');
+  writeFile(join(work, 'suite', '.e2e', 'step', 'cmd'), `${command}\n`);
+  return s;
 }
 
 // ------------------------------------------------------------------ commands from the page
@@ -519,6 +579,16 @@ async function route(req, res, url, who) {
     return send(res, 200, { ok: true, done: (out || '').trim().slice(0, 400), hash: c.hash, modules: c.data?.modules ?? null });
   }
   if (m === 'GET' && p[1] === 'status') return send(res, 200, status(WORK));
+  if (m === 'POST' && p[1] === 'step' && !p[2]) {
+    // The Browser Panel is the operator's: only an admin moves a run one step at a time, or gives the product back.
+    if (who.access !== 'admin') throw new Said(403, 'Only an admin moves a test one step at a time.');
+    const b = await body(req);
+    spend(who.email || who.sub || who.role);
+    const command = typeof b.command === 'string' ? b.command.trim() : '';
+    const s = stepCommand(WORK, command);
+    log('info', 'dashboard_step', `${command} (${s.kind} ${s.label ?? '-'}) by=${who.email || '-'}`);
+    return send(res, 200, { ok: true, command });
+  }
   if (m === 'GET' && p[1] === 'commands') {
     const mine = commandsOf().filter((r) => r.email && r.email === who.email).slice(-20).reverse()
       .map(({ id, utc: at, command }) => ({ id, utc: at, command }));
