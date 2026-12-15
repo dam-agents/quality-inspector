@@ -60,7 +60,7 @@ done
 mkdir -p "$SANDBOX/bin" "$WORK_DIR/env"
 cat > "$SANDBOX/bin/curl" <<'S'
 #!/usr/bin/env bash
-case "$*" in (*/api/trpc/sessions.list*) printf '{"result":{"data":{"sessions":[]}}}';; (*) exit 22;; esac
+case "$*" in (*/api/trpc/sessions.list*) printf '{"result":{"data":{"sessions":[]}}}';; (*/json/version*) [ "${STUB_CDP:-0}" = 1 ] || exit 7;; (*) exit 22;; esac
 S
 chmod +x "$SANDBOX/bin/curl"
 export PATH="$SANDBOX/bin:$PATH" PLATFORM_RUNTIME_URL="http://runtime.test"
@@ -87,7 +87,7 @@ chmod +x "$SANDBOX/bin/df"
 cat > "$SANDBOX/profile/bin/env" <<'S'
 #!/usr/bin/env bash
 echo "$1 ${2:-}" >> "$STUB_DIR/env-calls"
-case "$1" in (status) echo '{"running":true,"build":"b1","ui_http":"200"}';; esac
+case "$1" in (status) echo '{"running":true,"build":"b1","ui_http":"200"}';; (reset) if [ "${STUB_RESET_FAIL:-0}" = 1 ]; then echo "wipe refused"; exit 1; fi;; esac
 S
 chmod +x "$SANDBOX/profile/bin/env"
 bash "$SCRIPTS/env.sh" touched >/dev/null; assert_eq "not touched" 1 "$?"
@@ -99,7 +99,15 @@ assert_eq "up resets first, then installs" "reset |up b1" "$(grep -E '^(reset|up
 : > "$STUB_DIR/env-calls"
 bash "$SCRIPTS/env.sh" up b1 >/dev/null 2>&1
 assert_eq "the next up resets no more" "up b1" "$(grep -E '^(reset|up)' "$STUB_DIR/env-calls" | paste -sd'|' -)"
-printf 'x\n' > "$WORK_DIR/env/TOUCHED"; bash "$SCRIPTS/env.sh" reset >/dev/null 2>&1
+printf '2026-12-15T10:00:00Z step tests/a.e2e.ts\n' > "$WORK_DIR/env/TOUCHED"; : > "$STUB_DIR/env-calls"
+STUB_RESET_FAIL=1 bash "$SCRIPTS/env.sh" up b1 >/dev/null 2>&1; assert_eq "a reset that fails stops the up" 1 "$?"
+assert_eq "no install after it" "reset " "$(grep -E '^(reset|up)' "$STUB_DIR/env-calls" | paste -sd'|' -)"
+[ -f "$WORK_DIR/env/TOUCHED" ] || { echo "  a failed reset removed the mark"; FAILED=1; }
+grep -q 'wipe refused' "$WORK_DIR/env/last-reset.log" || { echo "  the reset's output is not in last-reset.log"; FAILED=1; }
+assert_eq "its failure is logged" 1 "$(cat "$WORK_DIR"/logs/events-*.jsonl | jq -s '[.[] | select(.event == "env_failed" and (.msg | test("reset before up")))] | length')"
+read -r ust _ _ urc _ < "$WORK_DIR/env/UP"
+assert_eq "and the up says done with its failure" "done 1" "$ust $urc"
+bash "$SCRIPTS/env.sh" reset >/dev/null 2>&1
 [ -f "$WORK_DIR/env/TOUCHED" ] && { echo "  a reset left the mark"; FAILED=1; }
 
 # ---- suite.sh step, hand, go, where: what they refuse
@@ -132,6 +140,22 @@ bash -c 'sleep 1; jq ".seq = 5 | .status = \"ended\" | .ended = {status:\"passed
 assert "go waits for the next stop or the end" '.status == "ended" and .ended.status == "passed"' "$(SU go on)"
 assert_eq "and left its command for step.mjs" "on" "$(cat "$WORK_DIR/suite/.e2e/step/cmd")"
 wait
+# One at a time: a step or a product by hand while another lives is refused, its state untouched.
+export CLAUDE_CONFIG_DIR="$SANDBOX/claude"; mkdir -p "$CLAUDE_CONFIG_DIR/projects/p"
+printf '{"type":"user","message":{"content":"take over the product"}}\n' > "$CLAUDE_CONFIG_DIR/projects/p/sess-op.jsonl"
+echo "- live_browser: http://127.0.0.1:9222" >> "$WORK_DIR/CONFIG.md"
+export STUB_CDP=1
+CLAUDE_CODE_SESSION_ID=sess-op bash "$SCRIPTS/env.sh" hold operator 30 >/dev/null 2>&1
+jq -n --argjson pid $$ '{seq:7, kind:"step", label:"s1", file:"tests/issue-42.e2e.ts", status:"paused", at:1, since:"2026-12-15T10:00:00Z", steps:[{k:1,line:9,code:"a"}], pid:$pid}' > "$WORK_DIR/suite/.e2e/step/state.json"
+e="$(SU hand h2 2>&1)"; assert_eq "a product by hand while a test runs one step at a time: refused" 1 "$?"
+case "$e" in (*"already"*"go stop"*) ;; (*) echo "  the refusal does not say why: $e"; FAILED=1;; esac
+e="$(SU step s2 tests/issue-42.e2e.ts --title another 2>&1)"; assert_eq "a second step-through: refused" 1 "$?"
+assert_eq "the live run's state is untouched" "7 s1" "$(jq -r '"\(.seq) \(.label)"' "$WORK_DIR/suite/.e2e/step/state.json")"
+[ -f "$WORK_DIR/env/TOUCHED" ] && { echo "  a refused hand marked the product touched"; FAILED=1; }
+jq '.pid = 999999' "$WORK_DIR/suite/.e2e/step/state.json" > "$WORK_DIR/s.tmp" && mv "$WORK_DIR/s.tmp" "$WORK_DIR/suite/.e2e/step/state.json"
+e="$(SU hand h3 2>&1)"
+case "$e" in (*already*) echo "  a run whose process is gone still blocks: $e"; FAILED=1;; esac
+rm -f "$WORK_DIR/env/LOCK" "$WORK_DIR/env/TOUCHED"; unset STUB_CDP
 
 # ---- a real run under the inspector (Node 22+): the stub e2e runs the test file as it is
 if node -e 'process.exit(typeof WebSocket === "function" && +process.versions.node.split(".")[0] >= 22 ? 0 : 1)'; then

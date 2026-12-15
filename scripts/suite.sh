@@ -325,6 +325,16 @@ hand_ready() {
   [ -n "$(live_cdp 2>/dev/null)" ] || die "this needs the live browser, and $(live_cdp 2>&1 >/dev/null | head -1 | sed 's/ — running headless//')"
 }
 step_minutes() { local m="${1:-60}"; case "$m" in (''|*[!0-9]*) m=60;; esac; [ "$m" -ge 5 ] || m=5; [ "$m" -le 120 ] || m=120; echo "$m"; }
+# One run one step at a time, or one product in a person's hands, at once: both read the same commands
+# ($STEPD/cmd) and write the same state. A state not ended whose process lives is busy.
+step_busy() {
+  local f="$STEPD/state.json" st pid
+  [ -f "$f" ] || return 0
+  st="$(jq -r '.status // empty' "$f" 2>/dev/null)"; pid="$(jq -r '.pid // empty' "$f" 2>/dev/null)"
+  [ "$st" != ended ] && [ -n "$pid" ] && case "$pid" in (*[!0-9]*) false;; esac && kill -0 "$pid" 2>/dev/null \
+    && die "$(jq -r '"a \(if .kind == "hand" then "person has the product" else "test runs one step at a time" end) already (\(.label // "-"), since \(.since // "-"))"' "$f") — suite.sh go stop ends it"
+  return 0
+}
 # work/env/TOUCHED: a person had the product by hand; the next env.sh up resets first.
 touched() { mkdir -p "$WORK/env" && printf '%s %s %s\n' "$(now)" "$1" "$2" > "$WORK/env/TOUCHED"; }
 
@@ -343,7 +353,7 @@ cmd_step() { # <label> <file> [--title <t>] [--to <k>] [--minutes <m>]
   [ -f "$SUITE/$file" ] || die "step: no such test file $file"
   node "$SCRIPT_DIR/step.mjs" steps "$SUITE/$file" ${title:+"$title"} >/dev/null \
     || { [ -n "$title" ] && die "step: $file has no test titled “$title”"; die "step: $file has more than one test — name one with --title"; }
-  hand_ready; prepare_run; min="$(step_minutes "$min")"
+  hand_ready; step_busy; prepare_run; min="$(step_minutes "$min")"
   local cdp grep=(); cdp="$(live_cdp)"
   [ -n "$title" ] && grep=(--grep "$(printf '%s' "$title" | sed 's/[][\.*^$+?(){}|/]/\\&/g')")
   touched step "$file"
@@ -377,7 +387,7 @@ cmd_hand() { # <label> [--role <r>] [--path </p>] [--minutes <m>]
     || die "hand: the profile provides no $role account"
   case "$path" in (/*) ;; (*) die "hand: a page of the product, as a path: /…";; esac
   case "$path" in (//*|*[!A-Za-z0-9_./:?=\&%#~+-]*) die "hand: no such page $path";; esac
-  hand_ready; prepare_run; min="$(step_minutes "$min")"
+  hand_ready; step_busy; prepare_run; min="$(step_minutes "$min")"
   local cdp until e; cdp="$(live_cdp)"
   e=$(( $(date -u +%s) + min * 60 )); until="$(date -u -d "@$e" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$e" +%Y-%m-%dT%H:%M:%SZ)"
   mkdir -p "$STEPD"; rm -f "$STEPD/cmd"

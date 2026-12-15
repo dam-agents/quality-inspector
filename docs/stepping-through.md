@@ -29,6 +29,10 @@ end of the run gives it back (`env.sh unlock operator`, by `suite.sh` itself).
 No product up (`env.sh status`) → say so and end: neither installs a build ("reset the environment"
 brings one up).
 
+One at a time: both use the same commands and the same state (`work/suite/.e2e/step/`), so while a test
+runs one step at a time or a person has the product, `suite.sh step` and `hand` refuse — say so;
+"stop" or "give it back" ends the one that runs.
+
 ## One step at a time
 
 **"step <ref>[ from step <k>]"** — `<ref>` is one check of a test (`#42 AC-1`, `S-7 AC-2`, `P-checkout
