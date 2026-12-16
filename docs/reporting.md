@@ -239,7 +239,9 @@ first thing the report and the dashboard show. The badges and the counts say *wh
 
 **Evidence → Assessment → Recommended fix.** Every surface that shows a problem or a result that is
 not a pass — the report, the issue comment, the dashboard, a found issue, a Slack answer, the night's
-summary — shows it in three parts, in this order, with these headings:
+summary — shows it in three parts, in this order, with these headings (the dashboard's problem page
+alone puts **Recommended fix** right after **Evidence**, and **Assessment** after its walk and its source —
+[dashboard-page.md](dashboard-page.md) → Problems):
 
 1. **Evidence** — the facts, taken from the runs and the frozen criterion, never reworded: the
    `quote` and Then, `expected` and `wrong`, `error_at_check` or the error text, the failing step and
@@ -252,8 +254,8 @@ summary — shows it in three parts, in this order, with these headings:
 A `test`, `environment` or unknown cause is never shown as a product defect.
 
 Write it last, from the final verdicts, in ASD-STE100 (below). It goes on the dashboard, which the
-operator may share: never a credential (the builder refuses the page), a scenario's request words or
-its requester (the builder drops that field), a security finding, the operator conversation or
+operator may share: never a credential (the builder refuses the page), a scenario's requester's id or
+thread (the builder drops that field), a security finding, the operator conversation or
 `work/LESSONS.md`.
 
 **Artifact text is ASD-STE100** (Simplified Technical English). Every sentence a reader sees in an

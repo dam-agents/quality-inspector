@@ -14,8 +14,9 @@ The operator may share the page beyond themselves, so it carries only what conce
   line ([acceptance-criteria.md](acceptance-criteria.md) → Output) — labels, state, and its people
   (**People**, below); a scenario's id, title and source, its row's status and last result, the judge's
   reason when it turned the text down, a profile scenario's `owner:`), the frozen Given/When/Then and the verbatim quote of an issue
-  criterion's source (`quote:`; a scenario's criteria carry none — its request text never reaches
-  the page), tier, promotion date, drift, area, the file's summary,
+  criterion's source (`quote:`; a scenario's criteria carry none: its words come with **Where it
+  comes from**, below), when the criteria were frozen (`frozen_utc`, the criteria file's header), an issue's
+  `created_utc`, tier, promotion date, drift, area, the file's summary,
   session, surface, the pages it opens, its steps (`app.open`, `agent.act`, `agent.assert`,
   `app.screenshot` and the AC block's `expect`s, from the test file), on the server's copy the walk's
   code (`code`: the test's own `test(…)`, never the product's), check counts, the verdict
@@ -99,10 +100,10 @@ The operator may share the page beyond themselves, so it carries only what conce
   — id, scope, the tests it stops, owner, since (days open at the page's build), hits, the build, the
   retry time, and the owner's general repair (the operator's words "retry B-<k>" where the fix is
   theirs or the platform's, and "show blockers" for the agent's notes in its chat); the signature as the agent's own text (dropped like the analysis when it
-  repeats a request). Never a row's notes file (`work/blockers/`) or its `told`.
+  names a requester or thread). Never a row's notes file (`work/blockers/`) or its `told`.
 - **Requests:** the scenarios still queued, running, awaiting delivery or rejected — id,
   source, state, the frozen title, the build and verdict once there are any, the time of the
-  row's last update; never the request's words. Under them, every profile scenario still to adopt, as in Activity.
+  row's last update; their words only as **Where it comes from**. Under them, every profile scenario still to adopt, as in Activity.
 - **Control center:** every module's state, settings, schedule and last run (`modules.sh
   status`), the focus queue and the areas; the design findings register with each finding's crop
   ([ui-sweep.md](ui-sweep.md)) with the operator's category and its dismissal; the newest validation, property and stress results,
@@ -115,10 +116,19 @@ The operator may share the page beyond themselves, so it carries only what conce
   `checked_utc`), build (the issue's tested build when its `work/QA.md` row has the same `ac_hash`, else
   null)}`, newest first, at most 200. Never the conflict's name, the issue's or the pull request's words
   (`issue says`, `pr says`); a pair whose file is missing or of another issue or `ac_hash` is left out.
-- **Never:** a scenario's request text, requester id or thread (the requester's name shows only as a run's `trigger`, and so as a test's `asked`); a verdicts file's `notes` (the agent's
+- **Where it comes from** (`spec_texts`, by scenario id; a scenario's origin `received_utc` and `basis`): the
+  words each scenario's criteria are frozen from, so a person checks on a problem's page whose words a test
+  holds, how old they are and whether they still stand ([dashboard-page.md](dashboard-page.md) → Problems) —
+  the operator's choice: whoever sees the page sees what was asked. A scenario's `request.md` without its
+  title and its header lines (`- requester:`, `- thread:`, `- received_utc:`, `- basis:` and the rest), a
+  requester's id or thread anywhere in it replaced by `…`; a profile scenario's `source-<spec_hash>.*` as
+  the product team wrote it; at most 4000 characters each. From the header: `received_utc` and a discovery
+  proposal's `basis`. A text that holds a credential value or a token is left out on its own, with a
+  `notes` entry, so a person's message never refuses the page.
+- **Never:** a scenario's requester id or thread (the requester's name shows only as a run's `trigger`, and so as a test's `asked`); a verdicts file's `notes` (the agent's
   `analysis`, `explanation` and a criterion's `note` are written for the page, [reporting.md](reporting.md)
-  → **The agent's analysis** — the builder drops a field of them that names a requester or thread, or
-  repeats 6 words in a row of a request or a profile scenario's source, and a `notes` entry counts them); a run by hand's error text; `work/LESSONS.md`; a blocker's notes file; the operator conversation; a security finding or anything else
+  → **The agent's analysis** — the builder drops a field of them that names a requester or thread, and a
+  `notes` entry counts them); a run by hand's error text; `work/LESSONS.md`; a blocker's notes file; the operator conversation; a security finding or anything else
   of `work/security/`; anything of `work/env/`; a credential value or a token (the builder refuses the page). A new field follows
   the same rule; `scripts/tests/test_catalog.sh` holds it.
 

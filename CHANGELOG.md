@@ -7,6 +7,21 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 4.5.0 — 2026-12-16
+
+**Upgrade:**
+1. `bash "$HOME/scripts/dashboard-service.sh" restart`, then rebuild and republish the catalog page
+   ([catalog.md](docs/catalog.md) → Build and publish): `node scripts/catalog.mjs`, and when `page_changed`
+   publish `work/catalog/live.html` as a revision of `work/catalog/artifact.id` and write `page.hash`.
+   **New — where a problem's expectation comes from** ([dashboard-page.md](docs/dashboard-page.md) → Problems):
+   a problem's page reads Evidence, Recommended fix, What happened, **Where the expectation comes from**,
+   Assessment, What may change it. The new section shows, for each check, whose words it holds — the
+   issue's quote, author, opening and freeze time; or a scenario's words as received, who asked and when, or a
+   discovery proposal's basis. **Behaviour change:** a scenario's words as received now reach the page
+   (`spec_texts`; [catalog.md](docs/catalog.md) → Where it comes from) — never its requester's id or thread; a
+   text with a credential or a token is left out on its own. The agent's text that repeats a request is no
+   longer dropped. No new configuration.
+
 ## 4.4.1 — 2026-12-15
 
 **Upgrade:**

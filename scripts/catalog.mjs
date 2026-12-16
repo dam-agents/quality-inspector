@@ -17,8 +17,9 @@
 // coverage of the UI map): the page is still built, without what that source gives. A credential
 // value or a token in the data -> exit 1, {"refused", "notes", "hash", "changed": false}, no page.
 //
-// Test-related content only — the page may be shared: never a scenario's request text, its
-// requester's id or thread (a run's `trigger` names the person who started it), a verdicts file's `notes`, LESSONS.md, the operator
+// Test-related content only — the page may be shared: a scenario's words as received travel (`spec_texts`,
+// so a person checks where a criterion comes from), never its requester's id or thread (a run's `trigger`
+// names the person who started it), a verdicts file's `notes`, LESSONS.md, the operator
 // conversation, a security finding, or anything of work/env/. The agent's `analysis` of a run and its
 // sentence on a result (`explanation`, `note`) are written for the page (docs/reporting.md → The agent's
 // analysis) and travel; the secrets scan holds them like everything else. `hash` covers the data without its
@@ -104,19 +105,14 @@ const suite = new Map(rows(join(work, 'SUITE.md')).map(([test, owner, tier, hash
 const qa = new Map(rows(join(work, 'QA.md')).map(([n, acHash]) => [n, { acHash }]));
 const scen = new Map(rows(join(work, 'SCENARIOS.md')).map(([id, source, , , specHash, build, verdict, status, utc]) => [id,
   { source, specHash, status: status || null, result: verdict && verdict !== '-' ? { verdict, build: build && build !== '-' ? build : null, utc: utc || null } : null }]));
-// What a scenario's requester said stays off the page (docs/catalog.md → Never), also inside the agent's
-// own text: a field that names a requester or thread, or repeats 6 words in a row of a request
-// (request.md, a profile scenario's source-*), is dropped — whatever the agent wrote.
-const QUOTE_RUN = 6;
-const words = (t) => String(t).toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
-const runsOf = (ws) => (ws.length < QUOTE_RUN ? (ws.length >= 3 ? [ws.join(' ')] : []) : ws.slice(0, ws.length - QUOTE_RUN + 1).map((_, k) => ws.slice(k, k + QUOTE_RUN).join(' ')));
-const requestRuns = new Set(ls(join(work, 'scenarios')).flatMap((d) => ls(join(work, 'scenarios', d))
-  .filter((f) => f === 'request.md' || /^source-.*\.(md|feature)$/.test(f)).flatMap((f) => runsOf(words(read(join(work, 'scenarios', d, f)) ?? '')))));
+// Who asked for a scenario stays off the page (docs/catalog.md → Never), also inside the agent's own
+// text: a field that names a requester's id or thread is dropped — whatever the agent wrote. The
+// request's words may travel: the page shows them as the source of the scenario's criteria.
 const requesters = [...new Set(rows(join(work, 'SCENARIOS.md')).flatMap(([, , who, thread]) => [who, thread])
   .map((x) => String(x ?? '').trim()).filter((x) => x.length >= 3 && x !== '-'))];
 const quoted = new Set(); // the dropped texts: one note names their count
-const quotesRequest = (t) => {
-  const hit = requesters.some((r) => t.includes(r)) || runsOf(words(t)).some((r) => requestRuns.has(r));
+const namesRequester = (t) => {
+  const hit = requesters.some((r) => t.includes(r));
   if (hit) quoted.add(t);
   return hit;
 };
@@ -135,12 +131,12 @@ const features = rows(join(work, 'FEATURES.md')).filter(([id]) => /^[a-z0-9][a-z
   .map(([id, name, aliases, members]) => ({ id, name: name || id, aliases: cells(aliases, ';'), members: cells(members, ',') }));
 // The product knowledge (docs/knowledge.md): every rule — what the product should do, why, on whose word, what the
 // product did when last seen — with its versions, grouped by topic, and the warnings the rules give together. A
-// text that repeats a scenario request is left out like any of the agent's own (its rule stays, without it).
+// text that names a scenario's requester or thread is left out like any of the agent's own (its rule stays, without it).
 function knowledgeData() {
   let kr;
   try { kr = loadKnowledge(join(work, 'KNOWLEDGE.md')); } catch (e) { notes.push(`${e.message}: no product knowledge on the page`); return null; }
   if (!kr.length) return null;
-  const own = (t) => (t && t !== '-' && !quotesRequest(t) ? t : null);
+  const own = (t) => (t && t !== '-' && !namesRequester(t) ? t : null);
   const opt = (v) => (v && v !== '-' ? v : null);
   const rules = kr.map((r) => ({ id: r.id, topic: topicId(r.topic), statement: own(r.statement), why: own(r.why), source: r.source,
     quote: own(r.quote), state: r.state, supersedes: r.supersedes, superseded_by: successors(kr, r.id).map((x) => x.id),
@@ -193,6 +189,8 @@ function parseCriteria(text) {
   const title = (text.match(/^# (?:#\d+|S-\d+|P-[a-z0-9][a-z0-9-]*) — (.*?)(?:\s{2,}\S+:.*)?$/m) ?? [])[1] ?? null;
   const summary = (text.split(/^## /m)[0].match(/^summary:\s*(\S.*?)\s*$/m) ?? [])[1]?.slice(0, 400) ?? null;
   const source = (text.split(/^## /m)[0].match(/^source:\s*([\w-]+)/m) ?? [])[1] ?? null;
+  // When the agent froze the criteria (the header's `frozen_utc:`): how old the words it holds are.
+  const frozen = (text.split(/^## /m)[0].match(/\bfrozen_utc:\s*(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z)/) ?? [])[1] ?? null;
   const acs = [];
   for (const sec of text.split(/^## /m).slice(1)) {
     const head = sec.split('\n')[0];
@@ -207,7 +205,7 @@ function parseCriteria(text) {
       surface: line('surface'), testable: testable == null ? true : /^yes/.test(testable),
     });
   }
-  return { title, summary, source, acs };
+  return { title, summary, source, frozen, acs };
 }
 // Where in the issue a criterion's words stand (docs/acceptance-criteria.md → Output): its `from:` line,
 // else the file's `source:` line. Only these shapes; anything else is no source.
@@ -310,7 +308,7 @@ const causeOf = (e, judged = true) => (!CAUSE_OF.has(e?.verdict ?? e?.status) ? 
 // The agent's reading of a run (docs/reporting.md → The agent's analysis) and its one sentence on a
 // result that is not a pass: text only, each field capped.
 const txt = (x, n = 600) => (typeof x === 'string' && x.trim() ? x.trim().slice(0, n) : null);
-const said = (x, n) => { const t = txt(x, n); return t && !quotesRequest(t) ? t : null; }; // the agent's own text
+const said = (x, n) => { const t = txt(x, n); return t && !namesRequester(t) ? t : null; }; // the agent's own text
 for (const m of maintenance) Object.assign(m, maintDetails(m.id));
 // The preparation's steps (docs/stepping-in.md → The preparation): a step-in's `prepare` row the agent
 // applied itself or the operator accepted, with what it saw and did, so a person can take it out again.
@@ -339,7 +337,7 @@ const analysisOf = (v) => {
 };
 // Who started a run, from where, and why (docs/reporting.md → **Who started the run**): `via` from a
 // closed set, `who` a person's or a schedule's name (never a requester's id or thread), `why` the agent's
-// one line. A field that is not text, or that repeats a request, is left out; a file without `trigger`
+// one line. A field that is not text, or that names a requester or thread, is left out; a file without `trigger`
 // says nothing.
 const VIA = new Set(['github', 'schedule', 'slack', 'chat', 'dashboard', 'discovery', 'profile']);
 const triggerOf = (v) => {
@@ -671,12 +669,12 @@ if (target && process.env.QI_CATALOG_OFFLINE !== '1') {
     const listed = allPages(['-X', 'GET', `repos/${repo}/issues`, '-f', `labels=${cfg('qa_label') || 'qa:ready'}`, '-f', 'state=all', '-f', 'per_page=100',
       // GitHub lists pull requests among the issues: a labelled one names who implemented the issue it
       // closes (its author and assignees, lib/pr-text.mjs); its body is read only for "Closes #N".
-      '--jq', '.[] | {number, title, state, closed_at, labels: [.labels[]? | .name? // .], "user": {login: .user.login}, assignees: [.assignees[]? | {login}],'
+      '--jq', '.[] | {number, title, state, closed_at, created_at, labels: [.labels[]? | .name? // .], "user": {login: .user.login}, assignees: [.assignees[]? | {login}],'
         + ' pull_request: (if has("pull_request") then {merged_at: .pull_request.merged_at} else null end), body: (if has("pull_request") then .body else null end),'
         + ' draft: (.draft == true), html_url: (if has("pull_request") then .html_url else null end)} | tojson'], 'the issues listing');
     for (const i of listed.filter((x) => !x.pull_request)) {
       issueMeta.set(String(i.number), { title: i.title ?? null, labels: (i.labels ?? []).map((l) => l?.name ?? l), state: i.state ?? null,
-        author: login(i.user?.login), assignees: logins(i.assignees), closed_at: typeof i.closed_at === 'string' ? i.closed_at : null });
+        author: login(i.user?.login), assignees: logins(i.assignees), closed_at: typeof i.closed_at === 'string' ? i.closed_at : null, created_at: isoOr(i.created_at) });
     }
     // The issues a pull request closes: "Closes #N" in its whole title or body (lib/scan-issues.mjs,
     // the deploy gate's own reading). Only the numbers are read; the text is never kept.
@@ -834,6 +832,7 @@ if (target && process.env.QI_CATALOG_OFFLINE !== '1') {
 // issues run kept (`issues/<n>/issue-<ac_hash>.json`, scripts/github.sh's issue), the frozen one first.
 // Kept apart from the listing, so it never makes an issue wait for a run.
 const snapMeta = new Map();
+function isoOr(v) { return typeof v === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z$/.test(v) ? v.replace(/\.\d+Z$/, 'Z') : null; }
 function metaOf(n) {
   if (issueMeta.has(n)) return issueMeta.get(n);
   if (snapMeta.has(n)) return snapMeta.get(n);
@@ -844,7 +843,7 @@ function metaOf(n) {
   const m = i && typeof i === 'object' && String(i.number) === n ? { title: typeof i.title === 'string' ? i.title : null,
     labels: Array.isArray(i.labels) ? i.labels.map((l) => (typeof l === 'string' ? l : l?.name)).filter((l) => typeof l === 'string') : null,
     state: ['open', 'closed'].includes(i.state) ? i.state : null, author: login(typeof i.user === 'string' ? i.user : i.user?.login ?? i.author?.login),
-    assignees: logins(i.assignees), closed_at: typeof i.closed_at === 'string' ? i.closed_at : null } : null;
+    assignees: logins(i.assignees), closed_at: typeof i.closed_at === 'string' ? i.closed_at : null, created_at: isoOr(i.created_at ?? i.createdAt) } : null;
   snapMeta.set(n, m);
   return m;
 }
@@ -870,6 +869,43 @@ function scenarioFacts(ref) {
     duplicate_of: no ? said(judge.duplicate_of, 120) : null,
     file: ref.startsWith('P-') ? `scenarios/${ref.slice(2)}.${feature ? 'feature' : 'md'}` : null,
     owner: ref.startsWith('P-') && owner && OWNER_RE.test(owner) ? owner : null };
+}
+
+// Where a scenario's criteria come from (docs/catalog.md → Where it comes from): the words as received, so a
+// person checks on the page whose words a test holds, how old they are and whether they still stand. A
+// scenario's `request.md` without its title and header lines (`- requester:`, `- thread:` and the rest: the
+// Slack ids never reach the page), a requester's id or thread anywhere in it replaced; a profile scenario's
+// file as the product team wrote it. From the header: `received_utc` and a proposal's `basis`. The texts go
+// to `spec_texts` (once each, not on every criterion); one that holds a credential value or a token is left
+// out below, so a person's message never refuses the page.
+const SPEC_TEXT_MAX = 4000;
+const specTexts = {};
+const HEAD_KEYS = new Set(['source', 'requester', 'thread', 'received_utc', 'attachments', 'basis']);
+function requestFacts(ref) {
+  const row = scen.get(ref), dir = join(work, 'scenarios', ref), h = row?.specHash;
+  let raw = null, head = {};
+  if (ref.startsWith('P-')) raw = h ? read(join(dir, `source-${h}.md`)) ?? read(join(dir, `source-${h}.feature`)) : null;
+  else {
+    const req = read(join(dir, 'request.md'));
+    if (req != null) {
+      const body = [];
+      for (const l of req.split('\n')) {
+        const m = l.match(/^\s*[-*]\s*([a-z_]+):\s*(.*?)\s*$/i), k = m?.[1].toLowerCase();
+        if (m && HEAD_KEYS.has(k)) { if (!(k in head)) head[k] = m[2]; continue; }
+        if (/^#\s+S-\d+\b/.test(l)) continue;
+        body.push(l);
+      }
+      raw = body.join('\n');
+    }
+  }
+  if (raw != null) {
+    let t = raw.replace(/\r/g, '').replace(/<@[A-Z0-9]+>/g, '@…');
+    for (const r of requesters) t = t.split(r).join('…');
+    t = t.replace(/\n{3,}/g, '\n\n').trim();
+    if (t) specTexts[ref] = t.length > SPEC_TEXT_MAX ? `${t.slice(0, SPEC_TEXT_MAX).trimEnd()} …` : t;
+  }
+  const basis = txt(head.basis, 400);
+  return { received_utc: isoOr(head.received_utc), basis: basis && !requesters.some((r) => basis.includes(r)) ? basis : null };
 }
 
 // ------------------------------------------------------------------------- items
@@ -909,8 +945,8 @@ for (const okey of [...origins].sort((a, b) => a.localeCompare(b, 'en', { numeri
   const meta = isIssue ? metaOf(num) : null;
   const origin = isIssue
     ? { kind: 'issue', ref, number: +num, title: meta?.title ?? titles.get(okey) ?? crit?.title ?? null, summary: crit?.summary ?? null, labels: meta?.labels ?? null, state: meta?.state ?? null,
-      author: meta?.author ?? null, assignees: meta?.assignees ?? [], prs: prsOf.get(num) ?? [] }
-    : { kind: 'scenario', ref, title: crit?.title ?? titles.get(okey) ?? null, source: scen.get(ref)?.source ?? null, ...scenarioFacts(ref) };
+      author: meta?.author ?? null, assignees: meta?.assignees ?? [], prs: prsOf.get(num) ?? [], created_utc: meta?.created_at ?? null, frozen_utc: crit?.frozen ?? null }
+    : { kind: 'scenario', ref, title: crit?.title ?? titles.get(okey) ?? null, source: scen.get(ref)?.source ?? null, frozen_utc: crit?.frozen ?? null, ...scenarioFacts(ref), ...requestFacts(ref) };
   const ids = [...new Set([...(crit?.acs ?? []).map((a) => a.id), ...(ins?.acs ?? []).map((a) => a.id), ...(exps?.acs ?? []).map((a) => a.id),
     ...parsed.tests.flatMap((t) => t.ids)])];
   for (const id of ids) {
@@ -1488,7 +1524,7 @@ let used = 0; let dropped = 0; let seq = 0; let sharpN = 0; let sharpDropped = 0
 const base = Buffer.byteLength(JSON.stringify({ items, pages, nights, runs, modules, design, findings, found, features, maintenance, blockers, knowledge }, (k, v) => (k.startsWith('_') ? undefined : v)))
   + Buffer.byteLength(read(join(HERE, 'catalog', 'viewer.html')) ?? '');
 const budget = Math.max(0, Math.min(IMG_BUDGET, PAGE_MAX - base));
-if (quoted.size) notes.push(`${quoted.size} text(s) of the agent's own left out: they repeat a scenario request or name its requester`);
+if (quoted.size) notes.push(`${quoted.size} text(s) of the agent's own left out: they name a scenario's requester or thread`);
 if (budget < IMG_BUDGET) notes.push(`image budget cut to ${Math.round(budget / 1024)} KiB by the size of the data`);
 const embed = (path, sharp = false) => {
   if (!path || !existsSync(path)) return null;
@@ -1648,6 +1684,21 @@ for (const m of maintenance) {
     .sort((x, y) => fit(y) - fit(x) || Math.abs(epoch(x.utc) - t) - Math.abs(epoch(y.utc) - t));
   m.run = near[0]?.id ?? null;
 }
+// A scenario's words come from anybody in a bound conversation: a text that holds a credential value or a
+// token is left out here, one by one, so it never refuses the whole page below. A scan that cannot run
+// leaves every text out.
+if (Object.keys(specTexts).length) {
+  const dir = mkdtempSync(join(tmpdir(), 'quality-inspector-spec-')), refs = Object.keys(specTexts);
+  let bad = refs;
+  try {
+    refs.forEach((r, k) => writeFileSync(join(dir, `${k}.txt`), specTexts[r]));
+    const r = JSON.parse(execFileSync(process.execPath, [join(HERE, 'lib', 'secrets.mjs'), 'scan-all', join(work, 'env', 'credentials.env'), dir],
+      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
+    if (Array.isArray(r.files)) bad = r.files.map((f) => refs[+String(f).replace(/^.*[\\/]/, '').replace(/\.txt$/, '')]).filter(Boolean);
+  } catch { /* the scan did not run: every text stays out */ } finally { rmSync(dir, { recursive: true, force: true }); }
+  for (const r of bad) delete specTexts[r];
+  if (bad.length) notes.push(`${bad.length} scenario text(s) left out: a credential value or a token in it, or the scan did not run`);
+}
 const data = {
   schema: 'qi-catalog/v1',
   agent: { display_name: cfg('display_name') || 'Quality Inspector', version: (read(join(HERE, '..', 'VERSION')) ?? '').trim() || null },
@@ -1655,7 +1706,7 @@ const data = {
   issue_url: target ? `https://${host}/${target.split('/').slice(-2).join('/')}/issues/{n}` : null,
   // A build's commit as a link for people (the agent never opens it: docs/black-box.md).
   commit_url: target ? `https://${host}/${target.split('/').slice(-2).join('/')}/commit/{sha}` : null,
-  builds, collections, features, knowledge, maintenance, preparation, blockers, items, suites, pages, uncovered_nav: uncoveredNav, nights, runs,
+  builds, collections, features, knowledge, maintenance, preparation, blockers, items, suites, spec_texts: specTexts, pages, uncovered_nav: uncoveredNav, nights, runs,
   modules, design, findings, activity, areas, found, drafts, problem_ids: problemIdsNow, problems, problems_dismissed: problemsDismissed, problems_history: problemsHistory, alignment,
   // The labels a new issue gets: found_label always, fix_label (the software architect's) on request.
   issue_labels: { found: cfg('found_label') || 'qa:found', fix: cfg('fix_label') || null },

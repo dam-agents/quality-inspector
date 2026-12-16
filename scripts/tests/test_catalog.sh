@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # scripts/catalog.mjs: items from criteria, tests, verdicts, nights, heals and flakes; the runs (nights,
 # environment failures, issue and scenario runs) with their reports; the product map's hotspots; test-related
-# content only (no request text, requester, notes, lessons; the agent's analysis and explanations travel); escaped data; a stable
+# content only (a scenario's words as received travel, never its requester or thread, notes, lessons; the agent's analysis and explanations travel); escaped data; a stable
 # hash and `changed` against the published one; collections; coverage pages; drift nights; the
 # image budget; the credential and token refusal; the verifier's CATALOG.md and test_catalog checks;
 # the profile scenarios still to adopt; the open blockers (their register's fields, never a notes file).
@@ -86,7 +86,7 @@ cat > "$W/regression/c2/verdicts.json" <<'J'
  "context":{"previous":"c1","issues":[{"number":40,"title":"Projects get tabs"}],"ui_diff":"- renamed tab \"Tasks\" → \"To-dos\" on /projects","signals":{"console_errors_new":["E1"],"slow_tests":[]}}}
 J
 printf '# S-7 — upload a <i>large</i> file\n\n## AC-1 — the upload finishes\nquote: REQUEST-SECRET the owner uploads a large file\nGiven a 50 MB file\nWhen the owner uploads it\nThen it is listed\nsurface: ui\ntestable: yes\n' > "$W/scenarios/S-7/criteria-s1.md"
-echo 'REQUEST-SECRET please test the upload, my boss asked' > "$W/scenarios/S-7/request.md"
+printf '# S-7 — request\n\n- source: slack\n- requester: U0SECRETUSER\n- thread: C0SECRET/1728900000.000100\n- received_utc: 2026-10-04T09:40:00Z\n- attachments: none\n\n## Message (verbatim)\n\nREQUEST-WORDS please test the upload, my boss asked <@U0SECRETUSER>\n' > "$W/scenarios/S-7/request.md"
 echo '{"scenario":"S-7","candidate":"c1","started_utc":"2026-10-04T09:45:00Z","generated_utc":"2026-10-04T10:00:00Z","cost_usd":1.234,"trigger":{"via":"slack","who":"Jana Nováková","why":"scenario request"},"acs":[{"id":"AC-1","verdict":"passed"}],"notes":["NOTE-SECRET"]}' > "$W/scenarios/S-7/verdicts-s1-c1.json"
 echo 'https://claude.ai/artifact/s7' > "$W/scenarios/S-7/artifact.id"
 echo '{"candidate":"c1","counts":{"critical":0,"high":2,"medium":1},"findings":[{"id":"SEC-SECRET","explanation":"SEC-SECRET recipe"}]}' > "$W/security/c1/verdicts.json"
@@ -148,7 +148,7 @@ mkdir -p "$W/inventory/c3"
 echo '{"routes":{"/":{"title":"Home","navigates":{"Projects":"/projects","Files":"/files","Recent":"/files"},"links":["All files → /files"],"viewport":[1000,500],"boxes":[["nav","Projects",0,0,100,20],["headings","Welcome home",200,100,300,40],["links","All files",400,300,100,20],
    ["tabs","Recent",600,0,100,20],["rows","Quarterly plan",0,400,500,50,"/projects"]]},
  "/projects":{"title":"Projects","buttons":["Rename"],"viewport":[1000,500],"boxes":[["buttons","Rename",100,50,200,25],["tabs","Recent",600,0,100,20],["buttons","toString",0,0,50,20],["links","Files",0,100,50,20,"/files"],["tabs","Members",300,0,100,20],["headings","Members",0,200,100,20],["inputs","Members",0,250,100,20]],"navigates":{"Members":"/files"}},"/files":{"title":"Files"}}}' > "$W/inventory/c3/inventory.json"
-echo '[{"number":42,"title":"Rename <b>projects</b>","state":"closed","closed_at":"2026-10-02T12:00:00Z","labels":[{"name":"area:projects"}],"user":{"login":"ann-writes"},"assignees":[{"login":"kim"},{"login":"<b>no</b>"}]},{"number":57,"title":"Upload progress","state":"open","labels":[]},{"number":63,"title":"Bulk delete","state":"open","labels":[]},{"number":65,"title":"A labelled pull request","state":"open","labels":[],"pull_request":{"url":"x"},"user":{"login":"dev-ann"},"assignees":[{"login":"bo"}],"body":"A long text first. Fixes #42"},{"number":67,"title":"Retest in progress","state":"open","labels":[{"name":"qa:retest"}]}]' > "$STUB_DIR/issues.json"
+echo '[{"number":42,"title":"Rename <b>projects</b>","state":"closed","closed_at":"2026-10-02T12:00:00Z","created_at":"2026-09-30T08:00:00Z","labels":[{"name":"area:projects"}],"user":{"login":"ann-writes"},"assignees":[{"login":"kim"},{"login":"<b>no</b>"}]},{"number":57,"title":"Upload progress","state":"open","labels":[]},{"number":63,"title":"Bulk delete","state":"open","labels":[]},{"number":65,"title":"A labelled pull request","state":"open","labels":[],"pull_request":{"url":"x"},"user":{"login":"dev-ann"},"assignees":[{"login":"bo"}],"body":"A long text first. Fixes #42"},{"number":67,"title":"Retest in progress","state":"open","labels":[{"name":"qa:retest"}]}]' > "$STUB_DIR/issues.json"
 # Overview → Activity: the lock (never its session), the rows on their way, the waiting issues, the schedules.
 mkdir -p "$W/env"; echo 'issues 2026-10-22T19:35:00Z SESSION-SECRET-ID' > "$W/env/LOCK"
 printf '| 57 | def | c4 | b1 | - | in_progress | 2026-10-22T19:50:00Z |\n| 67 | jkl | c4 | b1 | - | in_progress | 2026-10-22T19:40:00Z |\n' >> "$W/QA.md"
@@ -322,9 +322,9 @@ assert "a risk check in observe mode is no item and no run entry" '([.items[] | 
   and ([.runs[]? | .entries[]? | select(.key == "issue-42/EX-2")] | length == 0)' "$data"
 assert "AC-2 not testable" '.items[] | select(.key == "issue-42/AC-2") | .testable == false and .tier == "untracked" and .verdict.value == "not-testable"' "$data"
 assert "EX-1 exploration" '.items[] | select(.key == "issue-42/EX-1") | .kind == "exploration" and .tier == "exploratory" and (.history | all(.run != "regression")) and .session == "viewer" and .then == "renaming is not offered" and .checks.agent_asserts == 1' "$data"
-assert "scenario item" '.items[] | select(.key == "scenario-7/AC-1") | .origin == {"kind":"scenario","ref":"S-7","title":"upload a <i>large</i> file","source":"slack","status":"reported","result":{"verdict":"passed","build":"c1","utc":"2026-10-04T10:03:11Z"},"judge":null,"judge_verdict":null,"judge_acs":[],"duplicate_of":null,"file":null,"owner":null} and .verdict.value == "passed"
+assert "scenario item" '.items[] | select(.key == "scenario-7/AC-1") | .origin == {"kind":"scenario","ref":"S-7","title":"upload a <i>large</i> file","source":"slack","frozen_utc":null,"status":"reported","result":{"verdict":"passed","build":"c1","utc":"2026-10-04T10:03:11Z"},"judge":null,"judge_verdict":null,"judge_acs":[],"duplicate_of":null,"file":null,"owner":null,"received_utc":"2026-10-04T09:40:00Z","basis":null} and .verdict.value == "passed"
   and .summary == "Big uploads finish." and .area == "files" and [.steps[].kind] == ["open","act"]' "$data"
-assert "profile scenario item" '.items[] | select(.key == "profile-sign-in/AC-1") | .origin == {"kind":"scenario","ref":"P-sign-in","title":"the owner signs in","source":"profile","status":"reported","result":{"verdict":"passed","build":"c1","utc":"2026-10-05T03:10:00Z"},"judge":null,"judge_verdict":null,"judge_acs":[],"duplicate_of":null,"file":"scenarios/sign-in.md","owner":"Petr Svoboda"} and .tier == "regression" and .then == "the dashboard shows"' "$data"
+assert "profile scenario item" '.items[] | select(.key == "profile-sign-in/AC-1") | .origin == {"kind":"scenario","ref":"P-sign-in","title":"the owner signs in","source":"profile","frozen_utc":null,"status":"reported","result":{"verdict":"passed","build":"c1","utc":"2026-10-05T03:10:00Z"},"judge":null,"judge_verdict":null,"judge_acs":[],"duplicate_of":null,"file":"scenarios/sign-in.md","owner":"Petr Svoboda","received_utc":null,"basis":null} and .tier == "regression" and .then == "the dashboard shows"' "$data"
 # People (docs/catalog.md → People): the issue's author and assignees (a login GitHub would not allow is
 # dropped), the labelled pull request that closes it with its author and assignees; no further ask then.
 assert "people: the issue's author, assignees and the pull request that closes it" "$i"' | .origin.author == "ann-writes" and .origin.assignees == ["kim"]
@@ -344,6 +344,13 @@ node "$SCRIPTS/catalog.mjs" >/dev/null
 assert "the tests: one per test file, grouped by where they came from" '[.suites[] | .key + ":" + .group] == ["issue-42:issues","profile-sign-in:product","scenario-7:requested"]' "$data"
 assert "a test's checks are what its file covers; a criterion with none stays out" '.suites[] | select(.key == "issue-42") | .ref == "#42" and .tier == "regression"
   and (.checks | index("issue-42/AC-1")) != null and (.checks | index("issue-42/EX-1")) != null and .criteria == ["issue-42/AC-2"] and .asked.via == "github"' "$data"
+# Where a criterion comes from (docs/catalog.md → Where it comes from): a scenario's words as received, without
+# its header lines and with its requester's id replaced; a profile scenario's file as written; when each was
+# received and frozen; an issue's opening time.
+assert "a scenario's words as received: no header, no requester or thread" '.spec_texts["S-7"] == "## Message (verbatim)\n\nREQUEST-WORDS please test the upload, my boss asked @…"
+  and .spec_texts["P-sign-in"] == "SOURCE-SECRET verbatim text\nowner: Petr Svoboda"' "$data"
+assert "a scenario's origin: when it was received; an issue's: when it was opened and frozen" '(.items[] | select(.key == "scenario-7/AC-1") | .origin.received_utc == "2026-10-04T09:40:00Z" and .origin.basis == null)
+  and (.items[] | select(.key == "issue-42/AC-1") | .origin.created_utc == "2026-09-30T08:00:00Z" and .origin.frozen_utc == "2026-10-02T13:40:02Z")' "$data"
 assert "a requested test: who asked, from its first run" '.suites[] | select(.key == "scenario-7") | .asked == {"via":"slack","who":"Jana Nováková","why":"scenario request"} and .first_run == "2026-10-04T10:00:00Z"' "$data"
 assert "a problem's history: the jobs about it (a role, no email), the dismissals and reopens" '(.problems[] | select(.title == "The tab moved") | .jobs == [{"id":"J-1","utc":"2099-01-01T00:00:00Z","command":"run #42 AC-1","label":"Run the tests again","role":"developer","state":"done","started":"2099-01-01T00:05:00Z","finished":"2099-01-01T00:20:00Z","text":"The check passes on build c3."}] and .changes == [] and .bug_events == [])
   and ([.problems_history[] | [.event, .by, .reason]] == [["dismissed","tester","wont-fix"],["reopened","admin",null]]) and (tostring | test("example.invalid") | not)' "$data"
@@ -417,7 +424,7 @@ const keys=(name)=>[...(v.match(new RegExp(`^const ${name} = \\{\\n([\\s\\S]*?)\
 const list=(name)=>eval(b.match(new RegExp(`^const ${name} = (\\[.*\\]);$`,"m"))[1]).sort().join(",");
 process.stdout.write(`${keys("BLOCKER_SCOPE")===list("SCOPES")}:${keys("BLOCKER_OWNER")===list("OWNERS")}`)' "$SCRIPTS/catalog/viewer.html" "$SCRIPTS/blockers.mjs" 2>/dev/null)"
 assert_eq "the viewer names every scope and owner of blockers.mjs" "true:true" "$sync"
-for secret in U0SECRETUSER C0SECRET REQUEST-SECRET SOURCE-SECRET NOTE-SECRET LESSON-SECRET SEC-SECRET FOCUS-NOTE-SECRET BLOCKER-NOTES-SECRET; do
+for secret in U0SECRETUSER C0SECRET NOTE-SECRET LESSON-SECRET SEC-SECRET FOCUS-NOTE-SECRET BLOCKER-NOTES-SECRET; do
   case "$html" in (*"$secret"*) echo "  not test-related, must not be in the page: $secret"; FAILED=1;; esac
 done
 case "$html" in (*'<b>projects'*|*'<i>large'*) echo "  data not escaped inside the page"; FAILED=1;; esac
@@ -793,19 +800,26 @@ const r=(...a)=>{const x=repairOf(...a);return (x.repair?"R":"-")+(x.hotBug?"B":
 process.stdout.write([r(true,"test",true,false),r(true,"unknown",true,false),r(true,"product",true,false),r(true,"environment",true,false),r(true,"test",true,true),r(true,"test",false,false),r(false,"test",true,false)].join(" "))' "$SCRIPTS/catalog/viewer.html" 2>/dev/null)"
 assert_eq "repair rule: test, unknown, product, environment, open proposal, no file, passing" "R- RB -B -- -- -- --" "$rp"
 assert "a night's causes" '([.runs[] | select(.type == "regression" and .build == "c2" and .verdict != "environment")][0].entries | map(.key + ":" + (.cause // "-")) | sort) == ["issue-42/AC-1:-","issue-42/IN-1:test"]' "$data"
-# The agent's text never carries a scenario's request or its requester (docs/catalog.md → Never): a field
-# that repeats 6 words in a row of a request, or names a requester or thread, is dropped, and a note says so.
+# The agent's text never carries a scenario's requester (docs/catalog.md → Never): a field that names a
+# requester or thread is dropped, and a note says so; one that repeats the request's words stays.
 jq '.acs[0].explanation = "The requester asked: please test the upload, my boss asked. EXPLAIN-QUOTE-CANARY"
   | .analysis.summary = "Asked by U0SECRETUSER. EXPLAIN-WHO-CANARY" | .analysis.problems[0].why = "The new build moved it."' "$W/regression/c2/verdicts.json" > "$W/v.tmp" && mv "$W/v.tmp" "$W/regression/c2/verdicts.json"
 BL open --scope delivery --owner agent --stage upload --build c3 --signature-file "$(SIG 'the requester asked: please test the upload, my boss asked')"
 out="$(node "$SCRIPTS/catalog.mjs")"; data="$(page_data)"; html="$(cat "$W/catalog/index.html")"
-for secret in EXPLAIN-QUOTE-CANARY EXPLAIN-WHO-CANARY U0SECRETUSER "my boss asked"; do
-  case "$html" in (*"$secret"*) echo "  a request's words or its requester reached the page in the agent's text: $secret"; FAILED=1;; esac
+for secret in EXPLAIN-WHO-CANARY U0SECRETUSER; do
+  case "$html" in (*"$secret"*) echo "  a requester reached the page in the agent's text: $secret"; FAILED=1;; esac
 done
-assert "the agent's text that quotes a request is dropped, the rest kept, a note says so" '[.runs[] | select(.type == "regression" and .build == "c2" and .verdict != "environment")][0]
-  | (.analysis.summary == null and .analysis.problems[0].why == "The new build moved it." and ([.entries[] | select(.key == "issue-42/AC-1")][0] | has("why") | not))' "$data"
-assert "a blocker's signature that quotes a request is dropped, its row kept" '[.blockers[] | select(.id == "B-5") | .signature] == [null]' "$data"
-assert "a note counts the dropped texts" '.notes | any(test("^3 text\\(s\\) of the agent.s own left out"))' "$out"
+assert "the agent's text that names a requester is dropped, one that quotes the request kept, a note says so" '[.runs[] | select(.type == "regression" and .build == "c2" and .verdict != "environment")][0]
+  | (.analysis.summary == null and .analysis.problems[0].why == "The new build moved it." and ([.entries[] | select(.key == "issue-42/AC-1")][0].why | test("EXPLAIN-QUOTE-CANARY")))' "$data"
+assert "a blocker's signature that quotes a request is kept" '[.blockers[] | select(.id == "B-5") | .signature] == ["the requester asked: please test the upload, my boss asked"]' "$data"
+assert "a note counts the dropped texts" '.notes | any(test("^1 text\\(s\\) of the agent.s own left out"))' "$out"
+# A scenario's words that hold a token are left out on their own, with a note: the page is still built.
+cp "$W/scenarios/S-7/request.md" "$W/req.keep"; printf 'my token ghp_%s\n' "$(printf 'a%.0s' $(seq 1 36))" >> "$W/scenarios/S-7/request.md"
+out="$(node "$SCRIPTS/catalog.mjs")"; rc=$?; data="$(page_data)"
+assert_eq "a scenario's words with a token do not refuse the page" 0 "$rc"
+assert "the words with a token are left out, a note says so" '.spec_texts | has("S-7") | not' "$data"
+assert "a note counts the words left out" '.notes | any(test("^1 scenario text\\(s\\) left out"))' "$out"
+mv "$W/req.keep" "$W/scenarios/S-7/request.md"
 # The mark on a still (docs/reporting.md → The mark): the test's marked still wins and is framed in a
 # cached copy; else the agent's `mark` frames the AC still; with neither, the plain still and no copy.
 mkdir -p "$W/suite/.e2e/runs/cand/artifacts/a"
