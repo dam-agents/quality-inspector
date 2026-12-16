@@ -8,7 +8,8 @@ as one artifact. The page itself changes nothing; what it shows is data, never a
 
 ## Content — test-related only
 
-The operator may share the page beyond themselves, so it carries only what concerns the tests:
+The operator may share the page beyond themselves, so it carries only what concerns the tests. Who
+asked for a test and what they asked are no secret: the operator knows whom they share the page with.
 
 - **Per item:** origin (an issue's number, title, summary — the criteria file's `summary:`
   line ([acceptance-criteria.md](acceptance-criteria.md) → Output) — labels, state, and its people
@@ -99,8 +100,7 @@ The operator may share the page beyond themselves, so it carries only what conce
   case yet; not as of an older build): the open rows of `work/BLOCKERS.md` (`blockers.mjs list --open`, [autonomy.md](autonomy.md))
   — id, scope, the tests it stops, owner, since (days open at the page's build), hits, the build, the
   retry time, and the owner's general repair (the operator's words "retry B-<k>" where the fix is
-  theirs or the platform's, and "show blockers" for the agent's notes in its chat); the signature as the agent's own text (dropped like the analysis when it
-  names a requester or thread). Never a row's notes file (`work/blockers/`) or its `told`.
+  theirs or the platform's, and "show blockers" for the agent's notes in its chat); the signature as the agent's own text. Never a row's notes file (`work/blockers/`) or its `told`.
 - **Requests:** the scenarios still queued, running, awaiting delivery or rejected — id,
   source, state, the frozen title, the build and verdict once there are any, the time of the
   row's last update; their words only as **Where it comes from**. Under them, every profile scenario still to adopt, as in Activity.
@@ -116,19 +116,17 @@ The operator may share the page beyond themselves, so it carries only what conce
   `checked_utc`), build (the issue's tested build when its `work/QA.md` row has the same `ac_hash`, else
   null)}`, newest first, at most 200. Never the conflict's name, the issue's or the pull request's words
   (`issue says`, `pr says`); a pair whose file is missing or of another issue or `ac_hash` is left out.
-- **Where it comes from** (`spec_texts`, by scenario id; a scenario's origin `received_utc` and `basis`): the
-  words each scenario's criteria are frozen from, so a person checks on a problem's page whose words a test
-  holds, how old they are and whether they still stand ([dashboard-page.md](dashboard-page.md) → Problems) —
-  the operator's choice: whoever sees the page sees what was asked. A scenario's `request.md` without its
-  title and its header lines (`- requester:`, `- thread:`, `- received_utc:`, `- basis:` and the rest), a
-  requester's id or thread anywhere in it replaced by `…`; a profile scenario's `source-<spec_hash>.*` as
-  the product team wrote it; at most 4000 characters each. From the header: `received_utc` and a discovery
-  proposal's `basis`. A text that holds a credential value or a token is left out on its own, with a
-  `notes` entry, so a person's message never refuses the page.
-- **Never:** a scenario's requester id or thread (the requester's name shows only as a run's `trigger`, and so as a test's `asked`); a verdicts file's `notes` (the agent's
-  `analysis`, `explanation` and a criterion's `note` are written for the page, [reporting.md](reporting.md)
-  → **The agent's analysis** — the builder drops a field of them that names a requester or thread, and a
-  `notes` entry counts them); a run by hand's error text; `work/LESSONS.md`; a blocker's notes file; the operator conversation; a security finding or anything else
+- **Where it comes from** — what states the expected behaviour and who wrote it, so a person knows whom to
+  ask whether a test found a real defect ([dashboard-page.md](dashboard-page.md) → Problems): an issue's
+  `quote:`, author and `created_utc`; a scenario's origin `received_utc`, a discovery proposal's `basis` and,
+  when the basis names an issue, `basis_issue` (`number`, `title`, `author`); and `spec_texts`, by scenario
+  id: the words as received — a scenario's `request.md` without its title and its header lines
+  (`- requester:`, `- thread:`, `- received_utc:`, `- basis:` and the rest: ids, not words for a reader), a
+  profile scenario's `source-<spec_hash>.*` as the product team wrote it; at most 4000 characters each. A
+  text that holds a credential value or a token is left out on its own, with a `notes` entry that names the
+  scenario, so a person's message never refuses the page.
+- **Never:** a verdicts file's `notes` (the agent's `analysis`, `explanation` and a criterion's `note` are
+  written for the page, [reporting.md](reporting.md) → **The agent's analysis**); a run by hand's error text; `work/LESSONS.md`; a blocker's notes file; the operator conversation; a security finding or anything else
   of `work/security/`; anything of `work/env/`; a credential value or a token (the builder refuses the page). A new field follows
   the same rule; `scripts/tests/test_catalog.sh` holds it.
 

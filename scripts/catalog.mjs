@@ -17,9 +17,8 @@
 // coverage of the UI map): the page is still built, without what that source gives. A credential
 // value or a token in the data -> exit 1, {"refused", "notes", "hash", "changed": false}, no page.
 //
-// Test-related content only — the page may be shared: a scenario's words as received travel (`spec_texts`,
-// so a person checks where a criterion comes from), never its requester's id or thread (a run's `trigger`
-// names the person who started it), a verdicts file's `notes`, LESSONS.md, the operator
+// Test-related content only — the page may be shared: who asked for a test and what they asked are no
+// secret (a run's `trigger` names the person, `spec_texts` a scenario's words); never a verdicts file's `notes`, LESSONS.md, the operator
 // conversation, a security finding, or anything of work/env/. The agent's `analysis` of a run and its
 // sentence on a result (`explanation`, `note`) are written for the page (docs/reporting.md → The agent's
 // analysis) and travel; the secrets scan holds them like everything else. `hash` covers the data without its
@@ -105,17 +104,6 @@ const suite = new Map(rows(join(work, 'SUITE.md')).map(([test, owner, tier, hash
 const qa = new Map(rows(join(work, 'QA.md')).map(([n, acHash]) => [n, { acHash }]));
 const scen = new Map(rows(join(work, 'SCENARIOS.md')).map(([id, source, , , specHash, build, verdict, status, utc]) => [id,
   { source, specHash, status: status || null, result: verdict && verdict !== '-' ? { verdict, build: build && build !== '-' ? build : null, utc: utc || null } : null }]));
-// Who asked for a scenario stays off the page (docs/catalog.md → Never), also inside the agent's own
-// text: a field that names a requester's id or thread is dropped — whatever the agent wrote. The
-// request's words may travel: the page shows them as the source of the scenario's criteria.
-const requesters = [...new Set(rows(join(work, 'SCENARIOS.md')).flatMap(([, , who, thread]) => [who, thread])
-  .map((x) => String(x ?? '').trim()).filter((x) => x.length >= 3 && x !== '-'))];
-const quoted = new Set(); // the dropped texts: one note names their count
-const namesRequester = (t) => {
-  const hit = requesters.some((r) => t.includes(r));
-  if (hit) quoted.add(t);
-  return hit;
-};
 // A scenario's test key: S-7 -> scenario-7, a profile scenario P-sign-in -> profile-sign-in.
 const scenKey = (id) => (String(id).startsWith('P-') ? `profile-${String(id).slice(2)}` : `scenario-${String(id).replace(/^S-/i, '')}`);
 const heals = rows(join(work, 'HEALS.md')).map(([utc, test, ac, build, , , basis]) => ({ utc, test, ac, build, basis }));
@@ -130,13 +118,12 @@ const cells = (s, sep) => String(s ?? '').split(sep).map((x) => x.trim()).filter
 const features = rows(join(work, 'FEATURES.md')).filter(([id]) => /^[a-z0-9][a-z0-9-]{0,39}$/.test(id ?? ''))
   .map(([id, name, aliases, members]) => ({ id, name: name || id, aliases: cells(aliases, ';'), members: cells(members, ',') }));
 // The product knowledge (docs/knowledge.md): every rule — what the product should do, why, on whose word, what the
-// product did when last seen — with its versions, grouped by topic, and the warnings the rules give together. A
-// text that names a scenario's requester or thread is left out like any of the agent's own (its rule stays, without it).
+// product did when last seen — with its versions, grouped by topic, and the warnings the rules give together.
 function knowledgeData() {
   let kr;
   try { kr = loadKnowledge(join(work, 'KNOWLEDGE.md')); } catch (e) { notes.push(`${e.message}: no product knowledge on the page`); return null; }
   if (!kr.length) return null;
-  const own = (t) => (t && t !== '-' && !namesRequester(t) ? t : null);
+  const own = (t) => (t && t !== '-' ? t : null);
   const opt = (v) => (v && v !== '-' ? v : null);
   const rules = kr.map((r) => ({ id: r.id, topic: topicId(r.topic), statement: own(r.statement), why: own(r.why), source: r.source,
     quote: own(r.quote), state: r.state, supersedes: r.supersedes, superseded_by: successors(kr, r.id).map((x) => x.id),
@@ -308,7 +295,7 @@ const causeOf = (e, judged = true) => (!CAUSE_OF.has(e?.verdict ?? e?.status) ? 
 // The agent's reading of a run (docs/reporting.md → The agent's analysis) and its one sentence on a
 // result that is not a pass: text only, each field capped.
 const txt = (x, n = 600) => (typeof x === 'string' && x.trim() ? x.trim().slice(0, n) : null);
-const said = (x, n) => { const t = txt(x, n); return t && !namesRequester(t) ? t : null; }; // the agent's own text
+const said = (x, n) => txt(x, n); // the agent's own text
 for (const m of maintenance) Object.assign(m, maintDetails(m.id));
 // The preparation's steps (docs/stepping-in.md → The preparation): a step-in's `prepare` row the agent
 // applied itself or the operator accepted, with what it saw and did, so a person can take it out again.
@@ -336,15 +323,15 @@ const analysisOf = (v) => {
   return out.summary || problems.length || out.next ? out : null;
 };
 // Who started a run, from where, and why (docs/reporting.md → **Who started the run**): `via` from a
-// closed set, `who` a person's or a schedule's name (never a requester's id or thread), `why` the agent's
-// one line. A field that is not text, or that names a requester or thread, is left out; a file without `trigger`
+// closed set, `who` a person's or a schedule's name, `why` the agent's one line. A field that is not text
+// is left out; a file without `trigger`
 // says nothing.
 const VIA = new Set(['github', 'schedule', 'slack', 'chat', 'dashboard', 'discovery', 'profile']);
 const triggerOf = (v) => {
   const t = v?.trigger;
   if (!t || typeof t !== 'object' || !VIA.has(t.via)) return null;
   const who = txt(t.who, 80);
-  return { via: t.via, who: who && !/[\u0000-\u001f\u007f<>]/.test(who) && !requesters.some((r) => who.includes(r)) ? who : null, why: said(t.why, 200) };
+  return { via: t.via, who: who && !/[\u0000-\u001f\u007f<>]/.test(who) ? who : null, why: said(t.why, 200) };
 };
 const whyOf = (e) => (CAUSE_OF.has(e?.verdict) || e?.verdict === 'inconclusive' || e?.verdict === 'healed' || e?.verdict === 'superseded' ? said(e.explanation) ?? said(e.note) : null);
 const withWhy = (o, w) => (w ? { ...o, why: w } : o); // only a result the agent explained carries `why`
@@ -871,10 +858,10 @@ function scenarioFacts(ref) {
     owner: ref.startsWith('P-') && owner && OWNER_RE.test(owner) ? owner : null };
 }
 
-// Where a scenario's criteria come from (docs/catalog.md → Where it comes from): the words as received, so a
-// person checks on the page whose words a test holds, how old they are and whether they still stand. A
-// scenario's `request.md` without its title and header lines (`- requester:`, `- thread:` and the rest: the
-// Slack ids never reach the page), a requester's id or thread anywhere in it replaced; a profile scenario's
+// Where a scenario's criteria come from (docs/catalog.md → Where it comes from): what states the expected
+// behaviour and who wrote it — a proposal's `basis` (an issue's Done when line with the issue's author), a
+// profile scenario's file — and the words as received. A scenario's `request.md` without its title and its
+// header lines (`- requester:`, `- thread:` and the rest: ids, not words for a reader); a profile scenario's
 // file as the product team wrote it. From the header: `received_utc` and a proposal's `basis`. The texts go
 // to `spec_texts` (once each, not on every criterion); one that holds a credential value or a token is left
 // out below, so a person's message never refuses the page.
@@ -899,13 +886,13 @@ function requestFacts(ref) {
     }
   }
   if (raw != null) {
-    let t = raw.replace(/\r/g, '').replace(/<@[A-Z0-9]+>/g, '@…');
-    for (const r of requesters) t = t.split(r).join('…');
-    t = t.replace(/\n{3,}/g, '\n\n').trim();
+    const t = raw.replace(/\r/g, '').replace(/\n{3,}/g, '\n\n').trim();
     if (t) specTexts[ref] = t.length > SPEC_TEXT_MAX ? `${t.slice(0, SPEC_TEXT_MAX).trimEnd()} …` : t;
   }
-  const basis = txt(head.basis, 400);
-  return { received_utc: isoOr(head.received_utc), basis: basis && !requesters.some((r) => basis.includes(r)) ? basis : null };
+  // A basis that names an issue: its number, title and author, so a person knows whom to ask about the behaviour.
+  const basis = txt(head.basis, 400), n = (basis?.match(/^issue\s+#(\d+)\b/i) ?? [])[1], meta = n ? metaOf(n) : null;
+  return { received_utc: isoOr(head.received_utc), basis,
+    basis_issue: n ? { number: +n, title: meta?.title ?? null, author: meta?.author ?? null } : null };
 }
 
 // ------------------------------------------------------------------------- items
@@ -1214,7 +1201,7 @@ const focus = ls(join(work, 'focus')).map((d) => ({ d, f: join(work, 'focus', d,
         given: c.given ?? null, when: c.when ?? null, expected: c.expected ?? null, verdict: c.verdict ?? null, severity: c.severity ?? null })) };
   });
 // Scenario requests still on their way (docs/scenarios.md): id, source, state and the frozen
-// title once there is one — never the request text, its requester or thread.
+// title once there is one; their words are in `spec_texts`.
 const requests = rows(join(work, 'SCENARIOS.md')).filter(([id, , , , , , , status]) => /^S-\d+$/.test(id) && ['queued', 'in_progress', 'report_pending', 'rejected'].includes(status))
   .map(([id, source, , , specHash, build, verdict, status, utc]) => ({ id, source, status, build: build && build !== '-' ? build : null,
     verdict: verdict && verdict !== '-' ? verdict : null, utc: utc || null,
@@ -1524,7 +1511,6 @@ let used = 0; let dropped = 0; let seq = 0; let sharpN = 0; let sharpDropped = 0
 const base = Buffer.byteLength(JSON.stringify({ items, pages, nights, runs, modules, design, findings, found, features, maintenance, blockers, knowledge }, (k, v) => (k.startsWith('_') ? undefined : v)))
   + Buffer.byteLength(read(join(HERE, 'catalog', 'viewer.html')) ?? '');
 const budget = Math.max(0, Math.min(IMG_BUDGET, PAGE_MAX - base));
-if (quoted.size) notes.push(`${quoted.size} text(s) of the agent's own left out: they name a scenario's requester or thread`);
 if (budget < IMG_BUDGET) notes.push(`image budget cut to ${Math.round(budget / 1024)} KiB by the size of the data`);
 const embed = (path, sharp = false) => {
   if (!path || !existsSync(path)) return null;
@@ -1697,7 +1683,7 @@ if (Object.keys(specTexts).length) {
     if (Array.isArray(r.files)) bad = r.files.map((f) => refs[+String(f).replace(/^.*[\\/]/, '').replace(/\.txt$/, '')]).filter(Boolean);
   } catch { /* the scan did not run: every text stays out */ } finally { rmSync(dir, { recursive: true, force: true }); }
   for (const r of bad) delete specTexts[r];
-  if (bad.length) notes.push(`${bad.length} scenario text(s) left out: a credential value or a token in it, or the scan did not run`);
+  if (bad.length) notes.push(`${bad.length} scenario text(s) left out (${bad.join(', ')}): a credential value or a token in it, or the scan did not run`);
 }
 const data = {
   schema: 'qi-catalog/v1',

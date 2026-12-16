@@ -30,8 +30,8 @@
 // `applied` or `accepted` prepare row → removed). The basis — read from <path>, the call's own
 // `mktemp /tmp/quality-inspector-<kind>.XXXXXX` (<kind> = basis) written with a file tool, never by the
 // shell, since it may quote an issue; removed once read, before the lock is taken (lib/words.mjs) — is a short evidence pointer (a
-// UI-map change, an issue number and its quoted sentence, a build): never a triage explanation, a
-// request's words or a credential; the catalog shows it.
+// UI-map change, an issue number and its quoted sentence, a build): never a triage explanation or a
+// credential; the catalog shows it.
 // `predict` opens the predicted kinds from impact.mjs output (lib/staleness.mjs says which), basis
 // the diff's line, and skips a test that already has an open triage row (needs-review, rework, superseded,
 // quarantined, fighting) of it, or a `kept` row of the same kind and basis. The same change again refreshes the open row's build, never its

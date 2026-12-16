@@ -165,7 +165,7 @@ for (const [number, title, area, page, acs] of ISSUES) {
   acs.forEach((ac, j) => addItem(o, ac, j + 1, page));
 }
 // Where each scenario comes from: a person's Slack message, the operator, or a discovery proposal with its basis.
-const SCEN_FROM = { 3: ['discovery', 'ui: / — "Get started"'], 5: ['slack', null], 6: ['operator', null], 8: ['dashboard', null], 9: ['discovery', 'issue #117: "Done when: the inbox shows a loading state while the messages load"'], 10: ['slack', null] };
+const SCEN_FROM = { 3: ['discovery', 'ui: / — "Get started"'], 5: ['slack', null], 6: ['operator', null], 8: ['dashboard', null], 9: ['discovery', 'issue #117: "Done when: the inbox shows a loading state while the messages load"'], 10: ['slack', 'issue #112: "Done when: a member without access to reports sees the no-access page"'] };
 const specTexts = {
   'S-5': 'Can you check that a really long project name does not break the board? Ours has 120 characters and the header looks odd.\n\nGiven a project with a 120-character name\nWhen a member opens its board\nThen the name stays readable and the columns stay where they are',
   'S-10': 'Please test that a member without access who opens the reports sees the no-access page, and not an empty report. They get there by Settings → Reports.',
@@ -174,7 +174,7 @@ const specTexts = {
   'P-sign-in': '# The owner signs in\nowner: Petr Svoboda\n\nGiven the sign-in page\nWhen the owner signs in\nThen the home page shows “Good morning”',
 };
 for (const [n, title, area, page, ac] of SCENARIOS) addItem({ kind: 'scenario', ref: `S-${n}`, number: n, title, summary: null, labels: [], state: null, area,
-  source: SCEN_FROM[n]?.[0] ?? 'slack', basis: SCEN_FROM[n]?.[1] ?? null, received_utc: iso((12 + n) * DAY), frozen_utc: iso((12 + n) * DAY - 20 * 60e3) }, ac, 1, page);
+  source: SCEN_FROM[n]?.[0] ?? 'slack', basis: SCEN_FROM[n]?.[1] ?? null, basis_issue: n === 9 ? { number: 117, title: 'Inbox loading state', author: 'petr-pm' } : n === 10 ? { number: 112, title: 'Member invitations', author: 'ann-writes' } : null, received_utc: iso((12 + n) * DAY), frozen_utc: iso((12 + n) * DAY - 20 * 60e3) }, ac, 1, page);
 addItem({ kind: 'scenario', ref: 'P-sign-in', number: null, title: 'The owner signs in', summary: null, labels: [], state: null, area: 'sign-in', source: 'profile', file: 'scenarios/sign-in.md', owner: 'Petr Svoboda', frozen_utc: iso(20 * DAY) },
   ['The home page shows after sign-in', 'the sign-in page', 'the owner signs in', 'the home page shows “Good morning”', null], 1, '/sign-in', 'regression');
 // A product scenario whose text the judge turned down (docs/scenarios.md → Adopt step 3): its criteria, no test.

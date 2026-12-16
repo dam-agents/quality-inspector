@@ -3924,55 +3924,58 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
       + (list.length > 12 ? `<details class="qi-fold"><summary>${plural(list.length - 12, "older event", "older events")}</summary><ol class="qi-phist">${list.slice(12).map(li).join("")}</ol></details>` : "");
   }
   // Where the expectation comes from (docs/dashboard-page.md → Problems → Where the expectation comes from):
-  // for each test that found it, whose words its check holds, where they stand, how old they are, and what
-  // the check expects from them — so a person sees why Quality Inspector calls the result wrong, and can
-  // judge whether its source still stands. Always on a problem's page.
+  // for each test that found it, what states the behaviour its check expects and who wrote it — an issue, a
+  // discovery proposal's basis, the product profile's file, or only a person's request — so a person knows
+  // whom to ask whether the test found a real defect. The request as received stays under it, folded.
+  // Always on a problem's page.
   const SRC_TITLE = "Where the expectation comes from";
   const ageHtml = (iso) => (iso ? `${esc(day(iso))} <span class="k">· ${esc(ago(iso))}</span>` : "");
-  // A discovery proposal's basis (docs/scenarios.md → Discovery step 3): an issue's Done when line as a link
-  // and its words; else the basis as written.
-  function basisHtml(b) {
-    const m = String(b).match(/^issue\s+#(\d+):\s*(.*)$/i);
-    return m ? `The Done when of issue ${issueA(m[1])}${m[2] ? `<blockquote class="qi-quote">${esc(m[2])}</blockquote>` : ""}` : esc(b);
-  }
   const ASKED_IN = { slack: "in Slack", operator: "in the operator's chat", dashboard: "on this page" };
   function originSource(o, its, many, judged = false) {
-    const words = (D().spec_texts || {})[o.ref] || "", a = suiteByRef(o.ref)?.asked;
-    let lead, facts;
-    if (o.kind === "issue") {
-      lead = `The check takes its expected result from issue ${issueA(o.number)}${o.title ? ` “${esc(text(o.title))}”` : ""}: what the issue asks for, the check expects. Its words for each check are below.`;
-      facts = [["Written by", o.author ? `<b>${esc(o.author)}</b>` : `<span class="k">Not known</span>`, "Who opened the issue. A criterion from a comment can be of another person"],
-        ["Opened", ageHtml(o.created_utc), "When the issue was opened on GitHub"],
-        ["Read by Quality Inspector", ageHtml(o.frozen_utc), "When Quality Inspector froze the criteria from the issue's words. A later change of the issue's words makes new criteria"],
-        ["The issue now", o.state ? (o.state === "closed" ? "Closed" : "Open") : ""]];
-    } else if (/^P-/.test(o.ref || "")) {
-      lead = `The check takes its expected result from the scenario ${esc(o.ref)}, which the product team keeps${o.file ? ` in the file <code>${esc(o.file)}</code>` : ""} in the product profile. Its text is below.`;
-      facts = [["Owner", o.owner ? `<b>${esc(o.owner)}</b>` : `<span class="k">The file names no owner</span>`, "Who answers for the scenario's text"],
-        ["Read by Quality Inspector", ageHtml(o.frozen_utc), "When Quality Inspector froze the criteria from the text"]];
-    } else if (o.source === "discovery") {
-      lead = `Nobody asked for this test: Quality Inspector proposed the scenario ${esc(o.ref)} itself, in a discovery run. The expected result comes from its basis — never from what the product did.`;
-      facts = [["Basis", o.basis ? basisHtml(o.basis) : `<span class="k">Not kept</span>`, "Where the proposal takes its expected result from"],
-        ["Proposed", ageHtml(o.received_utc)], ["Read by Quality Inspector", ageHtml(o.frozen_utc), "When Quality Inspector froze the criteria from the proposal"]];
-    } else {
-      lead = `A person asked for the scenario ${esc(o.ref)}${ASKED_IN[o.source] ? ` ${ASKED_IN[o.source]}` : ""}. Their words, below, are the source of the check.`;
-      facts = [["Asked by", a?.who ? `<b>${esc(a.who)}</b>` : o.source === "operator" ? "<b>The operator</b>" : `<span class="k">Not recorded</span>`],
-        ["Asked", ageHtml(o.received_utc)], ["Read by Quality Inspector", ageHtml(o.frozen_utc), "When Quality Inspector froze the criteria from the words"]];
-    }
+    const words = (D().spec_texts || {})[o.ref] || "", a = suiteByRef(o.ref)?.asked, profile = /^P-/.test(o.ref || "");
     const quote = (t) => `<blockquote class="qi-quote">${esc(t)}</blockquote>`;
-    const said = o.kind === "issue" ? "" : !words ? `<p class="k">The words are not on this page: they were not kept, or they hold a credential.</p>`
-      : words.length > 900 ? `<details class="qi-fold"><summary>${/^P-/.test(o.ref || "") ? "The scenario's text" : o.source === "discovery" ? "The proposal" : "The words as received"} · ${plural(words.length, "character", "characters")}</summary>${quote(words)}</details>`
-      : `<h4>${/^P-/.test(o.ref || "") ? "The scenario's text" : o.source === "discovery" ? "The proposal" : "The words as received"}</h4>${quote(words)}`;
+    const who = (x) => (x ? `<b>${esc(x)}</b>` : `<span class="k">Not known</span>`);
+    const asker = a?.who ? `<b>${esc(a.who)}</b>` : o.source === "operator" ? "<b>The operator</b>" : `<span class="k">Not recorded</span>`;
+    let lead, facts, cited = "";
+    if (o.kind === "issue") {
+      lead = `The behaviour the check expects comes from issue ${issueA(o.number)}${o.title ? ` “${esc(text(o.title))}”` : ""}. Its words for each check are below. Ask its author whether the test reads them right.`;
+      facts = [["Written by", who(o.author), "Who opened the issue. A criterion from a comment can be of another person"],
+        ["Implemented by", (o.prs || []).length ? o.prs.map((x) => `${x.author ? `<b>${esc(x.author)}</b> · ` : ""}${prLink(x)}`).join("<br>") : "", "The pull requests that close the issue"],
+        ["Opened", ageHtml(o.created_utc), "When the issue was opened"],
+        ["Read by Quality Inspector", ageHtml(o.frozen_utc), "When Quality Inspector froze the criteria from the issue's words. A later change of the words makes new criteria"],
+        ["The issue now", o.state ? (o.state === "closed" ? "Closed" : "Open") : ""]];
+    } else if (profile) {
+      lead = `The behaviour the check expects comes from the scenario ${esc(o.ref)}, which the product team keeps${o.file ? ` in the file <code>${esc(o.file)}</code>` : ""} in the product profile. Ask its owner whether the test reads it right.`;
+      facts = [["Written by", o.owner ? `<b>${esc(o.owner)}</b>` : `<span class="k">The file names no owner</span>`, "Who answers for the scenario's text"],
+        ["Read by Quality Inspector", ageHtml(o.frozen_utc), "When Quality Inspector froze the criteria from the text"]];
+    } else if (o.basis) {
+      const bi = o.basis_issue, q = bi ? String(o.basis).replace(/^issue\s+#\d+:?\s*/i, "") : "";
+      lead = bi ? `The behaviour the check expects comes from issue ${issueA(bi.number)}${bi.title ? ` “${esc(text(bi.title))}”` : ""}${q ? `, which says:` : "."}`
+        : `The behaviour the check expects comes from ${o.source === "discovery" ? "the basis of the proposal" : "the basis of the scenario"}: ${esc(o.basis)}.`;
+      facts = [["Written by", bi ? who(bi.author) : `<span class="k">Not an issue: Quality Inspector read it on the product's screens</span>`, bi ? "Who opened the issue" : ""],
+        [o.source === "discovery" ? "Proposed by" : "Asked by", o.source === "discovery" ? "<b>Quality Inspector</b>, in a discovery run" : asker],
+        [o.source === "discovery" ? "Proposed" : "Asked", ageHtml(o.received_utc)], ["Read by Quality Inspector", ageHtml(o.frozen_utc), "When Quality Inspector froze the criteria"]];
+      if (q) cited = quote(q);
+    } else {
+      lead = `No issue or document states the behaviour the check expects: a person asked for the scenario ${esc(o.ref)}${ASKED_IN[o.source] ? ` ${ASKED_IN[o.source]}` : ""}, and their request is its only source. Ask them, or find the issue that states the behaviour.`;
+      facts = [["Asked by", asker], ["Asked", ageHtml(o.received_utc)], ["Read by Quality Inspector", ageHtml(o.frozen_utc), "When Quality Inspector froze the criteria from the request"]];
+    }
+    // The words as received: the product team's file open (it is the source); a request or a proposal folded.
+    const name = profile ? "The scenario's text" : o.source === "discovery" ? "The proposal as written" : "The request as received";
+    const said = o.kind === "issue" ? "" : !words ? `<p class="k">${esc(name)} is not on this page: it was not kept, or it holds a credential.</p>`
+      : profile && words.length <= 900 ? `<h4>${esc(name)}</h4>${quote(words)}`
+      : `<details class="qi-fold"><summary>${esc(name)} · ${plural(words.length, "character", "characters")}</summary>${quote(words)}</details>`;
     const row = (i) => `<li class="qi-spec"><button class="anchor" data-goto="tests" data-item="${esc(i.key)}" title="The criterion's page"><span class="num">${esc(i.id)}</span> ${esc(i.name || "")}</button>`
       + (i.quote ? `<p class="k">${critSource(i)} says:</p>${quote(`“${i.quote}”`)}` : o.kind === "issue" ? `<p class="k">The issue's words for this check are not kept: it was frozen before Quality Inspector kept them. Read the issue.</p>` : "")
       + `<p class="k">So the check expects:</p>${gwtRows(i)}</li>`;
     // A scenario's text the judge turned down: its criteria and the judge's word on each are under Evidence.
-    return (many ? `<h4>${esc(refLabel(o.ref))}${o.title ? ` · ${esc(text(o.title))}` : ""}</h4>` : "") + `<p class="qi-say">${lead}</p>` + factDl(facts) + said
-      + (judged ? `<p class="k">Its criteria, with the judge's word on each, are under Evidence.</p>` : `<ul class="qi-specs">${its.map(row).join("")}</ul>`);
+    return (many ? `<h4>${esc(refLabel(o.ref))}${o.title ? ` · ${esc(text(o.title))}` : ""}</h4>` : "") + `<p class="qi-say">${lead}</p>` + cited + factDl(facts)
+      + (judged ? `<p class="k">Its criteria, with the judge's word on each, are under Evidence.</p>` : `<ul class="qi-specs">${its.map(row).join("")}</ul>`) + said;
   }
   function sourceSect(p, checks, run, judged = false) {
     const by = new Map();
     for (const i of checks.filter(Boolean)) { const o = i.origin; if (!o?.ref) continue; if (!by.has(o.ref)) by.set(o.ref, { o, its: [] }); by.get(o.ref).its.push(i); }
-    const intro = `<p class="k qi-from">Why Quality Inspector calls the result wrong: what the check expects, and whose words it takes that from. Compare the words with the check, and look at their age: words that are old, or that changed since, may no longer hold. What changes them is under What may change it.</p>`;
+    const intro = `<p class="k qi-from">Why Quality Inspector calls the result wrong: what states the behaviour the check expects, and who wrote it. Compare those words with the check, look at their age, and ask their author when in doubt. What changed since is under What may change it.</p>`;
     if (!by.size) return sect(SRC_TITLE, intro + `<p class="qi-say">No check of a test names this problem: Quality Inspector's analysis of ${run ? runA(run, `report ${run.id || ""}`.trim()) : "a run"} names it. The words under Evidence are the expectation: no issue and no request stands behind them.</p>`);
     return sect(SRC_TITLE, intro + [...by.values()].map(({ o, its }) => originSource(o, its, by.size > 1, judged)).join(""));
   }
