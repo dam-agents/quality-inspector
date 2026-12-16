@@ -42,9 +42,9 @@ run or a channel turn.
 - `topic` — the user's name for that part of the product ("Files on a task"), the feature's name when one
   fits ([features.md](features.md)). One topic, one spelling: the first stays.
 - `source` — `#<n>`, `PR #<n>`, `S-<k>`, `P-<slug>`, `operator`, or `observed` (nobody asked: **Unasked**).
-  `quote` — the source's own words (an issue's sentence, a profile scenario's line); **never** for
-  `PR #<n>` (the radar's text is never quoted, [radar.md](radar.md)) or `S-<k>` (a request stays off the
-  page, [catalog.md](catalog.md)). `why` — the reason the source gives, else `-`.
+  `quote` — the source's own words (an issue's sentence, a profile scenario's line, a request's sentence);
+  **never** for `PR #<n>` (the radar's text is never quoted, [radar.md](radar.md)). `why` — the reason the
+  source gives, else `-`.
 - `state` — `current` | `superseded` (a newer rule replaced it) | `unspecified` (seen, nobody asked) |
   `retired` (the operator: it no longer holds, nothing replaced it).
 - `reality` — `matches` | `differs` | `unknown`, with the build, what showed it (`#N AC-k`, `R-<n>`, `look`)
@@ -77,7 +77,10 @@ Each step is part of the run named; with `product_knowledge: disabled` it is ski
    text says the product now does, in your own words — `learn --source "PR #<n>"`, no quote, no test. A
    pull request that closes an issue adds nothing the issue does not: the issue is the requirement.
 4. **A scenario or a profile scenario** that becomes recurring ([scenarios.md](scenarios.md) → Saving,
-   Adopt): one rule per criterion, `--source S-<k>` (no quote) or `P-<slug>`, its test linked.
+   Adopt): one rule per criterion, from its `from:` ([acceptance-criteria.md](acceptance-criteria.md) → A
+   scenario's sources) — `--source "#<n>"` for `issue #<n>`, `P-<slug>` for a profile scenario, `operator`
+   for the operator's word, else `--source S-<k>` —, its `quote:` as the quote and its test linked. A
+   criterion that only restates a current rule links its test (`link K-<k> --test …`) instead.
 5. **The operator**, in the direct session: "the product should …" → `learn --source operator`.
 
 A rule is never learned from a test's steps, an exploration, a module's finding or the agent's own idea of

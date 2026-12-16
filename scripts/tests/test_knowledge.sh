@@ -29,8 +29,6 @@ K learn --topic-file "$(T 'Sharing')" --statement-file "$(T 'An owner shares a p
 assert_eq "a pull request's text is never quoted" 2 "$?"
 K learn --topic-file "$(T 'Sharing')" --statement-file "$(T 'An owner shares a project with a link.')" --source 'PR #9' --test '#9 AC-1' >/dev/null 2>&1
 assert_eq "a pull request's rule takes no test" 2 "$?"
-K learn --topic-file "$(T 'Sharing')" --statement-file "$(T 'An owner shares a project with a link.')" --source 'S-4' --quote-file "$(T 'share it')" >/dev/null 2>&1
-assert_eq "a scenario request is never quoted" 2 "$?"
 K learn --topic-file "$(T 'Sharing')" --statement-file "$(T 'short')" --source '#9' >/dev/null 2>&1
 assert_eq "a statement under 10 characters is refused" 2 "$?"
 K learn --topic-file "$(T 'Sharing')" --statement-file "$W/nope" --source '#9' >/dev/null 2>&1
@@ -97,6 +95,10 @@ printf '{"commands_added":[{"command":"purge"}],"flags_added":[],"endpoints_adde
 assert "unasked: Archive and purge no text names; the page, Pending and the endpoint are named; a 2-letter name is skipped" \
   '.unasked == [{"kind":"buttons","name":"Archive","where":"/projects"},{"kind":"command","name":"purge","where":"cli"}] and .asked == 3' \
   "$(K unasked --diff "$SANDBOX/diff.json" --changes "$SANDBOX/changes.json" --iface "$SANDBOX/iface.json")"
+
+# A scenario's criterion whose request is its only source keeps the request's words as its quote.
+assert "a scenario's request is quoted: it is the only source of its criterion" '.id | test("^K-[0-9]+$")' \
+  "$(K learn --topic-file "$(T 'Sharing')" --statement-file "$(T 'An owner shares a project by email.')" --source 'S-4' --quote-file "$(T 'share it by email')")"
 
 printf 'garbage\n' > "$W/KNOWLEDGE.md"
 K list >/dev/null 2>&1; assert_eq "a changed header is refused" 2 "$?"

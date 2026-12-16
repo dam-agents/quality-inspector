@@ -187,18 +187,28 @@ function parseCriteria(text) {
     const testable = line('testable');
     acs.push({
       id, name: (head.match(/ — (.*)$/) ?? [])[1] ?? null, goal: line('Goal'),
-      quote: line('quote'), from: FROM_OF(line('from') ?? source),
+      // A scenario's file without `from:` lines (frozen before they were written) names no source per criterion.
+      quote: line('quote'), from: line('from') != null ? FROM_OF(line('from')) : source === 'request' ? null : FROM_OF(source),
       given: line('Given'), when: line('When'), then: line('Then') ?? line('Expected'),
       surface: line('surface'), testable: testable == null ? true : /^yes/.test(testable),
     });
   }
   return { title, summary, source, frozen, acs };
 }
-// Where in the issue a criterion's words stand (docs/acceptance-criteria.md → Output): its `from:` line,
-// else the file's `source:` line. Only these shapes; anything else is no source.
+// Where a criterion's words stand (docs/acceptance-criteria.md → Output, A scenario's sources): its `from:`
+// line, else the file's `source:` line. In an issue's file a part of the issue; in a scenario's file an issue
+// (`issue #<n>`, `issue #<n> comment <date>`), the profile, the operator's word of a date, the request, or a
+// discovery basis (`ui|heuristic|lead <what>`). Only these shapes; anything else is no source.
 function FROM_OF(v) {
   const t = String(v ?? '').trim(), c = t.match(/^comment\s+(\d{4}-\d{2}-\d{2})\b/);
-  return c ? { kind: 'comment', date: c[1] } : ['title', 'done-when', 'body'].includes(t) ? { kind: t } : null;
+  if (c) return { kind: 'comment', date: c[1] };
+  if (['title', 'done-when', 'body', 'profile', 'request'].includes(t)) return { kind: t };
+  const i = t.match(/^issue\s+#(\d{1,9})(?:\s+comment\s+(\d{4}-\d{2}-\d{2}))?$/);
+  if (i && +i[1] > 0) return { kind: 'issue', issue: +i[1], ...(i[2] ? { date: i[2] } : {}) };
+  const o = t.match(/^operator\s+(\d{4}-\d{2}-\d{2})$/);
+  if (o) return { kind: 'operator', date: o[1] };
+  const b = t.match(/^(ui|heuristic|lead)\s+(\S.{0,199})$/);
+  return b ? { kind: b[1], what: b[2] } : null;
 }
 
 // ------------------------------------------------------------------- test files
@@ -910,6 +920,10 @@ const codeOf = (file, t) => {
   if (!(k in codes)) codes[k] = t.body.trimStart().trimEnd().split('\n').slice(0, CODE_LINES).join('\n');
   return k;
 };
+// A criterion's source with what the page shows of it: for an issue a scenario's criterion quotes, its title
+// and its author, whom a reader asks whether the test reads it right.
+const fromWith = (f) => { if (f?.kind !== 'issue') return f ?? null;
+  const m = metaOf(String(f.issue)); return { ...f, title: m?.title ?? null, author: m?.author ?? null }; };
 const testFiles = ls(join(work, 'suite', 'tests')).filter((f) => /^((issue|scenario)-\d+|profile-[a-z0-9][a-z0-9-]*)\.e2e\.ts$/.test(f)).sort((a, b) =>
   a.localeCompare(b, 'en', { numeric: true }));
 const origins = new Set([...testFiles.map((f) => f.replace(/\.e2e\.ts$/, '')),
@@ -976,7 +990,7 @@ for (const okey of [...origins].sort((a, b) => a.localeCompare(b, 'en', { numeri
       key, file: t ? file : null, origin, id,
       kind: ex ? 'exploration' : id.startsWith('IN') ? 'intent' : 'criterion',
       name: testNames.get(key) ?? c.name ?? t?.title?.replace(/^.*?(?:AC|IN|EX)-\d+(?:,\s*(?:AC|IN|EX)-\d+)*:\s*/, '') ?? null, renamed: testNames.has(key), goal: c.goal ?? null,
-      quote: isIssue ? c.quote ?? null : null, from: isIssue ? c.from ?? null : null, given: c.given ?? null, when: c.when ?? null, then: c.then ?? null,
+      quote: c.quote ?? null, from: fromWith(c.from), given: c.given ?? null, when: c.when ?? null, then: c.then ?? null,
       surface: c.surface ?? null, testable: c.testable ?? true,
       tier: !t ? 'untracked' : ex ? 'exploratory' : (row?.tier ?? 'untracked'), // explorations are never promoted
       promoted_utc: t && !ex ? row?.promoted ?? null : null, drift: t && !ex ? drifted(file) : false,
@@ -1671,19 +1685,22 @@ for (const m of maintenance) {
   m.run = near[0]?.id ?? null;
 }
 // A scenario's words come from anybody in a bound conversation: a text that holds a credential value or a
-// token is left out here, one by one, so it never refuses the whole page below. A scan that cannot run
-// leaves every text out.
-if (Object.keys(specTexts).length) {
-  const dir = mkdtempSync(join(tmpdir(), 'quality-inspector-spec-')), refs = Object.keys(specTexts);
-  let bad = refs;
+// token is left out here, one by one, so it never refuses the whole page below — its words as received, and
+// the quote of each criterion whose only source is its request. A scan that cannot run leaves every one out.
+const reqQuotes = items.filter((i) => i.origin?.kind === 'scenario' && i.from?.kind === 'request' && i.quote);
+const scanned = [...Object.keys(specTexts).map((r) => ({ name: r, text: specTexts[r], drop: () => { delete specTexts[r]; } })),
+  ...reqQuotes.map((i) => ({ name: `${i.origin.ref} ${i.id}`, text: i.quote, drop: () => { i.quote = null; } }))];
+if (scanned.length) {
+  const dir = mkdtempSync(join(tmpdir(), 'quality-inspector-spec-'));
+  let bad = scanned;
   try {
-    refs.forEach((r, k) => writeFileSync(join(dir, `${k}.txt`), specTexts[r]));
+    scanned.forEach((x, k) => writeFileSync(join(dir, `${k}.txt`), x.text));
     const r = JSON.parse(execFileSync(process.execPath, [join(HERE, 'lib', 'secrets.mjs'), 'scan-all', join(work, 'env', 'credentials.env'), dir],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }));
-    if (Array.isArray(r.files)) bad = r.files.map((f) => refs[+String(f).replace(/^.*[\\/]/, '').replace(/\.txt$/, '')]).filter(Boolean);
+    if (Array.isArray(r.files)) bad = r.files.map((f) => scanned[+String(f).replace(/^.*[\\/]/, '').replace(/\.txt$/, '')]).filter(Boolean);
   } catch { /* the scan did not run: every text stays out */ } finally { rmSync(dir, { recursive: true, force: true }); }
-  for (const r of bad) delete specTexts[r];
-  if (bad.length) notes.push(`${bad.length} scenario text(s) left out (${bad.join(', ')}): a credential value or a token in it, or the scan did not run`);
+  for (const x of bad) x.drop();
+  if (bad.length) notes.push(`${bad.length} scenario text(s) left out (${bad.map((x) => x.name).join(', ')}): a credential value or a token in it, or the scan did not run`);
 }
 const data = {
   schema: 'qi-catalog/v1',

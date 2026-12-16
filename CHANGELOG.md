@@ -25,6 +25,16 @@ authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
    run's `analysis`, a result's `explanation` and `note`, a run's `trigger` (`who`, `why`), a knowledge
    rule's `statement`, `why` and `quote`, a blocker's signature, a maintenance proposal's basis. No new
    configuration.
+2. Nothing to run. **Behaviour change — a scenario's expected outcome comes from a source**
+   ([acceptance-criteria.md](docs/acceptance-criteria.md) → A scenario's sources): the request names the flow
+   to test. Before the agent drafts a scenario's criteria, it searches the knowledge register, the target's
+   issues, the profile and the operator's recorded word. Each criterion has `quote:` and `from:` (`issue #<n>`,
+   `profile`, `operator <date>`, `request`, or a discovery basis). The request is the source only where none
+   of them states the outcome, and the reply says so. The judge checks each quote against the saved issue
+   text (`work/scenarios/S-<k>/sources/`). A knowledge rule of a scenario's criterion takes its source and
+   quote from `from:`, and `knowledge.mjs learn --source S-<k>` now takes `--quote-file`. The policy hook
+   allows the read `github.sh issues-all` in a channel turn (rule `channel-write`). Criteria frozen before stay
+   as they are.
 
 ## 4.4.1 — 2026-12-15
 

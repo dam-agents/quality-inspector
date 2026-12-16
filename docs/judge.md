@@ -20,7 +20,9 @@ agent replayed before it is reported (**Field**, [ux-signals.md](ux-signals.md) 
 
 ## Spec — is this a sound test?
 
-Inputs: `request.md`, the draft criteria, the profile's `SKILL.md`, the titles of the
+Inputs: `request.md`, the draft criteria, the scenario's `sources/` (the issues its criteria
+quote), `work/OPERATOR.md` when an AC's `from:` names the operator, the profile's `SKILL.md` (and the
+`scenarios/` file an AC's `from: profile` quotes), the titles of the
 existing criteria files (the first line of each `work/issues/*/criteria-*.md` and
 `work/scenarios/*/criteria-*.md`), `work/SUITE.md` with the `## AC-<k>` lines of its
 `regression` rows' criteria files, `$HOME/docs/security.md` → Check catalogue, and the
@@ -29,12 +31,17 @@ testing modules switched on. Every criteria file and row of the scenario's own i
 
 Per AC:
 
-- **Faithful** — states what the request (or the proposal's basis) states: nothing added,
-  nothing dropped, the requester's names and product copy kept, the rest in English
-  ([acceptance-criteria.md](acceptance-criteria.md) → Language).
-- **Grounded** — the expected outcome follows from the request or the quoted basis, not
-  from how the product behaves today; a `heuristic:` basis states its catalogue row's
-  Expected, written either-or where the row leaves a choice open.
+- **Faithful** — the steps are the ones the request asks for, and the outcome is the one its
+  `quote:` states: nothing added, nothing dropped, the requester's names and product copy kept, the
+  rest in English ([acceptance-criteria.md](acceptance-criteria.md) → Language).
+- **Grounded** — the AC has a `quote:` and a `from:` ([acceptance-criteria.md](acceptance-criteria.md)
+  → A scenario's sources), the quote stands verbatim in the source that `from:` names (an issue's
+  saved text, the profile's file, the operator's line, `request.md`, the proposal's basis), and the
+  expected outcome follows from it, not from how the product behaves today. A `heuristic:` basis states
+  its catalogue row's Expected, written either-or where the row leaves a choice open. A request that
+  states an outcome other than its source is an open question (`## Q-<k>`), never an AC of the
+  request's outcome. You do not search for sources: an AC with `from: request` is grounded when the
+  request states it.
 - **Observable, one outcome, the right surface** —
   [acceptance-criteria.md](acceptance-criteria.md) → Rules.
 - **Testable here** — nothing the profile's `SKILL.md` says the nested product cannot do;

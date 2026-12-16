@@ -14,9 +14,10 @@ asked for a test and what they asked are no secret: the operator knows whom they
 - **Per item:** origin (an issue's number, title, summary — the criteria file's `summary:`
   line ([acceptance-criteria.md](acceptance-criteria.md) → Output) — labels, state, and its people
   (**People**, below); a scenario's id, title and source, its row's status and last result, the judge's
-  reason when it turned the text down, a profile scenario's `owner:`), the frozen Given/When/Then and the verbatim quote of an issue
-  criterion's source (`quote:`; a scenario's criteria carry none: its words come with **Where it
-  comes from**, below), when the criteria were frozen (`frozen_utc`, the criteria file's header), an issue's
+  reason when it turned the text down, a profile scenario's `owner:`), the frozen Given/When/Then and the verbatim quote of a
+  criterion's source (`quote:`) with where it stands (`from`: a part of the issue; for a scenario's criterion
+  the issue, with its `title` and `author`, the profile, the operator's word of a date, the request, or a
+  discovery basis — [acceptance-criteria.md](acceptance-criteria.md) → A scenario's sources), when the criteria were frozen (`frozen_utc`, the criteria file's header), an issue's
   `created_utc`, tier, promotion date, drift, area, the file's summary,
   session, surface, the pages it opens, its steps (`app.open`, `agent.act`, `agent.assert`,
   `app.screenshot` and the AC block's `expect`s, from the test file), on the server's copy the walk's
@@ -124,7 +125,8 @@ asked for a test and what they asked are no secret: the operator knows whom they
   (`- requester:`, `- thread:`, `- received_utc:`, `- basis:` and the rest: ids, not words for a reader), a
   profile scenario's `source-<spec_hash>.*` as the product team wrote it; at most 4000 characters each. A
   text that holds a credential value or a token is left out on its own, with a `notes` entry that names the
-  scenario, so a person's message never refuses the page.
+  scenario, so a person's message never refuses the page; so is the `quote:` of a criterion whose source is
+  the request.
 - **Never:** a verdicts file's `notes` (the agent's `analysis`, `explanation` and a criterion's `note` are
   written for the page, [reporting.md](reporting.md) → **The agent's analysis**); a run by hand's error text; `work/LESSONS.md`; a blocker's notes file; the operator conversation; a security finding or anything else
   of `work/security/`; anything of `work/env/`; a credential value or a token (the builder refuses the page). A new field follows

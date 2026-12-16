@@ -37,7 +37,8 @@ request — queued for the regression tier.
 - `bash "$HOME/scripts/scenarios.sh" new <source>` reserves `S-<k>` and
   `work/scenarios/S-<k>/`: `request.md` (the words as received, verbatim, with requester,
   thread, received UTC and attachment names — or a proposal and its basis), `accept.md`
-  (an accepted proposal only: the accepting message, as received),
+  (an accepted proposal only: the accepting message, as received), `sources/` (the text of each
+  issue a criterion quotes, [acceptance-criteria.md](acceptance-criteria.md) → A scenario's sources),
   `criteria-<spec_hash>.md` (frozen, never edited), `judge-spec-<spec_hash>.json`,
   `runs.json`, `verdicts-<spec_hash>-<build>.json`, `judge-verdict-<spec_hash>-<build>.json`,
   `report-<spec_hash>-<build>/`, `artifact.id`. `spec_hash` is `text_hash`
@@ -83,7 +84,8 @@ in their own words ([catalog.md](catalog.md)); its box at the bottom sends
 `test this scenario: On the page <pattern>, the <control kind> "<name>": <their words>`. The
 dashboard's Test builder sends the same shape without the control, its words a person's numbered
 steps (`Name: …`, then `1. Open: /projects`, `2. Do: Click the button "Save"`, `3. Check: …`, one a
-line) — their words like any other: what a Check states is the oracle, a Do is a step. Home's
+line) — their words like any other: a Do is a step, and a Check names what to look at, with its
+expected outcome from its source like any other (step 3; `from: request` when none states it). Home's
 **Ask for a test** sends it too, without the control, its page the one the person chose or `/`
 (any page: find where the words lead).
 
@@ -96,7 +98,7 @@ line) — their words like any other: what a Check states is the oracle, a Do is
   `rejected`, `queued` or delivered — it ends with the catalog ([catalog.md](catalog.md) →
   **Build and publish**), which shows the request's state and later its run.
 - The page and control are context the request is about, not part of the oracle: the
-  criteria come from the person's words alone (step 3).
+  criteria come from what states the behaviour, and the person's words name the flow (step 3).
 
 ## The pipeline
 
@@ -109,11 +111,17 @@ line) — their words like any other: what a Check states is the oracle, a Do is
    never on the command line), then `node "$HOME/scripts/dashboard/asks.mjs" link A-<n> S-<k>` — before
    step 3, so the person sees each next step there ([dashboard-page.md](dashboard-page.md) → A
    request's page). No row (a request typed in the chat): nothing to link.
-3. **Draft the criteria** from `request.md` alone, before you look at the product:
-   [acceptance-criteria.md](acceptance-criteria.md) → Rules, header `# S-<k> — <title>`,
-   `source: request`, and a `requires: <role>` line when the flow needs another role
-   ([explorations.md](explorations.md) → Identities). What the requester states is the
-   oracle — no step or outcome they did not state; the criteria are in English, the
+3. **Find what states the behaviour, then draft the criteria**, before you look at the product.
+   The request names the flow to test. What the product should do there comes from the knowledge
+   register, the target's issues, the profile and the operator's word, and from the request only
+   where none of these states it ([acceptance-criteria.md](acceptance-criteria.md) → A scenario's
+   sources). Draft by [acceptance-criteria.md](acceptance-criteria.md) → Rules, header
+   `# S-<k> — <title>`, `source: request`, and a `requires: <role>` line when the flow needs
+   another role ([explorations.md](explorations.md) → Identities). Each AC has its `quote:` and
+   `from:`; no step the requester did not ask for and no outcome that its source does not state.
+   An AC with `from: request` is named in the reply, which asks the requester where the behaviour
+   is stated; a request that its source contradicts is an open question (`## Q-<k>`), and the
+   reply asks the requester. The criteria are in English, the
    product copy as written ([acceptance-criteria.md](acceptance-criteria.md) → Language). A
    criterion whose check another test already makes is `testable: no — tested by <where>`,
    and the reply says where ([test-authoring.md](test-authoring.md) → **Tested once**). A flow with no observable outcome is
@@ -323,7 +331,8 @@ worklist carries `discovery`, `candidate`, `baseline`, `previous_candidate` and 
    completed issues no test covers, then leads, then nav items without a golden path, then
    uncovered pages with an action, then heuristics.
 4. Each one: `scenarios.sh new discovery`, then the pipeline steps 3–4 with the basis as the
-   oracle and no reply. Accepted → `proposed`.
+   oracle (each AC's `from:` and `quote:`; an `issue #<n>` basis also saves the issue under
+   `sources/`) and no reply. Accepted → `proposed`.
 5. `run` only, each `proposed` one: `scenarios.sh admit` (stop at `admit: false`),
    `in_progress` with `build=<candidate>`, then steps 7–12 under the `discovery` lock — the
    candidate is already up, and the answer is the digest, not a reply (`reported` once it

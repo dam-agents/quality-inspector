@@ -2845,10 +2845,15 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   const stw = (s, w) => `<span class="stw" data-s="${esc(s)}">${esc(w)}</span>`;
   // Where a criterion's words come from (docs/acceptance-criteria.md → Output: `from:`), and the source's own words.
   const FROM_WORD = { title: "The issue's title", "done-when": "The issue's Done when section", body: "The issue's text" };
+  // A scenario's criterion names its own source (docs/acceptance-criteria.md → A scenario's sources).
+  const SCEN_FROM = { ui: "The screen", heuristic: "The heuristic", lead: "A lead and its heuristic:" };
   function critSource(i) {
     const o = i.origin || {}, f = i.from;
     if (o.kind === "issue") return `${esc(f?.kind === "comment" ? `A comment of ${f.date}` : FROM_WORD[f?.kind] || "The issue")} on ${issueA(o.number)}`;
-    if (/^P-/.test(o.ref || "")) return "The scenario's file in the product profile";
+    if (f?.kind === "issue") return `${f.date ? `A comment of ${esc(f.date)} on issue` : "Issue"} ${issueA(f.issue)}${f.author && !f.date ? ` by <b>${esc(f.author)}</b>` : ""}`;
+    if (f?.kind === "operator") return esc(`The operator's word of ${f.date}`);
+    if (SCEN_FROM[f?.kind]) return `${esc(SCEN_FROM[f.kind])} <code>${esc(f.what)}</code>`;
+    if (/^P-/.test(o.ref || "") || f?.kind === "profile") return /^P-/.test(o.ref || "") ? "The scenario's file in the product profile" : "The product profile";
     if (o.source === "discovery") return "Proposed by Quality Inspector in a discovery run";
     const a = suiteByRef(o.ref)?.asked;
     return esc(`The request${a?.who ? ` of ${a.who}` : ""}${a?.via && VIA_WORD[a.via] ? ` ${VIA_WORD[a.via]}` : ""}`);
@@ -3937,7 +3942,24 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     const who = (x) => (x ? `<b>${esc(x)}</b>` : `<span class="k">Not known</span>`);
     const asker = a?.who ? `<b>${esc(a.who)}</b>` : o.source === "operator" ? "<b>The operator</b>" : `<span class="k">Not recorded</span>`;
     let lead, facts, cited = "";
-    if (o.kind === "issue") {
+    // A scenario frozen with a source per criterion: what states each check's behaviour, and who wrote it.
+    const fr = o.kind === "issue" || profile ? [] : its.map((i) => i.from).filter(Boolean);
+    const nums = [...new Set(fr.filter((f) => f.kind === "issue").map((f) => f.issue))];
+    const fromReq = its.filter((i) => i.from?.kind === "request").length;
+    const names = [...nums.map((n) => { const f = fr.find((x) => x.kind === "issue" && x.issue === n); return `issue ${issueA(n)}${f?.title ? ` “${esc(text(f.title))}”` : ""}`; }),
+      fr.some((f) => f.kind === "profile") ? "the product profile" : "", ...[...new Set(fr.filter((f) => f.kind === "operator").map((f) => f.date))].map((d) => `the operator's word of ${esc(d)}`),
+      fr.some((f) => SCEN_FROM[f.kind]) ? "what Quality Inspector read on the product's screens with a heuristic" : ""].filter(Boolean);
+    const asked = [[o.source === "discovery" ? "Proposed by" : "Asked by", o.source === "discovery" ? "<b>Quality Inspector</b>, in a discovery run" : asker, "Who asked for the test. The request names the flow, not the behaviour"],
+      [o.source === "discovery" ? "Proposed" : "Asked", ageHtml(o.received_utc)], ["Read by Quality Inspector", ageHtml(o.frozen_utc), "When Quality Inspector froze the criteria"]];
+    if (fr.length && names.length) {
+      const and = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+      lead = `The behaviour the check expects comes from ${and}. Each check's words and their source are below. Ask their author whether the test reads them right.`
+        + (fromReq ? ` For ${plural(fromReq, "check", "checks")}, no issue or document states the behaviour: the request is the only source. Ask the requester, or find the issue that states it.` : "");
+      facts = [["Written by", nums.map((n) => { const f = fr.find((x) => x.kind === "issue" && x.issue === n); return `${who(f?.author)} · issue ${issueA(n)}`; }).join("<br>"), "Who opened the issue. A criterion from a comment can be of another person"], ...asked];
+    } else if (fr.length && fromReq) {
+      lead = `No issue or document states the behaviour the check expects: Quality Inspector searched for one, and the request of the scenario ${esc(o.ref)} is its only source. Ask the requester, or find the issue that states the behaviour.`;
+      facts = asked;
+    } else if (o.kind === "issue") {
       lead = `The behaviour the check expects comes from issue ${issueA(o.number)}${o.title ? ` “${esc(text(o.title))}”` : ""}. Its words for each check are below. Ask its author whether the test reads them right.`;
       facts = [["Written by", who(o.author), "Who opened the issue. A criterion from a comment can be of another person"],
         ["Implemented by", (o.prs || []).length ? o.prs.map((x) => `${x.author ? `<b>${esc(x.author)}</b> · ` : ""}${prLink(x)}`).join("<br>") : "", "The pull requests that close the issue"],

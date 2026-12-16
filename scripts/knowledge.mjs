@@ -26,7 +26,7 @@
 //        completed issue of the window, no rule and no feature names: leads for `saw`, never a rule by themselves
 //
 // <src>: `#<n>` (an issue), `PR #<n>` (the Change radar's sanitized text: never with --quote-file, docs/radar.md),
-// `S-<k>` (a scenario: never with --quote-file, its request stays off the page), `P-<slug>` (a profile scenario), `operator`. <ref> (a test): `#N AC-k`, `#N IN-k`, `S-k AC-j`,
+// `S-<k>` (a scenario whose request is the only source of its criterion), `P-<slug>` (a profile scenario), `operator`. <ref> (a test): `#N AC-k`, `#N IN-k`, `S-k AC-j`,
 // `P-<slug> AC-j`. <seen>: a test ref (also `#N EX-k`), `R-<n>` (a run), or `look` (the agent looked at the product).
 // Every words file is the call's own `mktemp /tmp/quality-inspector-words.XXXXXX` written with a file tool (an
 // issue's words may hold a quote), removed once read (lib/words.mjs). A statement is one sentence a user can
@@ -101,7 +101,6 @@ function main() {
       const why = cell(words('--why-file', { need: false }), limits.why) || '-';
       const quote = cell(words('--quote-file', { need: false }), limits.quote) || '-';
       if (source.startsWith('PR ') && quote !== '-') die('a pull request\'s text is never quoted: write the rule in your own words (docs/radar.md)');
-      if (/^S-/.test(source) && quote !== '-') die('a scenario request is never quoted: its words stay off the page (docs/catalog.md)');
       const rawTopic = words('--topic-file'); const t = tests(); const sup = flags('--supersedes');
       if (t.length > MAX_TESTS) die(`at most ${MAX_TESTS} tests a rule`);
       if (source.startsWith('PR ') && t.length) die('a rule of a pull request\'s text has no test of its own: its text never enters a test (docs/radar.md)');

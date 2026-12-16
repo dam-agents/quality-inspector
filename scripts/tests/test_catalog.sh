@@ -85,7 +85,7 @@ cat > "$W/regression/c2/verdicts.json" <<'J'
    "what":"The tab is not in the top bar.","where":"/projects","why":"The new build moved it.","fix":"Nothing: the agent repaired the check.","extra":"dropped"},{"what":"no title: dropped"}]},
  "context":{"previous":"c1","issues":[{"number":40,"title":"Projects get tabs"}],"ui_diff":"- renamed tab \"Tasks\" → \"To-dos\" on /projects","signals":{"console_errors_new":["E1"],"slow_tests":[]}}}
 J
-printf '# S-7 — upload a <i>large</i> file\n\n## AC-1 — the upload finishes\nquote: REQUEST-SECRET the owner uploads a large file\nGiven a 50 MB file\nWhen the owner uploads it\nThen it is listed\nsurface: ui\ntestable: yes\n' > "$W/scenarios/S-7/criteria-s1.md"
+printf '# S-7 — upload a <i>large</i> file\n\n## AC-1 — the upload finishes\nquote: REQUEST-SECRET the owner uploads a large file\nfrom: issue #42\nGiven a 50 MB file\nWhen the owner uploads it\nThen it is listed\nsurface: ui\ntestable: yes\n' > "$W/scenarios/S-7/criteria-s1.md"
 printf '# S-7 — request\n\n- source: slack\n- requester: U0SECRETUSER\n- thread: C0SECRET/1728900000.000100\n- received_utc: 2026-10-04T09:40:00Z\n- attachments: none\n\n## Message (verbatim)\n\nREQUEST-WORDS please test the upload, my boss asked <@U0SECRETUSER>\n' > "$W/scenarios/S-7/request.md"
 echo '{"scenario":"S-7","candidate":"c1","started_utc":"2026-10-04T09:45:00Z","generated_utc":"2026-10-04T10:00:00Z","cost_usd":1.234,"trigger":{"via":"slack","who":"Jana Nováková","why":"scenario request"},"acs":[{"id":"AC-1","verdict":"passed"}],"notes":["NOTE-SECRET"]}' > "$W/scenarios/S-7/verdicts-s1-c1.json"
 echo 'https://claude.ai/artifact/s7' > "$W/scenarios/S-7/artifact.id"
@@ -351,6 +351,10 @@ assert "a scenario's words as received: no title, no header lines" '.spec_texts[
   and .spec_texts["P-sign-in"] == "SOURCE-SECRET verbatim text\nowner: Petr Svoboda"' "$data"
 assert "a scenario's origin: when it was received; an issue's: when it was opened and frozen" '(.items[] | select(.key == "scenario-7/AC-1") | .origin.received_utc == "2026-10-04T09:40:00Z" and .origin.basis == null)
   and (.items[] | select(.key == "issue-42/AC-1") | .origin.created_utc == "2026-09-30T08:00:00Z" and .origin.frozen_utc == "2026-10-02T13:40:02Z")' "$data"
+# A scenario's criterion names its source (docs/acceptance-criteria.md → A scenario's sources): an issue with its
+# title and author, whom a reader asks.
+assert "a scenario's criterion: its quote and the issue it comes from, with the issue's author" '.items[] | select(.key == "scenario-7/AC-1")
+  | .quote == "REQUEST-SECRET the owner uploads a large file" and .from == {"kind":"issue","issue":42,"title":"Rename <b>projects</b>","author":"ann-writes"}' "$data"
 assert "a requested test: who asked, from its first run" '.suites[] | select(.key == "scenario-7") | .asked == {"via":"slack","who":"Jana Nováková","why":"scenario request"} and .first_run == "2026-10-04T10:00:00Z"' "$data"
 assert "a problem's history: the jobs about it (a role, no email), the dismissals and reopens" '(.problems[] | select(.title == "The tab moved") | .jobs == [{"id":"J-1","utc":"2099-01-01T00:00:00Z","command":"run #42 AC-1","label":"Run the tests again","role":"developer","state":"done","started":"2099-01-01T00:05:00Z","finished":"2099-01-01T00:20:00Z","text":"The check passes on build c3."}] and .changes == [] and .bug_events == [])
   and ([.problems_history[] | [.event, .by, .reason]] == [["dismissed","tester","wont-fix"],["reopened","admin",null]]) and (tostring | test("example.invalid") | not)' "$data"
@@ -817,6 +821,15 @@ assert_eq "a scenario's words with a token do not refuse the page" 0 "$rc"
 assert "the words with a token are left out, a note says so" '.spec_texts | has("S-7") | not' "$data"
 assert "a note names the scenario whose words are left out" '.notes | any(test("^1 scenario text\\(s\\) left out \\(S-7\\)"))' "$out"
 mv "$W/req.keep" "$W/scenarios/S-7/request.md"
+# A criterion whose only source is the request: its quote is the requester's words, left out on its own when
+# it holds a token; its other fields stay.
+cp "$W/scenarios/S-7/criteria-s1.md" "$W/crit.keep"
+printf '# S-7 — upload\n\n## AC-1 — the upload finishes\nquote: it is listed, my token ghp_%s\nfrom: request\nGiven a 50 MB file\nWhen the owner uploads it\nThen it is listed\n' "$(printf 'a%.0s' $(seq 1 36))" > "$W/scenarios/S-7/criteria-s1.md"
+out="$(node "$SCRIPTS/catalog.mjs")"; rc=$?; data="$(page_data)"
+assert_eq "a request's quote with a token does not refuse the page" 0 "$rc"
+assert "the quote with a token is left out, its source kept" '.items[] | select(.key == "scenario-7/AC-1") | .quote == null and .from == {"kind":"request"} and .then == "it is listed"' "$data"
+assert "a note names the criterion whose quote is left out" '.notes | any(test("left out \\(S-7 AC-1\\)"))' "$out"
+mv "$W/crit.keep" "$W/scenarios/S-7/criteria-s1.md"
 # The mark on a still (docs/reporting.md → The mark): the test's marked still wins and is framed in a
 # cached copy; else the agent's `mark` frames the AC still; with neither, the plain still and no copy.
 mkdir -p "$W/suite/.e2e/runs/cand/artifacts/a"

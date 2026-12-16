@@ -72,8 +72,9 @@ stay as produced), each ledgered as surface `slack_test` with its key:
   command (one line, no pipe, variable, escape or redirection but a trailing `2>&1`), `<n>`
   written out, while the `slack` marker names #N and this session and its `work/QA.md` row is
   `report_pending`. Any other command naming `github.sh`, `comment` or `unlabel` is refused, a
-  plain read-only `grep`, `rg`, `cat`, `head`, `tail`, `wc`, `ls` or `git log|grep|show|diff`
-  aside, and no file naming `github.sh` is written. The limit: the hook reads text, so a name
+  plain read (`github.sh issues-all`, `issue <n>`, `comments <n>`: a scenario's sources,
+  [acceptance-criteria.md](acceptance-criteria.md)) and a plain read-only `grep`, `rg`, `cat`, `head`,
+  `tail`, `wc`, `ls` or `git log|grep|show|diff` aside, and no file naming `github.sh` is written. The limit: the hook reads text, so a name
   joined at run time from fragments passes it. A refused write leaves `report_pending`, and the
   next issues run's `reports_due` delivers it.
 

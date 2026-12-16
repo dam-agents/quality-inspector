@@ -136,6 +136,16 @@ const EXPECTED = { 'issue-108/AC-2': 'A message says the file is too large, and 
 const whyOf = (v, ref) => (typeof WHY[v] === 'object' ? WHY[v][ref] : WHY[v]) || null;
 
 const items = [];
+// Where each scenario's criterion takes its expected outcome from (docs/acceptance-criteria.md → A scenario's
+// sources): an issue and its author, the operator's word, a screen, or only the request.
+const CRIT_FROM = {
+  'S-3': [{ kind: 'ui', what: '/ — "Get started"' }, 'Get started'],
+  'S-5': [{ kind: 'request' }, 'the name is cut with “…” and the full name shows on hover'],
+  'S-6': [{ kind: 'operator', date: '2026-11-30' }, 'When two people move one task, the last move wins and both boards show it.'],
+  'S-8': [{ kind: 'request' }, 'a file with accents in its name uploads and keeps its name'],
+  'S-9': [{ kind: 'issue', issue: 117, title: 'Inbox loading state', author: 'petr-pm' }, 'the inbox shows a loading state while the messages load'],
+  'S-10': [{ kind: 'issue', issue: 112, title: 'Member invitations', author: 'ann-writes' }, 'A member without access to reports sees the no-access page'],
+};
 const addItem = (o, ac, k, page, tierHint) => {
   const ref = `${o.ref} AC-${k}`;
   const story = STORIES[ref] ?? ['verified'];
@@ -151,7 +161,7 @@ const addItem = (o, ac, k, page, tierHint) => {
   const key = `${o.kind === 'issue' ? `issue-${o.number}` : o.kind === 'scenario' ? `scenario-${o.ref.slice(2)}` : o.ref.toLowerCase()}/AC-${k}`;
   items.push({
     key, file: `tests/${key.split('/')[0]}.e2e.ts`, origin: o, id: `AC-${k}`, kind: 'criterion', name: ac[0], goal: null,
-    quote: ac[4], from: o.kind === 'issue' ? (k === 2 ? { kind: 'comment', date: '2026-11-20' } : { kind: 'done-when' }) : null, given: ac[1], when: ac[2], then: ac[3], surface: 'ui', testable: story[0] !== 'not-testable',
+    quote: ac[4] ?? CRIT_FROM[o.ref]?.[1] ?? null, from: o.kind === 'issue' ? (k === 2 ? { kind: 'comment', date: '2026-11-20' } : { kind: 'done-when' }) : CRIT_FROM[o.ref]?.[0] ?? null, given: ac[1], when: ac[2], then: ac[3], surface: 'ui', testable: story[0] !== 'not-testable',
     tier, promoted_utc: tier === 'regression' ? history[1]?.utc ?? null : null, drift: story.at(-1) === 'drift', area: o.area,
     summary: null, session: 'owner', pages: [page], steps: [{ kind: 'open', text: page.replace(':id', '12') }, { kind: 'act', text: ac[2] }], checks: { expects: 1, agent_asserts: 0 },
     verdict: history.at(-1) ?? null, history, heals: [], flaky: [], duration_ms: [], still: null, marked: null, mark_saw: null,

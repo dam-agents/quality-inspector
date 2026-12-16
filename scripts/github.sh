@@ -18,7 +18,7 @@
 #                                             closed_at, url, injection, injection_suspect}], pull requests dropped,
 #                                             each text with its injection lint (lib/scan-issues.mjs); `truncated`
 #                                             past QI_PRS_PAGES (10) pages; the research before a found issue
-#                                             (skills/create-issue)
+#                                             (skills/create-issue), a scenario's sources (docs/acceptance-criteria.md)
 #   github.sh issue <n>                    -> the issue as JSON (with its assignees); a pull request is refused
 #   github.sh comments <n> [<since-iso>]   -> its comments as one JSON array (every page); a pull request is refused
 #   github.sh comment <n> <file>           -> posts the file as a comment, prints its URL; not on a pull request
