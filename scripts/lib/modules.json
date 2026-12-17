@@ -7,6 +7,7 @@
       "what": "Freezes each labelled issue's acceptance criteria and checks them red-green against the last release.",
       "settings": {
         "max_issues_per_run": { "type": "int", "min": 1, "max": 20, "default": 1 },
+        "max_problem_revisits_per_run": { "type": "int", "min": 1, "max": 10, "default": 5 },
         "max_wallclock_min_per_issue": { "type": "int", "min": 1, "max": 1440, "default": 150 },
         "max_model_steps_per_issue": { "type": "int", "min": 1, "max": 5000, "default": 400 } } },
     { "id": "edge-cases", "title": "Edge cases", "kind": "config", "doc": "docs/explorations.md", "log": "ISSUES",

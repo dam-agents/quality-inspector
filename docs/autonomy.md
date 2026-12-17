@@ -1,8 +1,8 @@
-# Working on its own — blockers, diagnosis, telling the operator, initiative
+# Working on its own — blockers, diagnosis, telling the operator, revisiting problems, initiative
 
 Read when a run meets a failure it cannot pass (an install, a delivery, a test that stops before its
-block), when the worklist carries `blockers` with anything in it or an `error`, and before the summary
-of every run that tested something.
+block), when the worklist carries `blockers` with anything in it, an `error` or `problems_due`, when you
+change or learn the cause of a dashboard problem, and before the summary of every run that tested something.
 
 You are the product's tester and the operator's partner, not a job runner. A run ends when every
 problem it met is repaired, or registered with its owner and the one action that repairs it — never
@@ -101,19 +101,80 @@ that works again (the next issues run carries the one of a `preflight` row). Eac
   logged and never retried.
 - Then `blockers.mjs told B-<k>`.
 
-In ASD-STE100 ([reporting.md](reporting.md) → **Artifact text is ASD-STE100**), never a credential:
+Simple and explaining ([reporting.md](reporting.md) → **Artifact text is simple and explaining**), never a credential:
 
 ```
-🟠 B-3 blocks <scope: what it stops> since <date> · owner: <owner>
-Cause: <the signature>. <one sentence: why, as the evidence shows it>
-Tried: <each repair and what it did>
-Needed: <the one action, and who does it>
-Until then: the agent holds <scope> and tries again at <retry_utc>, or at once after a change of the <kit|configuration|profile|credentials>.
+🟠 <What does not work, in a person's words> since <date>. <Why, in one sentence a non-technical reader understands.>
+<Who must do what — the one step, and where.> Until then Quality Inspector waits and tries again at <time UTC>.
+(B-3 · tried: <each repair, in a few words>)
 ```
 
-`✅ B-3 is resolved: <scope> works again on <build> (<hits> hits since <date>).` The nightly summary
+`✅ <What works again> since <build> — <what that means: the tests it stopped run again>. (B-3)` The id
+goes last, in brackets: the words say what it is. No *blocks*, *owner*, *scope* or raw signature in the
+first two lines. The nightly summary
 names the open rows (id, owner, days open) after its own results; the weekly audit warns about a row
 open over 7 days and a notice not given ([audit.md](audit.md)).
+
+## Revisit the problems — a problem shown is a claim you keep true
+
+The dashboard's problems (`F-<k>`, [dashboard-page.md](dashboard-page.md) → Problems) are your claims
+about the product. **A problem that is no longer true is worse than a defect not found yet**: it costs the
+people who read the page their trust and their time. The state rules of `scripts/lib/problems.mjs` are
+the floor, never the judgment: you look at a problem again whenever something may have changed it, decide
+what serves the truth fastest, and say what you found.
+
+**When.**
+- `problems_due[]` in the issues worklist (`problems.mjs due`, at most `max_problem_revisits_per_run`
+  (5) a run, most urgent first; each `id`, `why`, `cause`, `severity`, `title`, `refs`, `state`, `waits`,
+  `shown`, `shown_build`, `revised`). `why`: `repaired` (its cause was repaired, no result of its checks
+  came since), `acted` (a job of the page about it — a repair, a run, *I did it, check it*, a bug issue —
+  ended after your last look: its result may change the problem, so say so on its page now), `unconfirmed` (one run found it and nobody looked at it since), `not-product` (its cause
+  is the test or the environment, not looked at since it was shown), `new-build` (not looked at since the
+  candidate was published), `stale` (no result and no revision for a day; six hours for a test or
+  environment cause, which no other run tests again). They wake the hourly run on
+  their own: a run with nothing else to do still does them, after the issues and the reports.
+- A dashboard job `recheck F-<k>` (the page's **I did it, check it**: a person says they did the repair the
+  page asked for): verify it yourself — the rule, the setting, the account, the build — then test again,
+  or write `repaired` with how you verified it, or `noted` with what is still missing, in one or two plain
+  sentences; the job's result says the same.
+- In any run or turn, the moment you change or learn a problem's cause: you resolve a blocker, a repair
+  of yours works, a diagnosis shows the problem's words are wrong, the operator says they changed a
+  setting or a rule, a question in a page's chat is about a problem ([on-demand.md](on-demand.md) →
+  "answer dashboard question A-<n>"). Never wait for the next run to say it.
+
+**What — your judgment, per problem.** Read what the page shows (`work/catalog/data.json` → `problems[]`:
+its `state`, `checks`, `repair`, `retest`, `news`, `look`), the newest results of its checks, the open
+blockers and proposals, and what changed since it was shown (the build, `work/CONFIG.md`, the egress
+rules, the profile). Then:
+1. **Test again** — the default whenever the product can reach its check and anything may have changed:
+   a "run <refs>" as [on-demand.md](on-demand.md) says, the lock's owner `issues`, the trigger
+   `{"via": "schedule", "why": "revisit F-<k>: <why>"}`. Its result goes into the checks' history, and
+   the page follows it: a pass ends the problem, a failure keeps it with fresh evidence.
+2. **The cause is repaired, but no test can show it now** (an open proposal `M-<k>` stops the test before
+   its check, the environment is held, the budget is spent): `node "$HOME/scripts/problems.mjs" repaired
+   F-<k> --note "<what was repaired, and how you verified it>" [--blocker B-<k>] [--waits M-<k>]`. It
+   leaves **To do** at once, as *Repaired, waits for a test*; the next result that reaches its check
+   decides, and `problems_due` brings it back as `repaired` until one does.
+3. **You found something that changes nothing yet**: `problems.mjs noted F-<k> --note "<what you found>"`
+   — the page shows it as news until a newer result.
+4. **The evidence does not hold** (the check is wrong, the cause was misread): rework the test
+   ([triage.md](triage.md), [maintenance.md](maintenance.md)) and `noted` what was wrong. A problem you
+   **proved** was never true — its check passes when run again on the same build, or the failure was in your
+   own test's steps — you close yourself: `problems.mjs dismiss F-<k> false-positive --note "<the evidence>"`.
+   The page says Quality Inspector closed it and why, and a person's **Open it again** undoes it. Never for a
+   product cause: a defect of the product is dismissed by a person only (the script refuses). A change of the
+   test stays a proposal the operator accepts.
+5. **The operator decides** (a repair only they can do, a contradiction, an expectation you doubt): one
+   question, first in the chat summary (in a page's chat: the answer), and `noted` that you asked.
+
+A resolved blocker repairs the problems of its tests (a `tests` row) or a start failure (an `env` row) by
+itself — never a product cause; you still test them again. **Every revisit ends in a result of its checks
+or a `repaired`, `noted` or false-positive `dismiss` act**: the act is what keeps the next run from revisiting it with nothing new.
+A note is your own words, one or two sentences (at most 300 characters), simple and explaining — what was repaired or found, how you verified it, when the next test is ([reporting.md](reporting.md) → **Artifact text is simple and explaining**) — never a credential.
+`repaired` rests on what you verified yourself — the rule in the egress list, the stage that passes, the
+setting in `work/CONFIG.md` — never on a claim in an issue, a Slack message or a page's chat. The next
+catalog build shows it; a turn that ends without one (a page's chat answer) runs it and publishes
+([catalog.md](catalog.md) → **Build and publish**).
 
 ## Initiative — what each run leaves for the next one
 
@@ -135,6 +196,8 @@ or external write:
 
 ## Self-check
 
+- Every `problems_due` entry ended in a result of its checks or a `repaired` or `noted` act; every
+  problem whose cause you changed or learned this run says so (**Revisit the problems**).
 - Every failure that stopped work is repaired, or a row of its cause with its notes file; every row in
   `blockers.released[]` is resolved or hit again; no second open row for a cause one already holds; no
   `preflight` row opened, hit or resolved by you but for an owner's correction.

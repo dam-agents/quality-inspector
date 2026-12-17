@@ -65,7 +65,7 @@ pr says: "Uploads up to 20 MB are accepted"
   `## C-<k>` per conflict, numbered `C-1`… through the file. A new pull request text rewrites its
   sections and renumbers; the file is not frozen.
 - `about` — the `AC-<k>` or `IN-<k>` of the frozen file, else `-`. `conflict` — one sentence in your
-  words, at most 300 characters, ASD-STE100 ([reporting.md](reporting.md) → **Artifact text is ASD-STE100**).
+  words, at most 300 characters, simple and explaining ([reporting.md](reporting.md) → **Artifact text is simple and explaining**).
   The name, at most 80 characters, says what the conflict is about, in your words — never words of the
   pull request.
 - `issue says` — `the issue's Done when`, `the issue's description` or `a comment of <YYYY-MM-DD>`,

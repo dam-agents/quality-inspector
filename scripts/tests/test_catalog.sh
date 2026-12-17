@@ -676,10 +676,10 @@ assert_eq "the new page and the server read the same commands" true "$same"
 # Run it again (docs/catalog.md → Managing from the page): a list of test cases, a repair, a
 # validation case, a profile scenario's full run — and nothing around them.
 again="$(node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8");const re=eval(s.match(/^const CMD_RE = (\/.*\/);$/m)[1]);
-const t=["run #42 AC-1, #42 AC-3", "run #42, S-7 AC-1, P-sign-in EX-2", `run ${Array(20).fill("#42 AC-1").join(", ")}`, "repair #42 AC-1", "repair S-7 AC-1", "recheck VAL-12", "test scenario sign-in", "module regression run now",
-  `run ${Array(21).fill("#42 AC-1").join(", ")}`, "run #42 AC-1,#42 AC-2", "run #42 AC-1, ", "run #42 AC-1, S-7 IN-1", "repair #42 EX-1", "recheck VAL-1 now", "recheck STRESS-API-1", "test scenario Sign-In", "test scenario sign-in; rm -rf ~"];
+const t=["run #42 AC-1, #42 AC-3", "run #42, S-7 AC-1, P-sign-in EX-2", `run ${Array(20).fill("#42 AC-1").join(", ")}`, "repair #42 AC-1", "repair S-7 AC-1", "recheck VAL-12", "recheck F-16", "test scenario sign-in", "module regression run now",
+  `run ${Array(21).fill("#42 AC-1").join(", ")}`, "run #42 AC-1,#42 AC-2", "run #42 AC-1, ", "run #42 AC-1, S-7 IN-1", "repair #42 EX-1", "recheck VAL-1 now", "recheck STRESS-API-1", "recheck F-16 now", "test scenario Sign-In", "test scenario sign-in; rm -rf ~"];
 process.stdout.write(t.map((x)=>re.test(x)?1:0).join(""))' "$SCRIPTS/catalog/viewer.html" 2>/dev/null)"
-assert_eq "run it again: up to 20 test cases, a repair, a validation recheck, a profile scenario" 11111111000000000 "$again"
+assert_eq "run it again: up to 20 test cases, a repair, a validation or problem recheck, a profile scenario" 1111111110000000000 "$again"
 # A question about a design finding: the operator's words, bounded (docs/ui-sweep.md → Discuss).
 disc="$(node -e 'const s=require("fs").readFileSync(process.argv[1],"utf8");const re=eval(s.match(/^const DISCUSS_RE = (\/.*\/);$/m)[1]);
 const t=["discuss D-15: Is it the same defect as D-26?", "discuss D-15: Je to stejná chyba jako D-26?", "discuss D-15: ", "discuss D-15: a\u0007b",

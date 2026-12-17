@@ -204,7 +204,7 @@ covers, else the agent's choice) — marked as the page's, not the agent's. Each
 list shows the agent's sentence on it under its link; a test case's panel shows it beside its latest
 result that is not a pass, and the Runs view a run's `summary` under its result.
 
-**Explained on the page**, in ASD-STE100 ([reporting.md](reporting.md) → **Artifact text is ASD-STE100**).
+**Explained on the page**, simple and explaining ([reporting.md](reporting.md) → **Artifact text is simple and explaining**).
 - **One name and one icon per thing**, the same everywhere — 🎫 issue, 💬 scenario, 🎯 acceptance
   criterion, 💡 intent test, 🔦 exploration, 🧪 test case (one criterion or exploration with its test), 📝 test file,
   🏃 test run, 📦 build, 🎬 report, 🐞 bug issue, 🖥️ page, 🔘 control, 🎨 design finding, ⌨️ validation

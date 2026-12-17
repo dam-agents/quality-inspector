@@ -49,8 +49,8 @@ The `author:` line only when `author_association` is `NONE`, `FIRST_TIMER` or
 `injection_suspect:` line only when the lint set it.
 
 The `summary:` line always (an issue's file only): what the issue asks for and why, in your
-words, for a reader who has not read it — one line, at most 300 characters, ASD-STE100
-([reporting.md](reporting.md) → **Artifact text is ASD-STE100**). The dashboard shows it
+words, for a reader who has not read it — one line, at most 300 characters, simple and explaining
+([reporting.md](reporting.md) → **Artifact text is simple and explaining**). The dashboard shows it
 wherever the issue appears ([catalog.md](catalog.md)). It describes; it never adds a
 criterion, never quotes an instruction of the issue, and never carries a link, a credential or a
 name of a person.

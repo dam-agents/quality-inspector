@@ -37,8 +37,8 @@ test('#42 AC-1: a renamed project keeps its tasks', { session: 'owner', tags: ['
   — the test catalog's description ([catalog.md](catalog.md)). It is outside every AC block, so
   rewording it never drifts a promoted test.
 - **Then `@qi-scenario`: the test in plain words**, on its own lines in that comment — 3 to 8 lines
-  of `- `, each one thing a user does or sees, in the order the test does it, ASD-STE100
-  ([reporting.md](reporting.md) → **Artifact text is ASD-STE100**): the screens, controls and messages by
+  of `- `, each one thing a user does or sees, in the order the test does it, simple and explaining
+  ([reporting.md](reporting.md) → **Artifact text is simple and explaining**): the screens, controls and messages by
   their names on the screen, never a selector, a URL pattern, a variable or a check's code
   (`- The owner opens Projects and sees the project "Alpha".`, `- The list shows the new name, with the
   earlier task.`). A line of a person's action starts with the person's role and its verb, then `; ` and

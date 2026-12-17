@@ -91,7 +91,7 @@ Your judgment, the renderer's only input besides the runs:
 A scenario's file (`"mode": "scenario"`) adds `request_file`: the path under `work/` of its
 words as received (`scenarios/S-7/request.md`, `scenarios/P-<slug>/source-<spec_hash>.md` or `.feature`),
 which the renderer shows verbatim above the criteria ([scenarios.md](scenarios.md) → State).
-`given`, `when`, `then`, `quote` and `open_questions` are copied from the criteria file verbatim
+`given`, `when`, `then`, `quote`, `from` (where the quote stands: the issue's title, Done when part, text, or the comment of a date — the report names it beside the quote) and `open_questions` are copied from the criteria file verbatim
 ([acceptance-criteria.md](acceptance-criteria.md) → **Contradictions**), `pr_conflicts` from
 `alignment.mjs parse` ([pr-alignment.md](pr-alignment.md)); they never change a verdict. `baseline_run` is `null` when no baseline ran. `started_utc` is the run's start (the `issue_start`'s time; the
 dashboard shows the run's length from it); `cost_usd` only when the platform states the run's
@@ -144,7 +144,7 @@ failure). When the problem shows on it, add:
 
 - `box` — the area of the problem in pixels of that screenshot file (its own size, not a
   scaled view); `boxes` — up to 8 such areas instead.
-- `saw` — one sentence: what a user sees in the frame (ASD-STE100, below).
+- `saw` — one sentence: what a user sees in the frame (simple and explaining, **Artifact text** below).
 - `shot` — optional: the start of the caption of a different still of the same test (a step
   that shows the problem better); `side` — `baseline` only when the baseline decides the verdict.
 
@@ -170,7 +170,9 @@ failure's page, [dashboard-page.md](dashboard-page.md)); the full story stays in
 `explanation`. With a `mark`, its `saw` is shown as what was there. An older entry without them
 shows the criterion's Then and the step that failed.
 
-**The agent's analysis — `analysis`.** Every verdicts file — an issue run's, a scenario run's, a
+**The agent's analysis — `analysis`.** Its words are read on the dashboard by people who were not there:
+plain and explaining, each id with what it is, `next` the one step that moves it now
+([dashboard-page.md](dashboard-page.md) → **Writing on the page**). Every verdicts file — an issue run's, a scenario run's, a
 night's (`work/regression/<c>/verdicts.json`) — carries your reading of the run for a person, the
 first thing the report and the dashboard show. The badges and the counts say *what*; this says
 *why* and *what to do*:
@@ -252,17 +254,28 @@ alone puts **Recommended fix** right after **Evidence**, and **Assessment** afte
 
 A `test`, `environment` or unknown cause is never shown as a product defect.
 
-Write it last, from the final verdicts, in ASD-STE100 (below). It goes on the dashboard, which the
+Write it last, from the final verdicts, simple and explaining (below). It goes on the dashboard, which the
 operator may share: never a credential (the builder refuses the page), a security finding, the operator conversation or
 `work/LESSONS.md`.
 
-**Artifact text is ASD-STE100** (Simplified Technical English). Every sentence a reader sees in an
-artifact — a report, the dashboard, an evidence page, a found issue's body — and every text you
-write for one (a verdict's `note`, `notes`, `explanation`, `analysis`, an edit of a found issue): one statement or instruction
-per sentence, at most 20 words for an instruction and 25 for a description, active voice, simple
-tenses, one word for one meaning from the common technical words (`examine`, not "look into";
-`repair`, not "fix up"), no idioms, phrasal verbs or `-ing` nouns. Identifiers, commands, quoted
-product text and the frozen criteria stay verbatim.
+**Artifact text is simple and explaining** — one rule for every word a person reads: a report, the
+dashboard, an evidence page, a found issue's body, a chat or Slack answer, a job's result, a note — and
+every text you write for one (a verdict's `note`, `notes`, `explanation`, `analysis`, an edit of a found
+issue). Its aim: a person on the product team who does not know Quality Inspector or its rules
+understands it at once ([dashboard-page.md](dashboard-page.md) → **Writing on the page**).
+- **The base is ASD-STE100** (Simplified Technical English): short sentences (at most 20 words for an
+  instruction, 25 for a description), active voice, simple tenses, one word for one meaning (`repair`,
+  not "fix up"), no idioms.
+- **On top, it explains**: what happened, what it means for the people who use the product, what
+  happens next, what the reader can do — as a colleague says it, not as a log line. No internal term
+  (blocker, verdict, red-green, frozen block, worklist, environment cause, egress) and no id without
+  its words (*M-10, the proposal to sign in on the page*). A few words or a few sentences; anything
+  longer goes behind an expand.
+- **When the two clash, readability wins**: a natural sentence a person understands beats a rule of
+  STE that makes it stiff or cryptic (a forbidden word, a sentence split in two halves that only make
+  sense together).
+
+Identifiers, commands, quoted product text and the frozen criteria stay verbatim.
 
 ## The report — `work/issues/<n>/report-<ac_hash>-<candidate>/`
 

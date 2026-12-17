@@ -370,6 +370,20 @@ mode_issues() {
          || ! jq -e 'type == "array"' >/dev/null 2>&1 <<<"$found"; then found='[]'; log "WARN: the found issues' rechecks cannot be read (lib/bugs.mjs due)"
     else while IFS= read -r l; do log "$l"; done < <(jq -r '.[] | "found issue #\(.issue) is \(.stage) since \(.since): recheck \(.ref) — due"' <<<"$found"); fi
   fi
+  # The problems to revisit (docs/autonomy.md → Revisit the problems; problems.mjs due): repaired and not
+  # retested, found once and not looked at since, not the product's, not looked at since this build or for a
+  # day. They wake the run: a problem that is no longer true is worse than one not found yet.
+  local probs='[]' pmax; pmax="$(reg max_problem_revisits_per_run)"; case "$pmax" in (''|*[!0-9]*) pmax=5;; esac
+  if [ -f "$WORK/catalog/data.json" ]; then
+    if [ -n "$(jq -r '.env // empty' <<<"$BLK")" ]; then log "the problems' revisits wait: the product does not install here"
+    elif ! probs="$(WORK_DIR="$WORK" node "$SCRIPT_DIR/problems.mjs" due --candidate "$candidate" ${built:+--built "$built"} --max "$pmax" 2>/dev/null)" \
+         || ! jq -e '.due | type == "array"' >/dev/null 2>&1 <<<"$probs"; then probs='[]'; log "WARN: the problems to revisit cannot be read (problems.mjs due)"
+    else
+      while IFS= read -r l; do log "$l"; done < <(jq -r '.due[] | "problem \(.id) (\(.cause // "no cause"), \(.state)): revisit — \(.why)"' <<<"$probs")
+      [ "$(jq -r .more <<<"$probs")" = 0 ] || log "$(jq -r .more <<<"$probs") more problem(s) to revisit wait for the next run"
+      probs="$(jq -c .due <<<"$probs")"
+    fi
+  fi
   # What waits, for a Slack "status #N" between runs (docs/slack.md → Routing): a cache, rewritten each run.
   mkdir -p "$WORK/.cache" && jq -nc --arg u "$NOW_ISO" --arg c "$candidate" --argjson w "$waiting" '{utc: $u, candidate: $c, waiting: $w}' \
     > "$WORK/.cache/issues-waiting.json.tmp" 2>/dev/null && mv "$WORK/.cache/issues-waiting.json.tmp" "$WORK/.cache/issues-waiting.json"
@@ -378,12 +392,12 @@ mode_issues() {
   [ "$(scenario_runs_today)" -ge "$SCEN_CAP" ] && table_rows "$WORK/SCENARIOS.md" | grep -qE '\| *queued *\|' \
     && log "daily scenario cap reached ($SCEN_CAP) — queued scenarios wait for the next UTC day"
   local count rc; count="$(printf '%s' "$due" | jq length)"; rc="$(printf '%s' "$reports" | jq length)"
-  runlog ISSUES "candidate=$candidate baseline=${baseline:-none} due=$count reports=$rc deferred=$deferred waiting=$(printf '%s' "$waiting" | jq length) scenarios=$sc found=$(jq length <<<"$found")"
+  runlog ISSUES "candidate=$candidate baseline=${baseline:-none} due=$count reports=$rc deferred=$deferred waiting=$(printf '%s' "$waiting" | jq length) scenarios=$sc found=$(jq length <<<"$found") problems=$(jq length <<<"$probs")"
   jq -nc --arg mode issues --arg c "$candidate" --arg b "$baseline" --arg built "$built" \
-    --argjson due "$due" --argjson rep "$reports" --argjson wait "$waiting" --argjson scen "$scen" --argjson found "$found" --argjson blk "$(blockers_json)" --argjson j "$JOBS" --argjson logs "$(logs_json)" \
-    '{mode:$mode, nothing_to_do:(($due|length)==0 and ($rep|length)==0 and ($scen|length)==0 and ($found|length)==0 and ($blk.notices|length)==0 and ($j.due|length)==0 and ($j.stuck|length)==0),
+    --argjson due "$due" --argjson rep "$reports" --argjson wait "$waiting" --argjson scen "$scen" --argjson found "$found" --argjson probs "$probs" --argjson blk "$(blockers_json)" --argjson j "$JOBS" --argjson logs "$(logs_json)" \
+    '{mode:$mode, nothing_to_do:(($due|length)==0 and ($rep|length)==0 and ($scen|length)==0 and ($found|length)==0 and ($probs|length)==0 and ($blk.notices|length)==0 and ($j.due|length)==0 and ($j.stuck|length)==0),
       candidate:$c, candidate_built:(if $built=="" then null else $built end), baseline:(if $b=="" then null else $b end),
-      issues_due:$due, issues_waiting:$wait, reports_due:$rep, scenarios_due:$scen, found_due:$found, jobs_due:$j.due, jobs_stuck:$j.stuck, blockers:$blk, logs:$logs}'
+      issues_due:$due, issues_waiting:$wait, reports_due:$rep, scenarios_due:$scen, found_due:$found, problems_due:$probs, jobs_due:$j.due, jobs_stuck:$j.stuck, blockers:$blk, logs:$logs}'
 }
 
 # Scenarios this run takes over (docs/scenarios.md → Waiting scenarios): frozen and
@@ -1182,6 +1196,7 @@ TITLE_JQ='
        + [(.scenarios_due // [])[] | (.id | safe) as $s | select($s)
          | ({takeover: "Resume ", report: "Deliver report for "}[.kind] // "Test ") + "scenario " + $s]
        + [(.found_due // [])[] | issue as $i | select($i) | "Recheck the fix of found " + $i]
+       + [(.problems_due // [])[] | (.id | safe) as $f | select($f) | "Revisit problem " + $f]
        + [(.jobs_due // [])[] | (.id | safe) as $j | select($j) | "Hand on dashboard job " + $j]
        + [(.jobs_stuck // [])[] | (.id | safe) as $j | select($j) | "Close dashboard job " + $j]
        + notices) | few($run)

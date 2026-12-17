@@ -205,11 +205,15 @@ keeps it per move, the run itself is in the test's history.
 Never a verdict; a `failed` recheck leads the chat summary (the fix did not remove the problem), with
 "create issue for <ref>" for the operator ([skills/create-issue](../skills/create-issue/SKILL.md)).
 
+`problems_due[]` — the dashboard's problems to look at again — come after the found issues' rechecks:
+[autonomy.md](autonomy.md) → **Revisit the problems**.
+
 ## Self-check before ending the run
 
 - Every `issues_due` entry ended `reported`, `report_pending` (delivery failed, logged),
   or its claim restored with an `issue_abort` event. Every `found_due` entry is `rechecked`, or why not
-  is in the chat summary. Every `scenarios_due` entry ended `reported`,
+  is in the chat summary. Every `problems_due` entry ended in a result of its checks or a `repaired` or
+  `noted` act ([autonomy.md](autonomy.md) → **Revisit the problems**). Every `scenarios_due` entry ended `reported`,
   `report_pending` or `queued`, never `in_progress` ([scenarios.md](scenarios.md)).
 - Every `jobs_due` entry was handed on and recorded (`jobs.mjs handoff`), or its refusal said; every
   `jobs_stuck` entry failed with why ([persistence.md](persistence.md) → **A job that waits**).

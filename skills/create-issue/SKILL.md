@@ -138,8 +138,8 @@ architect picks up to fix the issue. Without `fix_label` say so and offer the is
    - **Done when** — keep it: an issue run freezes its criteria from that section once the
      issue carries `qa_label`.
    - **When the fix is ready** — keep it: it asks the developer to add `qa_label`.
-   Write every sentence you add or change in ASD-STE100
-   ([docs/reporting.md](../../docs/reporting.md) → **Artifact text is ASD-STE100**).
+   Write every sentence you add or change simple and explaining
+   ([docs/reporting.md](../../docs/reporting.md) → **Artifact text is simple and explaining**).
    Keep the hidden marker line and the section "Before this issue was written" as they are. Never add: the product's source or a code location
    (you have none), internal ids of the product's data, a credential or token, `work/env/`,
    a verdict's notes, a triage explanation, `work/LESSONS.md`, the operator conversation,

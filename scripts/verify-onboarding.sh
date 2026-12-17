@@ -78,7 +78,7 @@ fi
 
 SCHEDULES="quality-inspector-issues-1h quality-inspector-regression-nightly quality-inspector-benchmark-monthly quality-inspector-security-weekly quality-inspector-audit-weekly quality-inspector-scenarios-weekly quality-inspector-modules-nightly quality-inspector-radar-3h"
 KNOWN_KEYS="profile target_repo display_name qa_label retest_label marker_prefix candidate_channel
-baseline_channel issue_comments artifact_reports include_comments max_issues_per_run lock_ttl_min
+baseline_channel issue_comments artifact_reports include_comments max_issues_per_run max_problem_revisits_per_run lock_ttl_min
 e2e_version e2e_web_version e2e_model audit_report log_level media_retention_days spec_feedback profile_source_path deploy_gate
 explorations max_explorations_per_ac auto_promote security_checks security_failed_logins
 confirm_regressions bisect_max_steps max_wallclock_min_per_issue max_model_steps_per_issue min_free_disk_gi

@@ -7,6 +7,31 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 4.6.0 — 2026-12-17
+
+**Upgrade:**
+1. `bash "$HOME/scripts/dashboard-service.sh" restart`, then rebuild and republish the catalog page
+   ([catalog.md](docs/catalog.md) → Build and publish): `node scripts/catalog.mjs`, and when `page_changed`
+   publish `work/catalog/live.html` as a revision of `work/catalog/artifact.id` and write `page.hash`.
+   **New — Quality Inspector revisits its problems** ([autonomy.md](docs/autonomy.md) → Revisit the problems):
+   a problem that is no longer true is worse than one not found yet. The issues worklist carries
+   `problems_due[]` — a problem whose cause was repaired and not tested since, one found once and not looked
+   at since, one whose cause is not the product, one not looked at since the newest build or for a day — and
+   it wakes the hourly run on its own. The agent tests it again, or writes what it found:
+   `scripts/problems.mjs repaired|noted F-<k> --note …` (lines of `work/PROBLEMS-history.jsonl`).
+   **New — Repaired** ([dashboard-page.md](docs/dashboard-page.md) → Problems): a problem whose cause was
+   repaired after the newest result that shows it — the agent's `repaired`, or a blocker resolved since that
+   names a test of it, never for a product cause — is no longer *Still there* and not *To do*: it shows in
+   *In hand* as *Repaired, waits for a test*, with the repair, what its retest waits for, and the agent's newer
+   words; the next result that reaches its check decides. **New — What to do next** on a problem's page: one
+   step in plain words with its button (decide a proposal `M-<k>` first when one stops the test, create a bug
+   issue, repair the test, run the tests again …) and why the other buttons would not help yet. **New — In the
+   background**: a word in the header (*Working*, *<n> jobs wait*, *Idle*) opens what Quality Inspector does
+   now, the jobs asked on the page, what waits for a test or a person, and the next runs. **Plain words**: the
+   agent and the page explain instead of report — an id always with what it is, no internal terms, one next
+   step ([dashboard-page.md](docs/dashboard-page.md) → Writing on the page); one rule for every text a person reads — ASD-STE100 as the base, explaining on top, readability wins on a clash ([reporting.md](docs/reporting.md) → **Artifact text is simple and explaining**). The problem's page starts with a few lines — its state and the last test as proof, what is wrong, how it should be, who asked for it where and when — then one next step; the rest is folded. **I did it, check it** (`recheck F-<k>`): a person says the repair is done, and Quality Inspector verifies it and tests again. The page tells the truth of the newest result: *Passes now* only when it passes, *Fails for another reason*, *Not seen now*; every problem has a next step (a scenario's text too), and a repair that ran or a proposal that waits takes **Repair the test…** away on the check's page as well. A problem is revisited at once after a job about it ends (`acted`), and after six hours for a test or environment cause. Blockers read as a sentence with the hour of the next try, their raw cause under Details; *In the background* says when its data is from, shows only what is there, and says when a job did not start; a failed press says which one and that it may be done anyway; the report names where a quote stands. The agent's job results and blocker notices: two plain sentences and the one next step. A fresh review of the problem and check pages: each now says *Why* with how sure Quality Inspector is, who wrote the expected behaviour (or that it is not recorded), the expectation the check tested with the source's own words under it, the screenshot of the failure for every open problem with where to look in words, what happened so far (newest three events, no job numbers, a draft written counts), and under the next step what it involves and what happens after. When the product may do it on purpose, the state is *A person decides* with two buttons. A check's page leads with its problem's next step, its other buttons in the menu, and offers no repair while a proposal for it waits. The next step stands right under the state, in a tinted box. The agent revisits up to five problems a run (was three), and closes by itself a problem it proved was never true (`problems.mjs dismiss F-<k> false-positive --note <evidence>`): never a product defect, and a person's Open it again undoes it. New optional key
+   `max_problem_revisits_per_run` (`5`, 1–10); nothing to add to `work/CONFIG.md`.
+
 ## 4.5.1 — 2026-12-17
 
 **Upgrade:**

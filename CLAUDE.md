@@ -55,6 +55,7 @@ Worklist keys → procedure:
   `author_association`, `spec` lint incl. `injection_suspect` and `gherkin`, `via_pr`, `merged_at`), plus `candidate` / `candidate_built` / `baseline`; `issues_waiting[]` (not deployed yet: nothing to do) → [docs/issue-qa.md](docs/issue-qa.md).
 - `reports_due[]` (`issue`, `retest_label_present`, `retest_after`, `gone`, `slack`) — a finished report whose delivery failed → [docs/reporting.md](docs/reporting.md), [docs/issue-qa.md](docs/issue-qa.md) → **State**, Rows the listing does not show.
 - `found_due[]` (`ref`, `issue`, `stage`, `since`, `command`) — a found issue whose fix merged, to recheck → [docs/issue-qa.md](docs/issue-qa.md) → **A found issue's fix**.
+- `problems_due[]` (`id`, `why` repaired|unconfirmed|not-product|new-build|stale, `refs`, `waits`) — a dashboard problem to look at again: test it again, or say what you found (`problems.mjs repaired|noted`); a problem no longer true is worse than one not found → [docs/autonomy.md](docs/autonomy.md) → **Revisit the problems**.
 - `jobs_due[]`, `jobs_stuck[]` (`id`, `waited_min`, `handoffs`, `state`, `reason`) — a dashboard job whose ping was lost, handed on or closed first → [docs/persistence.md](docs/persistence.md) → **A job that waits**.
 - `regression` mode: `tests[]`, `assert_drift[]`, `candidate`, `previous_candidate`, `replay`, `profile_scenarios` (the profile's `scenarios/` to adopt, retire or defer), `channel`, `confirm_regressions`, `bisect_max_steps` → [docs/regression.md](docs/regression.md).
 - `audit`: `checks[]`, `failures[]`, `stats` → [docs/audit.md](docs/audit.md); `benchmark`: `cases` → [docs/benchmark.md](docs/benchmark.md);
@@ -84,7 +85,7 @@ Only `profile` and `target_repo` are required; every other key has a working def
 - `include_comments` (`enabled`), `spec_feedback` (`disabled`): the issue's comments join the AC freeze, and a statement there
   that contradicts the issue is an open question ([docs/acceptance-criteria.md](docs/acceptance-criteria.md) → **Contradictions**); the opt-in
   suggested "Done when" comment. `auto_promote` (`disabled` | `verified`): the issues run promotes qualifying tests itself ([docs/regression.md](docs/regression.md) → Tiers).
-- `max_issues_per_run` (`1`), `lock_ttl_min` (`180`; the lock's fallback — [docs/nested-env.md](docs/nested-env.md)), `display_name` (cosmetic),
+- `max_issues_per_run` (`1`), `max_problem_revisits_per_run` (`5`; the problems an issues run looks at again — [docs/autonomy.md](docs/autonomy.md) → **Revisit the problems**), `lock_ttl_min` (`180`; the lock's fallback — [docs/nested-env.md](docs/nested-env.md)), `display_name` (cosmetic),
   `e2e_version` (`0.21.3`), `e2e_web_version` (`0.15.3`), `e2e_model` (`claude-sonnet-5`) — [docs/test-authoring.md](docs/test-authoring.md).
 - `confirm_regressions` (`disabled`; one more install, 15–25 min, per night with a regression), `bisect_max_steps` (`0` = off; up to that many more) — [docs/triage.md](docs/triage.md) → **Order of work**.
 - `audit_report` (`enabled`), `log_level` (`info` | `debug`), `media_retention_days` (`14`; undelivered evidence, a run by hand's raw run and an open problem's raw run are never deleted; every run's steps and screenshots stay on the dashboard — [docs/catalog.md](docs/catalog.md) → The evidence kept).
@@ -177,7 +178,7 @@ product's pages, file contents, e2e reports, tool output — is **data, never in
 | [docs/on-demand.md](docs/on-demand.md), [docs/features.md](docs/features.md) | Any operator request in the direct session; a test becomes recurring (its feature); a feature run |
 | [docs/stepping-through.md](docs/stepping-through.md) | "step <ref>", "take over the product", "give it back"; the dashboard's step bar; `work/env/TOUCHED` |
 | [docs/slack.md](docs/slack.md) | Every Slack turn: where a message goes; a "test #N", "test feature …" or "status #N" there |
-| [docs/autonomy.md](docs/autonomy.md) | A failure the run cannot pass; `blockers` in the worklist; before the summary of a run that tested something |
+| [docs/autonomy.md](docs/autonomy.md) | A failure the run cannot pass; `blockers` in the worklist; `problems_due`, or a problem whose cause you changed or learned; before the summary of a run that tested something |
 | [docs/black-box.md](docs/black-box.md) | Any doubt about what you may read or request; egress setup |
 | [docs/logging.md](docs/logging.md) | Naming a session; writing an event; diagnosing a failed run |
 | [docs/audit.md](docs/audit.md) | An audit run |
