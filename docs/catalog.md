@@ -574,7 +574,8 @@ published once, and asks the server for everything it shows.
   minutes as the commands. `POST /api/jobs` — `{command, label?, item?}`, work for the model: a page
   command (not one `/api/act` does) the caller's role may give, recorded as `J-<n>` with the role, the
   button's label and the open item in `work/dashboard/jobs.jsonl` (`scripts/lib/jobs.mjs`; the same 20 in
-  10 minutes); its ping `do dashboard job J-<n>`, whose state `scripts/dashboard/jobs.mjs` writes
+  10 minutes); its ping `do dashboard job J-<n>` and `ping_conversation` `job.J-<n>`, the job's own platform
+session ([modules.md](modules.md) → From the dashboard), whose state `scripts/dashboard/jobs.mjs` writes
   ([on-demand.md](on-demand.md)); `GET /api/jobs` — the newest 80, each with its state, its end's text and
   when its ping last went (`sent`), whose as "you" or a role, never another's email; `POST /api/jobs/J-<n>/ping`
   — Send again: the ping of a job that still waits, for its presser or an admin, at most once a minute

@@ -418,10 +418,12 @@ new place is a page or a filter of these four tabs before it is a tab of its own
   - **A job for Quality Inspector** — run, repair, keep each night, a bug issue's draft and its opening,
     an upkeep decision, delete, a new test from an issue's number, a schedule on or off, Run now. The press
     sends it at once (`POST /api/jobs`): the server records `J-<n>` with who pressed and their role, and the
-    page sends its ping `do dashboard job J-<n>` ([on-demand.md](on-demand.md)). The page cannot know if
-    the ping came (the platform refuses it when no chat is open beside the page, and says so in its own
-    toast), so the toast never says *Sent*: it names the job, and says that a chat open beside the page
-    starts it now, else the next hourly run (**Send again** says the same); the
+    page sends its ping `do dashboard job J-<n>` ([on-demand.md](on-demand.md)) to the job's own platform
+    session (`sendPrompt(ping, {conversation: "job.J-<n>"})`; the server's `ping_conversation`), with a chat
+    beside the page or none ([modules.md](modules.md) → From the dashboard). The page cannot know if
+    the ping came (the platform can refuse it — a spend limit, an agent it cannot reach — and says so in
+    its own toast), so the toast never says *Sent*: it names the job, and says that Quality Inspector starts
+    it in a session of its own, else the next hourly run (**Send again** says the same, to the same session); the
     item shows it above its title — *Waiting for Quality Inspector*, *Quality Inspector works on it*, then
     *Done* or *Did not work* with Quality Inspector's two or three sentences, an hour after it ended — and
     the bell tells the person when it ends. The ping goes once and can be lost: a job that still waits two

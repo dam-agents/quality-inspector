@@ -7,6 +7,20 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 4.5.1 — 2026-12-17
+
+**Upgrade:**
+1. `bash "$HOME/scripts/dashboard-service.sh" restart`, then rebuild and republish the catalog page
+   ([catalog.md](docs/catalog.md) → Build and publish): `node scripts/catalog.mjs`, and when `page_changed`
+   publish `work/catalog/live.html` as a revision of `work/catalog/artifact.id` and write `page.hash`.
+   **Fix:** a job's button (Run, Repair, Open the issue, Run now …) with no chat beside the page got the
+   platform's "Open a chat before using this artifact's buttons." and the job waited for the hourly run.
+   A job's ping now goes to a platform session of its own (`job.J-<n>`), chat or no chat
+   ([modules.md](docs/modules.md) → From the dashboard). **Fix:** the viewer's handoff read only a frame of
+   one line before `Message: `, and the platform's frame has more lines, so no shared person's job was handed
+   on; it now reads the platform's frames as they come, the owner's own from a session of its own too
+   ([persistence.md](docs/persistence.md) → The viewer's handoff). No new configuration.
+
 ## 4.5.0 — 2026-12-16
 
 **Upgrade:**

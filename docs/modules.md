@@ -92,12 +92,15 @@ and their role from `work/dashboard/PEOPLE.md`, which an admin keeps on the dash
 schedules, the focus area, a blocker's retry and a live walk; **viewer** (anyone not in the roster) reads
 and asks questions. Work for the model is a job: `POST /api/jobs` checks the command against the page's
 own patterns and the role, records `J-<n>` with the role in `work/dashboard/jobs.jsonl`, and hands back
-the ping `do dashboard job J-<n>`, which the page sends (`platform.sendPrompt`). The owner's ping is their
-chat message (beside a scheduled run, handed off); a shared person's comes with the platform's frame
-`<viewer> sent this from a button on the interactive artifact "…"`: a channel turn, never direct
-(`lib/channel.sh`):
+the ping `do dashboard job J-<n>` with its conversation `job.J-<n>`, which the page sends
+(`platform.sendPrompt(ping, {conversation})`). The conversation gives the job a platform session of its
+own, with a chat beside the page or none: a ping without one reaches only a chat open beside the page,
+and the platform refuses it with no chat ("Open a chat before using this artifact's buttons."). That
+session's prompt comes with the platform's frame — a shared person's `<viewer> sent this from a button
+on the interactive artifact "…"`, the owner's own `Your owner sent this from a button on the interactive
+artifact "…" …, opened outside a chat` — and is a channel turn, never direct (`lib/channel.sh`):
 
-- `do dashboard job J-<n>` goes to a fresh session by the viewer's handoff ([persistence.md](persistence.md)
+- `do dashboard job J-<n>` (the owner's or a shared person's) goes to a fresh session by the viewer's handoff ([persistence.md](persistence.md)
   → **Handoff**): log `artifact_viewer_handoff`, hand it over, end. That session does it as
   `jobs.mjs` says the role may ([on-demand.md](on-demand.md) → "do dashboard job"), without asking again.
 - A `test this scenario: …` request runs in that turn ([scenarios.md](scenarios.md) → A request
