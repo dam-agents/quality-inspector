@@ -373,7 +373,7 @@ mode_issues() {
   # The problems to revisit (docs/autonomy.md → Revisit the problems; problems.mjs due): repaired and not
   # retested, found once and not looked at since, not the product's, not looked at since this build or for a
   # day. They wake the run: a problem that is no longer true is worse than one not found yet.
-  local probs='[]' pmax; pmax="$(reg max_problem_revisits_per_run)"; case "$pmax" in (''|*[!0-9]*) pmax=3;; esac
+  local probs='[]' pmax; pmax="$(reg max_problem_revisits_per_run)"; case "$pmax" in (''|*[!0-9]*) pmax=5;; esac
   if [ -f "$WORK/catalog/data.json" ]; then
     if [ -n "$(jq -r '.env // empty' <<<"$BLK")" ]; then log "the problems' revisits wait: the product does not install here"
     elif ! probs="$(WORK_DIR="$WORK" node "$SCRIPT_DIR/problems.mjs" due --candidate "$candidate" ${built:+--built "$built"} --max "$pmax" 2>/dev/null)" \

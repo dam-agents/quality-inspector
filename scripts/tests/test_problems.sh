@@ -112,6 +112,22 @@ process.stdout.write(JSON.stringify({ held: held?.key ?? null, again, reopened, 
 });')"
 assert "dismissals: an old key holds; a reopen takes it out; a new one is written by the fingerprint" '.held == "The upload | never ends|/upload"
   and .again.dismissed == false and .reopened.reopened == true and .after == 0 and .fresh.dismissed == true and .rows == ["developer"]' "$out"
+# The agent's dismissal: only a problem it proved was never true — false-positive, with its evidence, never a product cause.
+out="$(run '
+const runs = [{ type: "issue", ref: "#7", utc: "2026-10-01T00:00:00Z", analysis: { problems: [
+  { title: "A test step clicked the wrong tab", cause: "test", about: ["#7 AC-1"] }, { title: "The save fails", cause: "product", about: ["#7 AC-2"] }] } }];
+const file = W + "/PROBLEMS-agent.md", err = (f) => { try { f(); return null; } catch (e) { return e.message; } };
+const ids = P.problemsOf(runs, [], null).map((p) => [p.title, p.id]);
+const testId = ids.find(([t]) => t.startsWith("A test"))[1], prodId = ids.find(([t]) => t.startsWith("The save"))[1];
+const noNote = err(() => P.changeProblem(file, runs, "dismiss", testId, "false-positive", "2026-10-02T00:00:00Z", { by: "agent" }));
+const wrongWhy = err(() => P.changeProblem(file, runs, "dismiss", testId, "wont-fix", "2026-10-02T00:00:00Z", { by: "agent", note: "x" }));
+const product = err(() => P.changeProblem(file, runs, "dismiss", prodId, "false-positive", "2026-10-02T00:00:00Z", { by: "agent", note: "Passed when run again" }));
+const ok = P.changeProblem(file, runs, "dismiss", testId, "false-positive", "2026-10-02T00:00:00Z", { by: "agent", note: "Run again on the same build: it passed" });
+const rows = P.dismissedProblems(file).map((x) => [x.by, x.reason, x.note]);
+const hist = P.problemHistory(file).map((a) => [a.event, a.by]);
+process.stdout.write(JSON.stringify({ noNote: Boolean(noNote), wrongWhy: Boolean(wrongWhy), product: /only a person/.test(product || ""), ok: ok.dismissed, rows, hist }));')"
+assert "agent dismissal: false-positive with evidence only, never a product cause, in the history as the agent" '.noNote and .wrongWhy and .product and .ok == true
+  and .rows == [["agent","false-positive","Run again on the same build: it passed"]] and .hist[-1] == ["dismissed","agent"]' "$out"
 # A problem about a scenario's text: open while the judge's word stands (no test, status rejected); once a changed
 # text was accepted, by its checks as any problem (none yet: replaced); `scenario` names it. A run's `next` is a problem's only when the run has one problem.
 # A later run that says a told word in another way is a change. A dismissal and a reopen go to the history.

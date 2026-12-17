@@ -279,7 +279,7 @@ export function problemsOf(runs, items, ids, ctx = {}) {
 // was repaired, on the evidence its note names; `noted`: what it found out, shown on the page until a newer result.
 export const historyFile = (file) => join(dirname(file), 'PROBLEMS-history.jsonl');
 const ACTS = new Set(['dismissed', 'reopened', 'repaired', 'noted']);
-const HIST_BY = [...BY, 'agent'];
+const HIST_BY = [...new Set([...BY, 'agent'])];
 export function problemHistory(file) {
   return (read(historyFile(file)) ?? '').split('\n').filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return null; } })
     .filter((r) => r && typeof r.utc === 'string' && /^[0-9a-f]{16}$|\|/.test(String(r.key ?? '')) && ACTS.has(r.event))
@@ -307,6 +307,13 @@ export function changeProblem(file, runs, cmd, id, reason, now, { by = null, not
   if (reason != null && !REASONS.includes(reason)) throw new Error(`"${reason}" is not a reason (${REASONS.join(', ')})`);
   const p = problemIds(runs, ids).find((x) => x.id === id);
   if (!p) throw new Error(`${id} is not a problem the page shows`);
+  // The agent closes alone only a problem it proved was never true, with its evidence; a defect of the product
+  // is dismissed by a person only (docs/autonomy.md → Revisit the problems). A person's Open it again undoes it.
+  if (by === 'agent' && cmd === 'dismiss') {
+    if (reason !== 'false-positive') throw new Error('the agent dismisses only as false-positive');
+    if (!noteOf(note)) throw new Error('the agent dismisses only with a note: the evidence that it was never true');
+    if (p.cause === 'product') throw new Error(`${id} is a defect of the product: only a person dismisses it`);
+  }
   const rows = dismissedProblems(file).filter((x) => p.keys.includes(x.key));
   if (cmd === 'dismiss') {
     if (rows.length) return { id, title: p.title, dismissed: false, reason: 'already dismissed' };

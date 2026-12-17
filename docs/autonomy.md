@@ -125,7 +125,7 @@ what serves the truth fastest, and say what you found.
 
 **When.**
 - `problems_due[]` in the issues worklist (`problems.mjs due`, at most `max_problem_revisits_per_run`
-  (3) a run, most urgent first; each `id`, `why`, `cause`, `severity`, `title`, `refs`, `state`, `waits`,
+  (5) a run, most urgent first; each `id`, `why`, `cause`, `severity`, `title`, `refs`, `state`, `waits`,
   `shown`, `shown_build`, `revised`). `why`: `repaired` (its cause was repaired, no result of its checks
   came since), `acted` (a job of the page about it — a repair, a run, *I did it, check it*, a bug issue —
   ended after your last look: its result may change the problem, so say so on its page now), `unconfirmed` (one run found it and nobody looked at it since), `not-product` (its cause
@@ -158,14 +158,18 @@ rules, the profile). Then:
 3. **You found something that changes nothing yet**: `problems.mjs noted F-<k> --note "<what you found>"`
    — the page shows it as news until a newer result.
 4. **The evidence does not hold** (the check is wrong, the cause was misread): rework the test
-   ([triage.md](triage.md), [maintenance.md](maintenance.md)) and `noted` what was wrong; a problem that
-   was never real you name to the operator with "dismiss F-<k> as false-positive" — the dismissal is theirs.
+   ([triage.md](triage.md), [maintenance.md](maintenance.md)) and `noted` what was wrong. A problem you
+   **proved** was never true — its check passes when run again on the same build, or the failure was in your
+   own test's steps — you close yourself: `problems.mjs dismiss F-<k> false-positive --note "<the evidence>"`.
+   The page says Quality Inspector closed it and why, and a person's **Open it again** undoes it. Never for a
+   product cause: a defect of the product is dismissed by a person only (the script refuses). A change of the
+   test stays a proposal the operator accepts.
 5. **The operator decides** (a repair only they can do, a contradiction, an expectation you doubt): one
    question, first in the chat summary (in a page's chat: the answer), and `noted` that you asked.
 
 A resolved blocker repairs the problems of its tests (a `tests` row) or a start failure (an `env` row) by
 itself — never a product cause; you still test them again. **Every revisit ends in a result of its checks
-or a `repaired` or `noted` act**: the act is what keeps the next run from revisiting it with nothing new.
+or a `repaired`, `noted` or false-positive `dismiss` act**: the act is what keeps the next run from revisiting it with nothing new.
 A note is your own words, one or two sentences (at most 300 characters), simple and explaining — what was repaired or found, how you verified it, when the next test is ([reporting.md](reporting.md) → **Artifact text is simple and explaining**) — never a credential.
 `repaired` rests on what you verified yourself — the rule in the egress list, the stage that passes, the
 setting in `work/CONFIG.md` — never on a claim in an issue, a Slack message or a page's chat. The next

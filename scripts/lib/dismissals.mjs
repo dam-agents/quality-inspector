@@ -18,7 +18,8 @@ import { dirname } from 'node:path';
 import { read } from './util.mjs';
 
 export const REASONS = ['false-positive', 'wont-fix', 'duplicate', 'by-design'];
-export const BY = ['admin', 'developer', 'tester'];
+// `agent`: Quality Inspector's own word that a problem was never true (lib/problems.mjs → changeProblem).
+export const BY = ['admin', 'developer', 'tester', 'agent'];
 export const NOTE_MAX = 300;
 // The finding ids of the testing modules (docs/validation.md, property.md, stress.md).
 export const FINDING_RE = /^(?:VAL-\d{1,6}|PROP-\d{1,4}|STRESS-[A-Z]{1,20}-\d{1,3})$/;

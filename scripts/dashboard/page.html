@@ -2120,8 +2120,10 @@
   .qi-brief dt { color: var(--muted); font-size: var(--fs-meta); padding-top: 2px; } .qi-brief dd { margin: 0; }
   details.qi-psect { border-top: 1px solid var(--line); padding: 6px 0; margin: 0; } details.qi-psect > summary { font-size: var(--fs-body, 14px); }
   /* What to do next on a problem's page: one step, plainly, with its button. */
-  .qi-next { margin: 12px 0 16px; padding: 12px 16px; border-radius: var(--radius); border: 1px solid var(--line); border-left: 4px solid var(--accent); background: var(--panel); }
-  .qi-next h4 { margin: 0 0 4px; } .qi-next .qi-say { margin: 0 0 8px; } .qi-next .actions { display: flex; flex-wrap: wrap; gap: 8px; }
+  /* The next step is the one thing a reader must not miss: tinted, framed in the accent, right under the state. */
+  .qi-next { margin: 12px 0 16px; padding: 14px 16px; border-radius: var(--radius); border: 2px solid var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--panel)); box-shadow: 0 1px 3px color-mix(in srgb, var(--accent) 25%, transparent); }
+  .qi-next h4 { margin: 0 0 6px; color: var(--accent); font-size: 12px; letter-spacing: .06em; text-transform: uppercase; } .qi-next h4::before { content: "→ "; }
+  .qi-next .qi-say { font-size: 15px; } .qi-next .qi-say { margin: 0 0 8px; } .qi-next .actions { display: flex; flex-wrap: wrap; gap: 8px; }
   /* In the background (docs/dashboard-page.md → In the background): a word in the header, a panel under it. */
   details.bell.work > summary { width: auto; padding: 0 10px; gap: 8px; display: inline-flex; align-items: center; font-size: var(--fs-meta); }
   details.work .wdot { width: 8px; height: 8px; border-radius: 50%; background: var(--line); flex: none; }
@@ -4138,7 +4140,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   function probStatus(p, { actions, hand, sc }) {
     const L = probLatest(p), at = L ? `${esc(dayWord(L.r.utc))} ${esc(String(L.r.utc).slice(11, 16))}` : "", proof = L ? ` · ${runA(L.r, "see the run")}` : "";
     const b = L?.r?.build ? `, build ${buildA(L.r.build)}` : "";
-    if (p.dismissed) return statusBox("none", "Dismissed", "It is out of the open problems.", actions, `${esc(p.dismissed.by || "a person")}, ${esc(dayWord(p.dismissed.utc))}: ${esc((DISMISS_WHY.find(([r]) => r === p.dismissed.reason) || [, "no reason given"])[1].toLowerCase())}${p.dismissed.note ? ` · “${esc(p.dismissed.note)}”` : ""}`);
+    if (p.dismissed) return statusBox("none", "Dismissed", p.dismissed.by === "agent" ? "Quality Inspector proved it was never true. Open it again from the menu if you disagree." : "It is out of the open problems.", actions, `${esc(p.dismissed.by === "agent" ? "Quality Inspector" : p.dismissed.by || "a person")}, ${esc(dayWord(p.dismissed.utc))}: ${esc((DISMISS_WHY.find(([r]) => r === p.dismissed.reason) || [, "no reason given"])[1].toLowerCase())}${p.dismissed.note ? ` · “${esc(p.dismissed.note)}”` : ""}`);
     if (p.repaired) return statusBox("look", "Repaired", "Its cause was repaired after the last test that showed it. A new test decides.", actions, `${esc(onDay(p.repair?.utc))}: ${esc(twoSent(sentence(p.repair?.note || "its cause was repaired")))} Not tested since.`);
     if (!p.open) { const g = probGone(p, L); return statusBox(g.o, g.word, g.tip, actions, L ? `Last test ${at}${b}: ${esc(verdictOf(L.e.value)[0].toLowerCase())}${g.other ? ` · now ${probA(g.other)}` : ""}${proof}` : "Not seen in the newest run of its kind."); }
     const [o, w] = sc ? ["blocked", "The scenario's text needs a change"] : probDecide(p) ? ["look", "A person decides"] : p.cause === "product" ? (hand ? ["look", "With the developers"] : ["fail", "Broken"])
@@ -4266,7 +4268,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
       return b ? `<details class="qi-fold qi-psect"${open ? " open" : ""}><summary>${esc(title)}</summary>${b}</details>` : ""; };
     const showWalk = p.open && !p.repaired;
     return head(p.title, p.id, [`${esc(CAUSE_CHIP[p.cause] || "Cause not known")}`, ...iss.map((n) => `Issue ${issueA(n)}`)].join(" · "))
-      + status + brief + nextBox + news
+      + status + nextBox + brief + news
       + (sc ? sect("Evidence", evidence) : "")
       + (showWalk ? walk : "")
       + bugSect(bugRefs)

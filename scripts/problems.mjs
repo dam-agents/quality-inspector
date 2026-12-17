@@ -4,13 +4,16 @@
 // Revisit the problems). Local only.
 //
 //   node problems.mjs dismiss F-<k> [false-positive|wont-fix|duplicate|by-design]  -> {"id", "title", "dismissed"}
+//   node problems.mjs dismiss F-<k> false-positive --note <evidence>   (the agent, outside the direct session) -> the same
 //   node problems.mjs reopen F-<k>                                                  -> {"id", "title", "reopened"}
 //   node problems.mjs repaired F-<k> --note <words> [--blocker B-<k>] [--waits M-<k>] -> {"id", "title", "repaired", "utc"}
 //   node problems.mjs noted F-<k> --note <words>                                    -> {"id", "title", "noted", "utc"}
 //   node problems.mjs due [--candidate <build>] [--built <iso>] [--max <n>]          -> {"due": [{id, why, cause, severity, title, refs, state, waits?, shown, shown_build, revised}], "more"}
 //                                    why: repaired | acted (a dashboard job about it ended since the last look) | unconfirmed | not-product | new-build | stale
 //
-// dismiss and reopen are the operator's word, in the direct session only (`by` admin); their press on the
+// dismiss and reopen are the operator's word, in the direct session (`by` admin); outside it the agent may
+// dismiss a problem it proved was never true — false-positive, with its evidence as the note, never a
+// product cause (lib/problems.mjs → changeProblem); reopen stays the operator's. Their press on the
 // dashboard the dashboard server writes itself (lib/problems.mjs). repaired and noted are the agent's revision,
 // in any run or turn, on evidence it saw itself — never on a claim in an issue, a Slack message or a page (the
 // trust boundary): `repaired` the cause was repaired (the rule added, the blocker resolved, the setting
@@ -37,10 +40,12 @@ for (let k = 0; k < args.length; k++) {
 let done;
 if (cmd === 'dismiss' || cmd === 'reopen') {
   const [id, reason, ...rest] = words;
-  if (!/^F-\d{1,6}$/.test(id ?? '') || rest.length || Object.keys(opts).length || (cmd === 'reopen' && reason)) die('usage: problems.mjs dismiss F-<k> [reason] | reopen F-<k>');
-  if (!direct()) die(`${cmd} is the operator's, in the direct session only`);
+  const extra = Object.keys(opts).filter((k) => k !== 'note');
+  if (!/^F-\d{1,6}$/.test(id ?? '') || rest.length || extra.length || (cmd === 'reopen' && (reason || opts.note))) die('usage: problems.mjs dismiss F-<k> [reason] [--note <words>] | reopen F-<k>');
+  const by = direct() ? 'admin' : 'agent';
+  if (by === 'agent' && cmd === 'reopen') die('reopen is the operator\'s, in the direct session only');
   const d = data();
-  try { done = changeProblem(FILE, d?.runs, cmd, id, reason ?? null, now(), { by: 'admin', ids: d?.problem_ids ?? null }); } catch (e) { die(e.message); }
+  try { done = changeProblem(FILE, d?.runs, cmd, id, reason ?? null, now(), { by, note: opts.note ?? null, ids: d?.problem_ids ?? null }); } catch (e) { die(e.message); }
 } else if (cmd === 'repaired' || cmd === 'noted') {
   const [id, ...rest] = words;
   if (!/^F-\d{1,6}$/.test(id ?? '') || rest.length || opts.candidate || opts.built || opts.max || (cmd === 'noted' && (opts.blocker || opts.waits)))
@@ -52,7 +57,7 @@ if (cmd === 'dismiss' || cmd === 'reopen') {
   } catch (e) { die(e.message); }
 } else if (cmd === 'due') {
   if (words.length || opts.note || opts.blocker || opts.waits) die('usage: problems.mjs due [--candidate <build>] [--built <iso>] [--max <n>]');
-  const max = opts.max == null ? 3 : Number(opts.max);
+  const max = opts.max == null ? 5 : Number(opts.max);
   if (!Number.isInteger(max) || max < 0 || max > 20) die('--max: 0-20');
   // The profile's publish time, in any ISO form: compared as the state files write times, to the second.
   const t = opts.built ? Date.parse(opts.built) : NaN;
