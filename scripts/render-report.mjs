@@ -19,7 +19,7 @@
 // go to an issue (docs/security.md). With "mode": "scenario" it is one scenario
 // (docs/scenarios.md): tests tagged scenario-<k> (a profile scenario P-<slug>: profile-<slug>),
 // the request as received — "request_file", a file under work/scenarios/ read verbatim — next
-// to the criteria the agent froze from it, the judge's reading per criterion, and comment.md
+// to the criteria the agent froze for it (each from its source), the judge's reading per criterion, and comment.md
 // as the channel reply. Nothing else is read, except the previous build's
 // screenshots an AC names as "before_shot", the new map's screenshots a context.signals
 // item names as "shot", and the screenshot a "noticed" item names as "shot". With
@@ -641,7 +641,7 @@ ${analysisHtml}
 <p class="dim">The agent tested each step of the scenario on the build. When a failure occurred again on a second run, the agent also ran the test on the last release. A failure only on the build is a <b>regression</b>. A failure on both is <b>failed</b>. An independent judge examined the evidence of each criterion. You can examine the videos and screenshots to check the result.</p>
 ${analysisHtml}
 <table><thead><tr><th>AC</th><th>Criterion</th><th>Build</th><th>Last release</th><th>Verdict</th></tr></thead><tbody>${summaryRows}</tbody></table>
-${(() => { const t = requestText(); return t == null ? '' : `<details class="request" open><summary><b>The request, verbatim</b> — the agent froze the criteria below from these words</summary><pre>${esc(t)}</pre></details>`; })()}`
+${(() => { const t = requestText(); return t == null ? '' : `<details class="request" open><summary><b>The request, verbatim</b> — it names the flow to test; each criterion takes its expected outcome from the source its criteria file names</summary><pre>${esc(t)}</pre></details>`; })()}`
 : `<div class="hero"><h1>#${esc(v.issue)} — ${esc(v.title)}</h1>${badge(v.verdict)}</div>
 <p class="meta">candidate <code>${esc(v.candidate ?? '–')}</code> · baseline <code>${esc(v.baseline ?? '–')}</code> · criteria <code>ac=${esc(v.ac_hash)}</code> (source: ${esc(v.criteria_source ?? 'done-when')}) · ${esc(coverage)} · ${esc(v.generated_utc ?? '')}</p>
 <p class="dim">The agent tested each criterion on the candidate build and on the baseline release. <b>Verified</b> means that the test fails on the baseline and passes on the candidate. You can examine the videos and screenshots to check the result.</p>

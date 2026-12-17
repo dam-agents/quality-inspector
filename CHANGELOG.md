@@ -7,6 +7,35 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 4.5.0 — 2026-12-16
+
+**Upgrade:**
+1. `bash "$HOME/scripts/dashboard-service.sh" restart`, then rebuild and republish the catalog page
+   ([catalog.md](docs/catalog.md) → Build and publish): `node scripts/catalog.mjs`, and when `page_changed`
+   publish `work/catalog/live.html` as a revision of `work/catalog/artifact.id` and write `page.hash`.
+   **New — where a problem's expectation comes from** ([dashboard-page.md](docs/dashboard-page.md) → Problems):
+   a problem's page reads Evidence, Recommended fix, What happened, **Where the expectation comes from**,
+   Assessment, What may change it. The new section shows, for each check, what states the expected
+   behaviour and who wrote it — the issue's quote, author, implementers, opening and freeze time; a
+   scenario's basis and the author of the issue it names; or that a person's request is the only source.
+   **Behaviour change:** the rule that kept a scenario's request and its requester off the page is gone
+   ([catalog.md](docs/catalog.md) → Content): who asked and what they asked are no secret. The request as
+   received reaches the page (`spec_texts`, folded); a text with a credential or a token is left out on its
+   own. The builder no longer drops the agent's own text that names a requester or repeats a request: a
+   run's `analysis`, a result's `explanation` and `note`, a run's `trigger` (`who`, `why`), a knowledge
+   rule's `statement`, `why` and `quote`, a blocker's signature, a maintenance proposal's basis. No new
+   configuration.
+2. Nothing to run. **Behaviour change — a scenario's expected outcome comes from a source**
+   ([acceptance-criteria.md](docs/acceptance-criteria.md) → A scenario's sources): the request names the flow
+   to test. Before the agent drafts a scenario's criteria, it searches the knowledge register, the target's
+   issues, the profile and the operator's recorded word. Each criterion has `quote:` and `from:` (`issue #<n>`,
+   `profile`, `operator <date>`, `request`, or a discovery basis). The request is the source only where none
+   of them states the outcome, and the reply says so. The judge checks each quote against the saved issue
+   text (`work/scenarios/S-<k>/sources/`). A knowledge rule of a scenario's criterion takes its source and
+   quote from `from:`, and `knowledge.mjs learn --source S-<k>` now takes `--quote-file`. The policy hook
+   allows the read `github.sh issues-all` in a channel turn (rule `channel-write`). Criteria frozen before stay
+   as they are.
+
 ## 4.4.1 — 2026-12-15
 
 **Upgrade:**

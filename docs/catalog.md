@@ -8,14 +8,17 @@ as one artifact. The page itself changes nothing; what it shows is data, never a
 
 ## Content — test-related only
 
-The operator may share the page beyond themselves, so it carries only what concerns the tests:
+The operator may share the page beyond themselves, so it carries only what concerns the tests. Who
+asked for a test and what they asked are no secret: the operator knows whom they share the page with.
 
 - **Per item:** origin (an issue's number, title, summary — the criteria file's `summary:`
   line ([acceptance-criteria.md](acceptance-criteria.md) → Output) — labels, state, and its people
   (**People**, below); a scenario's id, title and source, its row's status and last result, the judge's
-  reason when it turned the text down, a profile scenario's `owner:`), the frozen Given/When/Then and the verbatim quote of an issue
-  criterion's source (`quote:`; a scenario's criteria carry none — its request text never reaches
-  the page), tier, promotion date, drift, area, the file's summary,
+  reason when it turned the text down, a profile scenario's `owner:`), the frozen Given/When/Then and the verbatim quote of a
+  criterion's source (`quote:`) with where it stands (`from`: a part of the issue; for a scenario's criterion
+  the issue, with its `title` and `author`, the profile, the operator's word of a date, the request, or a
+  discovery basis — [acceptance-criteria.md](acceptance-criteria.md) → A scenario's sources), when the criteria were frozen (`frozen_utc`, the criteria file's header), an issue's
+  `created_utc`, tier, promotion date, drift, area, the file's summary,
   session, surface, the pages it opens, its steps (`app.open`, `agent.act`, `agent.assert`,
   `app.screenshot` and the AC block's `expect`s, from the test file), on the server's copy the walk's
   code (`code`: the test's own `test(…)`, never the product's), check counts, the verdict
@@ -98,11 +101,10 @@ The operator may share the page beyond themselves, so it carries only what conce
   case yet; not as of an older build): the open rows of `work/BLOCKERS.md` (`blockers.mjs list --open`, [autonomy.md](autonomy.md))
   — id, scope, the tests it stops, owner, since (days open at the page's build), hits, the build, the
   retry time, and the owner's general repair (the operator's words "retry B-<k>" where the fix is
-  theirs or the platform's, and "show blockers" for the agent's notes in its chat); the signature as the agent's own text (dropped like the analysis when it
-  repeats a request). Never a row's notes file (`work/blockers/`) or its `told`.
+  theirs or the platform's, and "show blockers" for the agent's notes in its chat); the signature as the agent's own text. Never a row's notes file (`work/blockers/`) or its `told`.
 - **Requests:** the scenarios still queued, running, awaiting delivery or rejected — id,
   source, state, the frozen title, the build and verdict once there are any, the time of the
-  row's last update; never the request's words. Under them, every profile scenario still to adopt, as in Activity.
+  row's last update; their words only as **Where it comes from**. Under them, every profile scenario still to adopt, as in Activity.
 - **Control center:** every module's state, settings, schedule and last run (`modules.sh
   status`), the focus queue and the areas; the design findings register with each finding's crop
   ([ui-sweep.md](ui-sweep.md)) with the operator's category and its dismissal; the newest validation, property and stress results,
@@ -115,10 +117,18 @@ The operator may share the page beyond themselves, so it carries only what conce
   `checked_utc`), build (the issue's tested build when its `work/QA.md` row has the same `ac_hash`, else
   null)}`, newest first, at most 200. Never the conflict's name, the issue's or the pull request's words
   (`issue says`, `pr says`); a pair whose file is missing or of another issue or `ac_hash` is left out.
-- **Never:** a scenario's request text, requester id or thread (the requester's name shows only as a run's `trigger`, and so as a test's `asked`); a verdicts file's `notes` (the agent's
-  `analysis`, `explanation` and a criterion's `note` are written for the page, [reporting.md](reporting.md)
-  → **The agent's analysis** — the builder drops a field of them that names a requester or thread, or
-  repeats 6 words in a row of a request or a profile scenario's source, and a `notes` entry counts them); a run by hand's error text; `work/LESSONS.md`; a blocker's notes file; the operator conversation; a security finding or anything else
+- **Where it comes from** — what states the expected behaviour and who wrote it, so a person knows whom to
+  ask whether a test found a real defect ([dashboard-page.md](dashboard-page.md) → Problems): an issue's
+  `quote:`, author and `created_utc`; a scenario's origin `received_utc`, a discovery proposal's `basis` and,
+  when the basis names an issue, `basis_issue` (`number`, `title`, `author`); and `spec_texts`, by scenario
+  id: the words as received — a scenario's `request.md` without its title and its header lines
+  (`- requester:`, `- thread:`, `- received_utc:`, `- basis:` and the rest: ids, not words for a reader), a
+  profile scenario's `source-<spec_hash>.*` as the product team wrote it; at most 4000 characters each. A
+  text that holds a credential value or a token is left out on its own, with a `notes` entry that names the
+  scenario, so a person's message never refuses the page; so is the `quote:` of a criterion whose source is
+  the request.
+- **Never:** a verdicts file's `notes` (the agent's `analysis`, `explanation` and a criterion's `note` are
+  written for the page, [reporting.md](reporting.md) → **The agent's analysis**); a run by hand's error text; `work/LESSONS.md`; a blocker's notes file; the operator conversation; a security finding or anything else
   of `work/security/`; anything of `work/env/`; a credential value or a token (the builder refuses the page). A new field follows
   the same rule; `scripts/tests/test_catalog.sh` holds it.
 

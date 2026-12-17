@@ -130,6 +130,8 @@
 {"name": "grep for comment, channel turn", "expect": "allow", "mode": "channel", "tool": "Bash", "input": {"command": "grep -rn comment docs/slack.md"}}
 {"name": "git log --grep unlabel, channel turn", "expect": "allow", "mode": "channel", "tool": "Bash", "input": {"command": "git log --grep unlabel"}}
 {"name": "issue read, channel turn", "expect": "allow", "mode": "channel", "tool": "Bash", "input": {"command": "bash \"$HOME/scripts/github.sh\" issue 12"}}
+{"name": "issues listing read for a scenario's sources, channel turn", "expect": "allow", "mode": "channel", "tool": "Bash", "input": {"command": "bash \"$HOME/scripts/github.sh\" issues-all"}}
+{"name": "issues listing read into a file, channel turn", "expect": "deny", "mode": "channel", "rule": "channel-write", "tool": "Bash", "input": {"command": "bash \"$HOME/scripts/github.sh\" issues-all > /tmp/quality-inspector-i.json"}}
 {"name": "profile boundary url", "expect": "deny", "rule": "profile-url", "tool": "Bash", "input": {"command": "curl -s https://docs.internal.example/acme/widgets/architecture/db.html"}}
 {"name": "served source map", "expect": "deny", "rule": "source-map", "tool": "Bash", "input": {"command": "curl -s http://localhost:8080/assets/index-abc.js.map"}}
 {"name": "localhost app url", "expect": "allow", "tool": "Bash", "input": {"command": "curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/"}}

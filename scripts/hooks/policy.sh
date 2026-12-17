@@ -56,6 +56,8 @@
 #   channel-write    Bash (channel turn)   a command naming github.sh, comment or unlabel in any spelling
 #                                          bash reads literally (quotes, escapes, $"…", globs, braces,
 #                                          heredoc bodies) — unless it is one plain `github.sh <sub> <args>`
+#                                          (a read: whoami|check|list|issues-all|issue|comments — a
+#                                          scenario's sources, docs/acceptance-criteria.md)
 #                                          (`comment|unlabel`: the delivery of a Slack-ordered "test #N",
 #                                          docs/slack.md: <n> written out, while RUN_MODE.d/<session> is
 #                                          `slack <ISO> - <n> <session>` (precheck.sh slack <n>; <session>
@@ -342,7 +344,7 @@ check_simple() { # <one simple command>
 # program that builds one — the limit docs/slack.md states.
 RE_CH_W='([^][:space:];&|<>(){}$`!\\"'"'"'*?]|"[^"$`\\]*"|'"'"'[^'"'"']*'"'"')+'
 RE_CH_RW='([^][:space:];&|<>(){}$`!\\"'"'"']|"[^"$`\\]*"|'"'"'[^'"'"']*'"'"')+'
-RE_GH_PLAIN='^[ 	]*(bash[ 	]+)?("?(\$HOME|\$\{HOME\}|/home/agent)/scripts/github\.sh"?|~/scripts/github\.sh)[ 	]+(whoami|check|list|issue|comments|comment|unlabel)(([ 	]+'"$RE_CH_W"')*)([ 	]+2>&1)?[ 	]*$'
+RE_GH_PLAIN='^[ 	]*(bash[ 	]+)?("?(\$HOME|\$\{HOME\}|/home/agent)/scripts/github\.sh"?|~/scripts/github\.sh)[ 	]+(whoami|check|list|issues-all|issue|comments|comment|unlabel)(([ 	]+'"$RE_CH_W"')*)([ 	]+2>&1)?[ 	]*$'
 RE_RO_CMD='^[ 	]*(grep|egrep|fgrep|rg|cat|head|tail|wc|ls|git[ 	]+(log|grep|show|diff))([ 	]+'"$RE_CH_RW"')*'
 RE_RO_PLAIN="$RE_RO_CMD"'[ 	]*$'
 RE_RO_RUNS='[ 	](--pre|--hostname|--op|--ou|-[^- 	][^ 	]*O|-O)'

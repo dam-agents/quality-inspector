@@ -136,6 +136,16 @@ const EXPECTED = { 'issue-108/AC-2': 'A message says the file is too large, and 
 const whyOf = (v, ref) => (typeof WHY[v] === 'object' ? WHY[v][ref] : WHY[v]) || null;
 
 const items = [];
+// Where each scenario's criterion takes its expected outcome from (docs/acceptance-criteria.md → A scenario's
+// sources): an issue and its author, the operator's word, a screen, or only the request.
+const CRIT_FROM = {
+  'S-3': [{ kind: 'ui', what: '/ — "Get started"' }, 'Get started'],
+  'S-5': [{ kind: 'request' }, 'the name is cut with “…” and the full name shows on hover'],
+  'S-6': [{ kind: 'operator', date: '2026-11-30' }, 'When two people move one task, the last move wins and both boards show it.'],
+  'S-8': [{ kind: 'request' }, 'a file with accents in its name uploads and keeps its name'],
+  'S-9': [{ kind: 'issue', issue: 117, title: 'Inbox loading state', author: 'petr-pm' }, 'the inbox shows a loading state while the messages load'],
+  'S-10': [{ kind: 'issue', issue: 112, title: 'Member invitations', author: 'ann-writes' }, 'A member without access to reports sees the no-access page'],
+};
 const addItem = (o, ac, k, page, tierHint) => {
   const ref = `${o.ref} AC-${k}`;
   const story = STORIES[ref] ?? ['verified'];
@@ -151,7 +161,7 @@ const addItem = (o, ac, k, page, tierHint) => {
   const key = `${o.kind === 'issue' ? `issue-${o.number}` : o.kind === 'scenario' ? `scenario-${o.ref.slice(2)}` : o.ref.toLowerCase()}/AC-${k}`;
   items.push({
     key, file: `tests/${key.split('/')[0]}.e2e.ts`, origin: o, id: `AC-${k}`, kind: 'criterion', name: ac[0], goal: null,
-    quote: ac[4], from: o.kind === 'issue' ? (k === 2 ? { kind: 'comment', date: '2026-11-20' } : { kind: 'done-when' }) : null, given: ac[1], when: ac[2], then: ac[3], surface: 'ui', testable: story[0] !== 'not-testable',
+    quote: ac[4] ?? CRIT_FROM[o.ref]?.[1] ?? null, from: o.kind === 'issue' ? (k === 2 ? { kind: 'comment', date: '2026-11-20' } : { kind: 'done-when' }) : CRIT_FROM[o.ref]?.[0] ?? null, given: ac[1], when: ac[2], then: ac[3], surface: 'ui', testable: story[0] !== 'not-testable',
     tier, promoted_utc: tier === 'regression' ? history[1]?.utc ?? null : null, drift: story.at(-1) === 'drift', area: o.area,
     summary: null, session: 'owner', pages: [page], steps: [{ kind: 'open', text: page.replace(':id', '12') }, { kind: 'act', text: ac[2] }], checks: { expects: 1, agent_asserts: 0 },
     verdict: history.at(-1) ?? null, history, heals: [], flaky: [], duration_ms: [], still: null, marked: null, mark_saw: null,
@@ -159,11 +169,23 @@ const addItem = (o, ac, k, page, tierHint) => {
   });
 };
 for (const [number, title, area, page, acs] of ISSUES) {
-  const o = { kind: 'issue', ref: `#${number}`, number, title, summary: null, labels: [`area:${area}`], state: number >= 129 ? 'open' : 'closed', area };
+  // Where its criteria come from (docs/dashboard-page.md → Problems → Where the expectation comes from).
+  const o = { kind: 'issue', ref: `#${number}`, number, title, summary: null, labels: [`area:${area}`], state: number >= 129 ? 'open' : 'closed', area,
+    author: ['ann-writes', 'petr-pm', 'eva-design'][number % 3], created_utc: iso((40 - (number - 100)) * DAY), frozen_utc: iso((14 - (number - 100) / 3) * DAY) };
   acs.forEach((ac, j) => addItem(o, ac, j + 1, page));
 }
-for (const [n, title, area, page, ac] of SCENARIOS) addItem({ kind: 'scenario', ref: `S-${n}`, number: n, title, summary: null, labels: [], state: null, area }, ac, 1, page);
-addItem({ kind: 'scenario', ref: 'P-sign-in', number: null, title: 'The owner signs in', summary: null, labels: [], state: null, area: 'sign-in' },
+// Where each scenario comes from: a person's Slack message, the operator, or a discovery proposal with its basis.
+const SCEN_FROM = { 3: ['discovery', 'ui: / — "Get started"'], 5: ['slack', null], 6: ['operator', null], 8: ['dashboard', null], 9: ['discovery', 'issue #117: "Done when: the inbox shows a loading state while the messages load"'], 10: ['slack', 'issue #112: "Done when: a member without access to reports sees the no-access page"'] };
+const specTexts = {
+  'S-5': 'Can you check that a really long project name does not break the board? Ours has 120 characters and the header looks odd.\n\nGiven a project with a 120-character name\nWhen a member opens its board\nThen the name stays readable and the columns stay where they are',
+  'S-10': 'Please test that a member without access who opens the reports sees the no-access page, and not an empty report. They get there by Settings → Reports.',
+  'S-3': 'Given a member who signed in the first time\nWhen they open the home page\nThen the page shows “Welcome” and the first task\n\n## Basis\n\nui: / — "Get started". The control\'s label promises the first steps of a new member.',
+  'S-9': 'Given a slow network\nWhen a member opens the inbox\nThen a loading state shows, then the messages\n\n## Basis\n\nissue #117: "Done when: the inbox shows a loading state while the messages load"',
+  'P-sign-in': '# The owner signs in\nowner: Petr Svoboda\n\nGiven the sign-in page\nWhen the owner signs in\nThen the home page shows “Good morning”',
+};
+for (const [n, title, area, page, ac] of SCENARIOS) addItem({ kind: 'scenario', ref: `S-${n}`, number: n, title, summary: null, labels: [], state: null, area,
+  source: SCEN_FROM[n]?.[0] ?? 'slack', basis: SCEN_FROM[n]?.[1] ?? null, basis_issue: n === 9 ? { number: 117, title: 'Inbox loading state', author: 'petr-pm' } : n === 10 ? { number: 112, title: 'Member invitations', author: 'ann-writes' } : null, received_utc: iso((12 + n) * DAY), frozen_utc: iso((12 + n) * DAY - 20 * 60e3) }, ac, 1, page);
+addItem({ kind: 'scenario', ref: 'P-sign-in', number: null, title: 'The owner signs in', summary: null, labels: [], state: null, area: 'sign-in', source: 'profile', file: 'scenarios/sign-in.md', owner: 'Petr Svoboda', frozen_utc: iso(20 * DAY) },
   ['The home page shows after sign-in', 'the sign-in page', 'the owner signs in', 'the home page shows “Good morning”', null], 1, '/sign-in', 'regression');
 // A product scenario whose text the judge turned down (docs/scenarios.md → Adopt step 3): its criteria, no test.
 {
@@ -365,7 +387,7 @@ for (const i of items.filter((x) => x.file)) {
 }
 const data = {
   schema: 'qi-catalog/v1', code, agent: 2, product: 'Tasklane', target: 'acme/tasklane', issue_url: 'https://github.com/acme/tasklane/issues/{n}',
-  builds: BUILDS, collections: [], features: [], maintenance: [], blockers: [], items, pages, uncovered_nav: [], nights: [], runs,
+  builds: BUILDS, collections: [], features: [], maintenance: [], blockers: [], items, spec_texts: specTexts, pages, uncovered_nav: [], nights: [], runs,
   modules: {}, design: [], findings: [], activity: {}, areas: [], found: [], drafts: [], issue_labels: { found: 'qa:found', fix: 'fix:architect' }, interactive: true, images, videos, generated_utc: iso(0),
 };
 // A failing test's still with the error marked; one bug issue opened, one draft waiting (skills/create-issue).

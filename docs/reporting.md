@@ -119,7 +119,7 @@ never from what a text claims:
   name `work/OPERATOR.md` gives; for `schedule` the schedule's name (`work/schedules.json`); for
   `discovery` the person who accepted the proposal, else `null`. For `github` `null`: the issue's events are not read
   ([black-box.md](black-box.md)), so GitHub does not say who added the label.
-- `why`, one line in your own words, never the request's: what made the run due — the
+- `why`, one line in your own words: what made the run due — the
   worklist's `kind` (`first` "label qa:ready on #42", `retest` "label qa:retest on #42",
   `ac_changed` "the criteria of #42 changed", `takeover` "took over the stopped run of #42", `rerun`
   "#42 again on <candidate>: <the entry's why>"), "test
@@ -127,8 +127,7 @@ never from what a text claims:
 - A takeover keeps the `trigger` of the run it takes over. A run by hand passes it to
   `rerun.mjs` and `features.mjs record` as `--trigger <path>`: one JSON object in the call's own
   `mktemp /tmp/quality-inspector-trigger.XXXXXX`, written with a file tool, never by the shell
-  (`lib/trigger.mjs`). The page shows the name (the operator's choice: whoever sees the page sees
-  who asked); never the Slack user id, the thread or the request's words.
+  (`lib/trigger.mjs`). The page shows the name, not an id: a name tells a reader whom to ask.
 
 **The mark — `mark`.** A screenshot must show the problem, not only the page. A failed check of
 a test marks itself: a red frame on the still `<id>: the failing check`
@@ -239,7 +238,9 @@ first thing the report and the dashboard show. The badges and the counts say *wh
 
 **Evidence → Assessment → Recommended fix.** Every surface that shows a problem or a result that is
 not a pass — the report, the issue comment, the dashboard, a found issue, a Slack answer, the night's
-summary — shows it in three parts, in this order, with these headings:
+summary — shows it in three parts, in this order, with these headings (the dashboard's problem page
+alone puts **Recommended fix** right after **Evidence**, and **Assessment** after its walk and its source —
+[dashboard-page.md](dashboard-page.md) → Problems):
 
 1. **Evidence** — the facts, taken from the runs and the frozen criterion, never reworded: the
    `quote` and Then, `expected` and `wrong`, `error_at_check` or the error text, the failing step and
@@ -252,8 +253,7 @@ summary — shows it in three parts, in this order, with these headings:
 A `test`, `environment` or unknown cause is never shown as a product defect.
 
 Write it last, from the final verdicts, in ASD-STE100 (below). It goes on the dashboard, which the
-operator may share: never a credential (the builder refuses the page), a scenario's request words or
-its requester (the builder drops that field), a security finding, the operator conversation or
+operator may share: never a credential (the builder refuses the page), a security finding, the operator conversation or
 `work/LESSONS.md`.
 
 **Artifact text is ASD-STE100** (Simplified Technical English). Every sentence a reader sees in an

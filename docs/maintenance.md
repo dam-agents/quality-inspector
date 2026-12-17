@@ -19,8 +19,7 @@ Written only through `node "$HOME/scripts/maintenance.mjs" …` (its header list
 one **open** row per (test, kind) — opening it again updates its build, basis and proposal (a predicted kind keeps its basis, below);
 a `kept` row of the same test, kind and basis opens nothing (**A kept proposal** below). The
 `basis` is a short evidence pointer (a UI-map change, `#<n>` and its quoted sentence, a build),
-at most 160 characters — never a triage explanation (the night's entry carries that), a request's words
-or a credential.
+at most 160 characters — never a triage explanation (the night's entry carries that) or a credential.
 
 **Words never go on a command line** — a basis here, a query, name or alias in
 [features.md](features.md): it may quote an issue or a person, and a quote would end a shell
