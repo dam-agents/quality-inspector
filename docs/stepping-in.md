@@ -91,7 +91,7 @@ run: the entry stays `blocked`, with what you tried. There is no other limit.
 - **The entry** of each test that went on after the step-in gets `intervened`
   ([reporting.md](reporting.md) → Verdicts file): `{"kind": "setup" | "flow", "at": <the step number
   that stopped>, "saw": "<what the screen showed, one sentence>", "did": "<what you did, one sentence>"}`,
-  in ASD-STE100. The run's `analysis` names each step-in.
+  simple and explaining. The run's `analysis` names each step-in.
 - **The result.** A `setup` step-in and the unchanged re-run decide as always. A `flow` step-in ran a
   test the operator has not accepted: its pass is never `verified` (an issue run: `inconclusive`, the
   note says the test passes with the step; a night: `needs-review`, `cause` `test`). Its fail inside the

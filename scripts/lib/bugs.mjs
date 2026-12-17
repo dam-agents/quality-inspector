@@ -49,7 +49,7 @@ function tells(from, to) {
   if (closed(from)) return true; // reopened
   return to === 'fix-merged' || to === 'fix-open' || (to === 'assigned' && from === 'open');
 }
-// The words of an event (ASD-STE100): a short title and one sentence with what to do.
+// The words of an event (simple and explaining): a short title and one sentence with what to do.
 export function words(e) {
   const n = `#${e.issue}`, pr = e.pr ? ` #${e.pr}` : '';
   if (closed(e.from) && !closed(e.to)) return { title: `Bug issue ${n} is open again`, text: `Bug issue ${n} is open again. Its problem is not solved.` };

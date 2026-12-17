@@ -58,7 +58,7 @@ not run — say so, never treat it as clean), `profile_scenarios`, `channel`, `b
    Failures, then register its cause ([autonomy.md](autonomy.md)). Still failing → **the night without results**:
    1. Write `work/regression/<candidate>/environment.json` — `{"mode": "regression",
       "verdict": "environment", "candidate", "utc", "stage", "exit", "cause", "evidence", "repair", "next", "trigger"}`,
-      in ASD-STE100: `utc` the write's time (the ERROR line's too); `stage` the step that failed — `reset`,
+      simple and explaining: `utc` the write's time (the ERROR line's too); `stage` the step that failed — `reset`,
       `up`, `smoke` or `canary` ([nested-env.md](nested-env.md) → **The injection canary**);
       `exit` its exit code (`null` for a test); `cause` one or two sentences — what failed and
       why, as far as the evidence shows ("the image pull of `api` was refused by the egress

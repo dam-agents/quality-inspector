@@ -1125,16 +1125,19 @@ try {
 const BLOCKER_SCOPES = new Set(['env', 'delivery', 'tests', 'preflight']);
 const BLOCKER_OWNERS = new Set(['agent', 'operator', 'profile', 'product', 'platform', 'unknown']);
 const utcOr = (x) => (/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/.test(String(x ?? '')) ? x : null);
-let blockers = [];
+// `blockersAll` keeps the resolved rows too, with their state and when it changed: a resolved row repairs the
+// problems of its tests (lib/problems.mjs → repairsOf); the page shows the open ones only.
+let blockers = [], blockersAll = [];
 try {
-  blockers = (JSON.parse(execFileSync(process.execPath, [join(HERE, 'blockers.mjs'), 'list', '--open'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).blockers ?? [])
-    .filter((b) => b && /^B-\d{1,6}$/.test(String(b.id)) && BLOCKER_SCOPES.has(b.scope) && BLOCKER_OWNERS.has(b.owner))
-    .map((b) => ({ id: b.id, scope: b.scope, owner: b.owner,
+  blockersAll = (JSON.parse(execFileSync(process.execPath, [join(HERE, 'blockers.mjs'), 'list'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })).blockers ?? [])
+    .filter((b) => b && /^B-\d{1,6}$/.test(String(b.id)) && BLOCKER_SCOPES.has(b.scope) && BLOCKER_OWNERS.has(b.owner) && ['open', 'resolved', 'closed'].includes(b.state))
+    .map((b) => ({ id: b.id, scope: b.scope, owner: b.owner, state: b.state, last_utc: utcOr(b.last_utc),
       tests: (Array.isArray(b.tests) ? b.tests : []).filter((t) => /^(#\d{1,7}|S-\d{1,6}|P-[a-z0-9][a-z0-9-]{0,40})$/.test(String(t))),
       stage: /^[a-z][a-z-]{0,19}$/.test(String(b.stage)) ? b.stage : null, signature: said(b.signature, 160),
       build: /^[A-Za-z0-9._+-]{1,80}$/.test(String(b.build)) && b.build !== 'none' ? b.build : null,
       hits: Number.isInteger(b.hits) && b.hits > 0 ? b.hits : null, first_utc: utcOr(b.first_utc), retry_utc: utcOr(b.retry_utc) }));
-} catch { notes.push('blockers unavailable (blockers.mjs list --open failed)'); }
+  blockers = blockersAll.filter((b) => b.state === 'open').map(({ state: _s, last_utc: _l, ...b }) => b);
+} catch { notes.push('blockers unavailable (blockers.mjs list failed)'); }
 const newestOf = (dir, file) => ls(join(work, dir)).map((b) => join(work, dir, b, file)).filter(existsSync)
   .sort((a, b) => mtime(a) - mtime(b)).at(-1) ?? null;
 const DESIGN_KEYS = ['id', 'source', 'check', 'severity', 'suspect', 'pattern', 'viewport', 'target', 'saw', 'first_seen', 'last_seen', 'status', 'resolved_build'];
@@ -1626,13 +1629,16 @@ const refKey = (ref) => {
 const problemList = problemIds(runs, problemIdsNow);
 // The problems as both pages show them (lib/problems.mjs): one model, its state now; and the dismissed ones
 // (work/PROBLEMS.md), which the server reads again on each request (docs/catalog.md → Dismissals).
-const problems = problemsOf(runs, items, problemIdsNow);
+// A problem whose cause was repaired since it was shown (a resolved blocker, the agent's `repaired`) is
+// `repaired`, and the agent's `noted` words are its news (docs/autonomy.md → Revisit the problems).
+const problemsHistory = problemHistory(join(work, 'PROBLEMS.md'));
+const problems = problemsOf(runs, items, problemIdsNow, { history: problemsHistory, blockers: blockersAll, maintenance });
 const problemsDismissed = dismissedProblems(join(work, 'PROBLEMS.md'));
 // The suite runs of the open problems, not dismissed (docs/catalog.md → **The evidence kept**): the media
 // sweep (scripts/preflight.sh) keeps them past media_retention_days, so the finding keeps its video too.
 try {
   const off = new Set(problemsDismissed.map((d) => d.key));
-  const ids = new Set(problems.filter((p) => p.state === 'open' && !(p.keys ?? [p.key]).some((k) => off.has(k))).flatMap((p) => p.runs));
+  const ids = new Set(problems.filter((p) => ['open', 'repaired'].includes(p.state) && !(p.keys ?? [p.key]).some((k) => off.has(k))).flatMap((p) => p.runs));
   const keep = [...new Set(runs.filter((r) => ids.has(r.id)).flatMap((r) => runLabels.get(r) ?? []))].sort();
   const f = join(outDir, 'keep-runs.txt'), body = keep.map((l) => `${l}\n`).join('');
   if (read(f) !== body) { mkdirSync(outDir, { recursive: true }); writeFileSync(`${f}.tmp`, body); renameSync(`${f}.tmp`, f); }
@@ -1659,7 +1665,6 @@ for (const p of problems) {
       started: j.started ?? null, finished: j.finished ?? null, text: said(j.text, 600) }));
   p.bug_events = bugEvents.filter((e) => e.item === p.id).slice(-20).map((e) => ({ utc: e.utc, issue: e.issue, from: e.from ?? null, to: e.to, pr: Number.isInteger(e.pr) ? e.pr : null }));
 }
-const problemsHistory = problemHistory(join(work, 'PROBLEMS.md'));
 // The conflicts of a pull request with the issue it closes (docs/pr-alignment.md): the ledger's rows with a
 // conflict, each C-<k> from the pair's alignment file — its criterion and the agent's own sentence, never a
 // quote of the issue or the pull request. Its build: the issue's tested build when the row's ac_hash is the

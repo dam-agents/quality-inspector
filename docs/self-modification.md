@@ -279,7 +279,7 @@ refuse and explain instead:
   so is everything the agent produces at run time; its replies to a person follow that
   person's language ([acceptance-criteria.md](acceptance-criteria.md) → **Language**). A string a reader sees
   in an artifact (`scripts/catalog/viewer.html`, `render-report.mjs`, `issue-draft.mjs`) is
-  ASD-STE100 ([reporting.md](reporting.md) → **Artifact text is ASD-STE100**).
+  simple and explaining ([reporting.md](reporting.md) → **Artifact text is simple and explaining**).
 
 ## 12. Versioning & changelog (every change)
 

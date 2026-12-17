@@ -178,4 +178,24 @@ assert "jobs: start records its session" '.event == "started" and .session == "s
 printf 'The work stopped before it was done.\n' > "$SANDBOX/why.txt"
 WORK_DIR="$WORK_DIR" node "$SCRIPTS/dashboard/jobs.mjs" fail J-2 "$SANDBOX/why.txt" >/dev/null; assert_eq "jobs: a stopped job fails with why" 0 "$?"
 assert "jobs: failed, no longer stuck" '(.stuck | map(.id)) == ["J-1"]' "$(WORK_DIR="$WORK_DIR" QI_JOB_MAX_MIN=150 node "$SCRIPTS/dashboard/jobs.mjs" waiting)"
+# 7. Dashboard problems to revisit (docs/autonomy.md → Revisit the problems): a repaired problem with no result
+# since wakes the run; the agent's revision ends it; a dismissed problem never comes.
+seed_work 9; echo '[]' > "$STUB_DIR/labelled.json"; rm -f "$WORK_DIR/FOUND.md" "$WORK_DIR/dashboard/jobs.jsonl"
+mkdir -p "$WORK_DIR/catalog"
+NOWISO="$(iso_ago 60)"
+cat > "$WORK_DIR/catalog/data.json" <<J
+{"runs":[{"type":"regression","ref":null,"utc":"$NOWISO","build":"$C","analysis":{"problems":[{"title":"Refused by the network rule","cause":"environment","about":["P-day AC-2"]}]}}],
+ "problem_ids":null,
+ "problems":[{"id":"F-1","key":"aaaaaaaaaaaaaaaa","keys":["aaaaaaaaaaaaaaaa"],"title":"Refused by the network rule","cause":"environment","state":"repaired","about":["P-day AC-2"],"runs":["R-1","R-2"],
+   "last":"$NOWISO","repair":{"utc":"$NOWISO","source":"blocker","blocker":"B-7"},"retest":{"state":"due","refs":["P-day AC-2"],"waits":null,"tried":null},
+   "look":{"shown":"$NOWISO","shown_build":"$C","result":"$NOWISO","revised":null}},
+  {"id":"F-2","key":"bbbbbbbbbbbbbbbb","keys":["bbbbbbbbbbbbbbbb"],"title":"Dismissed one","cause":"product","state":"open","about":["#7 AC-1"],"runs":["R-1"],"last":"$NOWISO",
+   "look":{"shown":"$NOWISO","shown_build":"$C","result":"$NOWISO","revised":null}}]}
+J
+printf '| problem | dismissed_utc | reason | by | note |\n| --- | --- | --- | --- | --- |\n| bbbbbbbbbbbbbbbb | %s | duplicate | admin | - |\n' "$NOWISO" > "$WORK_DIR/PROBLEMS.md"
+out="$(pf)"
+assert "problems: a repaired problem with no result since wakes the run; a dismissed one never" '.nothing_to_do == false
+  and (.problems_due | map({id, why, refs})) == [{"id":"F-1","why":"repaired","refs":["P-day AC-2"]}] and .title == "Revisit problem F-1"' "$out"
+printf '{"utc":"%s","key":"aaaaaaaaaaaaaaaa","id":"F-1","event":"noted","by":"agent","note":"The test stops before the check: M-10 waits."}\n' "$(iso_ago 1)" > "$WORK_DIR/PROBLEMS-history.jsonl"
+assert "problems: the agent's revision since the repair ends the revisit" '.problems_due == [] and .nothing_to_do == true' "$(pf)"
 exit $FAILED

@@ -429,7 +429,7 @@ function factsOf(x) {
   const at = failStep(x.cand) ? `candidate ${failStep(x.cand)}` : failStep(x.base) ? `baseline ${failStep(x.base)}` : null;
   const side = regression ? 'build' : 'candidate';
   return pairs([
-    ['From the source', x.quote && `“${x.quote}”`], ['Then', x.then], ['Expected', x.expected], ['What was wrong', x.wrong ?? x.mark?.saw],
+    ['From the source', x.quote && `“${x.quote}”${fromWords(x.from)}`], ['Then', x.then], ['Expected', x.expected], ['What was wrong', x.wrong ?? x.mark?.saw],
     ['Error at the check', x.error_at_check && `“${x.error_at_check}”. The screen showed this error when the test made its check, so the pass does not count.`],
     ['Error', err && `${err.code ?? ''}: ${String(err.message ?? '').split('\n')[0]}`], ['Failing step', at],
     ['Builds', x.testable === false || !x.cand ? null : `${side} ${v.candidate ?? '–'}: ${sideWord(x.cand)}${x.base ? `, baseline ${v.baseline ?? '–'}: ${sideWord(x.base)}` : ''}`],
@@ -460,9 +460,13 @@ const entryEaf = (x) => (PASS.has(x.verdict) ? '' : `<div class="eaf">${eafHtml(
 // Where the agent stepped in (docs/stepping-in.md → Record and tell): on a pass too.
 const stepIn = (x) => (['setup', 'flow'].includes(x.intervened?.kind) ? x.intervened : null);
 const stepInHtml = (x) => { const s = stepIn(x); return s ? `<p class="stepin"><span class="badge warn">Stepped in</span> The agent stepped in (${esc(s.kind)})${Number.isInteger(s.at) ? ` at step ${esc(s.at)}` : ''}. <b>It saw:</b> ${esc(s.saw)} <b>It did:</b> ${esc(s.did)}</p>` : ''; };
+// Where a criterion's words stand (the criteria file's `from:`), so a reader knows whose words they are and how old.
+const FROM_PART = { title: "the issue's title", 'done-when': "the issue's Done when part", body: "the issue's text" };
+const fromWords = (from, issue) => { const f = String(from ?? '').trim(), c = /^comment (\d{4}-\d{2}-\d{2})$/.exec(f);
+  const where = c ? `a comment of ${c[1]}` : FROM_PART[f] ?? (f ? f : ''); return where ? ` (${where}${issue ? `, issue #${issue}` : ''})` : ''; };
 // A pass: its source, the agent's note and reading, as before.
 const passHtml = (x) => [
-  x.quote ? `<p class="quote"><b>From the source</b> “${esc(x.quote)}”</p>` : '',
+  x.quote ? `<p class="quote"><b>From the source</b>${esc(fromWords(x.from))} “${esc(x.quote)}”</p>` : '',
   x.note ? `<p class="note">${esc(x.note)}</p>` : '',
   x.explanation ? `<p><b>Why:</b> ${esc(x.explanation)}${x.because_issue ? ` — see #${esc(x.because_issue)}` : ''}</p>` : '',
   x.heal ? `<p class="dim">Check repaired: <code>${esc(x.heal.from)}</code> → <code>${esc(x.heal.to)}</code></p>` : '',

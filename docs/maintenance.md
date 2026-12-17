@@ -35,7 +35,7 @@ proposal's change as a diff of the test file in `work/maintenance/M-<k>.diff` â€
 applied before the operator's word.
 
 **The proposal's details â€” `M-<k>.json`.** A `rework` proposal `rewrite` also writes, with the file
-tool, what the dashboard shows the person who decides (ASD-STE100):
+tool, what the dashboard shows the person who decides (simple and explaining):
 
 ```json
 {"spec": true, "because": [{"issue": 4552, "quote": "The export button becomes a share link."}],

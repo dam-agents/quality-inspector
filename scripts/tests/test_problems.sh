@@ -138,4 +138,61 @@ process.stdout.write(JSON.stringify({ open: [open.state, open.scenario, open.nex
 assert "scenario text: open while rejected, by its checks once accepted; next only of a one-problem run; changes; the history keeps a reopen" '.open == ["open","P-assistant",null]
   and .gone == ["replaced",null] and .tested == null and .changes == [["severity","low","medium"]] and .next1 == "Open a bug issue"
   and .hist == [["dismissed","developer","by-design","on purpose",true],["reopened","admin",null,null,true]] and .still == 0' "$out"
+# Repaired (docs/autonomy.md → Revisit the problems): a blocker resolved after the newest result that shows an
+# environment problem repairs it — never a product cause; the agent's `repaired` act too. A newer result that
+# shows it opens it again; one that decides nothing is its try; an open rework proposal makes the retest wait.
+# `noted` acts after the newest result are its news. The revisits: repaired first, then a problem found once.
+out="$(run '
+import("node:fs").then(({ writeFileSync }) => {
+const it = (id, history, ref = "P-full-day") => ({ key: "profile-full-day/" + id, id, file: "tests/profile-full-day.e2e.ts", tier: "regression", origin: { ref }, history, verdict: history.at(-1) });
+const h = (value, cause, run, utc, build = "b1") => ({ value, cause, run, utc, build });
+const stop = h("blocked", "environment", "regression", "2026-12-17T04:02:00Z");
+const run = (utc, problems) => ({ type: "regression", ref: null, utc, build: "b1", analysis: { problems } });
+const ENV = { title: "The 2FA checkup page is refused by the network rule", cause: "environment", owner: "operator", about: ["P-full-day AC-2"] };
+const PROD = { title: "The connection fails", cause: "product", about: ["P-full-day AC-3"] };
+const runs = [run("2026-12-17T04:02:00Z", [ENV, PROD])];
+const B = (state, utc) => ({ id: "B-7", scope: "tests", tests: ["P-full-day"], owner: "operator", state, last_utc: utc, signature: "deny github.com, method *, path /*" });
+const items = (ac2 = [stop]) => [it("AC-2", ac2), it("AC-3", [h("failed", "product", "regression", "2026-12-17T04:02:00Z")])];
+const st = (ctx, its = items()) => P.problemsOf(runs, its, null, ctx).map((p) => ({ id: p.id, state: p.state, src: p.repair?.source ?? null, retest: p.retest?.state ?? null, waits: p.retest?.waits ?? null, refs: p.retest?.refs ?? null, news: (p.news || []).map((n) => n.note) }));
+const resolved = st({ blockers: [B("resolved", "2026-12-17T07:40:00Z")] });
+const early = st({ blockers: [B("resolved", "2026-12-17T03:00:00Z")] });
+const stillOpen = st({ blockers: [B("open", "2026-12-17T07:40:00Z")] });
+const shownAgain = st({ blockers: [B("resolved", "2026-12-17T07:40:00Z")] }, items([stop, h("blocked", "environment", "regression", "2026-12-18T03:00:00Z")]));
+const passed = st({ blockers: [B("resolved", "2026-12-17T07:40:00Z")] }, items([stop, h("passed", null, "rerun", "2026-12-17T08:00:00Z")]));
+const tried = st({ blockers: [B("resolved", "2026-12-17T07:40:00Z")] }, items([stop, h("not-run", null, "regression", "2026-12-18T03:00:00Z")]));
+const waits = st({ blockers: [B("resolved", "2026-12-17T07:40:00Z")], maintenance: [{ id: "M-10", test: "P-full-day", kind: "rework" }] });
+const hist = [{ utc: "2026-12-17T08:00:00Z", key: P.problemIds(runs)[0].key, event: "repaired", by: "agent", note: "Both egress rules are in the list; a diagnostic run passed the checkup page." },
+  { utc: "2026-12-17T08:01:00Z", key: P.problemIds(runs)[1].key, event: "noted", by: "agent", note: "The callback answers oauth=error." }];
+const own = st({ history: hist });
+// The writer and the reader of the revisions.
+const file = W + "/rev/PROBLEMS.md";
+const wrote = P.reviseProblem(file, runs, "repaired", "F-1", "2026-12-17T08:00:00Z", { note: "Both rules are in the list.", blocker: "B-7", waits: "M-10" });
+let noNote = null; try { P.reviseProblem(file, runs, "noted", "F-2", "2026-12-17T08:00:00Z", {}); } catch (e) { noNote = e.message; }
+const read = P.problemHistory(file).map((x) => [x.event, x.by, x.blocker ?? null, x.waits ?? null]);
+// The revisits.
+const data = P.problemsOf(runs, items(), null, { blockers: [B("resolved", "2026-12-17T07:40:00Z")] });
+const due = P.dueProblems(data, { now: "2026-12-17T09:00:00Z" });
+const looked = P.dueProblems(data, { now: "2026-12-17T09:00:00Z", history: [{ utc: "2026-12-17T08:30:00Z", key: data[1].key, event: "noted" }] });
+const dismissed = P.dueProblems(data, { now: "2026-12-17T09:00:00Z", dismissed: [{ key: data[0].key }, { key: data[1].key }] });
+const lookedH = [{ utc: "2026-12-17T08:30:00Z", key: data[1].key, event: "noted" }], job = (finished) => [{ state: "done", finished, command: `repair ${data[1].about[0]}` }];
+const acted = P.dueProblems(data, { now: "2026-12-17T09:00:00Z", history: lookedH, jobs: job("2026-12-17T08:45:00Z") });
+const actedBefore = P.dueProblems(data, { now: "2026-12-17T09:00:00Z", history: lookedH, jobs: job("2026-12-17T08:00:00Z") });
+const later = P.dueProblems(P.problemsOf(runs, items(), null, {}), { now: "2026-12-18T09:00:00Z", history: [{ utc: "2026-12-17T05:00:00Z", key: data[1].key, event: "noted" }, { utc: "2026-12-17T05:00:00Z", key: data[0].key, event: "noted" }] });
+const build = P.dueProblems(P.problemsOf(runs, items(), null, {}), { now: "2026-12-17T09:00:00Z", candidate: "b2", built: "2026-12-17T06:00:00Z", history: [{ utc: "2026-12-17T05:00:00Z", key: data[1].key, event: "noted" }, { utc: "2026-12-17T05:00:00Z", key: data[0].key, event: "noted" }] });
+process.stdout.write(JSON.stringify({ resolved, early, stillOpen, shownAgain, passed, tried, waits, own, wrote, noNote, read,
+  due: due.due.map((d) => [d.id, d.why]), looked: looked.due.map((d) => [d.id, d.why]), dismissed: dismissed.due.length,
+  acted: acted.due.map((d) => [d.id, d.why]), actedBefore: actedBefore.due.map((d) => [d.id, d.why]),
+  later: later.due.map((d) => [d.id, d.why]), build: build.due.map((d) => [d.id, d.why]), refs: due.due[0]?.refs }));
+});')"
+assert "repaired: a resolved blocker repairs an environment problem, never a product one; a newer result decides; a rework proposal makes it wait" '
+  (.resolved | map([.id, .state, .src, .retest]) == [["F-1","repaired","blocker","due"],["F-2","open",null,null]]) and .resolved[0].refs == ["P-full-day AC-2"]
+  and .early[0].state == "open" and .stillOpen[0].state == "open" and .shownAgain[0].state == "open" and .passed[0].state == "gone"
+  and .tried[0].state == "repaired" and .tried[0].retest == "tried" and .waits[0].retest == "waits" and .waits[0].waits == "M-10"
+  and .own[0].state == "repaired" and .own[0].src == "agent" and .own[1].state == "open" and .own[1].news == ["The callback answers oauth=error."]' "$out"
+assert "revisions: written with the blocker and the proposal; a revision needs a note" '.wrote.repaired == true and .wrote.blocker == "B-7"
+  and (.noNote | test("needs a note")) and .read == [["repaired","agent","B-7","M-10"]]' "$out"
+assert "revisits: repaired first, then a problem found once; a revision since, a dismissal end them; a job that ended after the last look, a day or a new build brings them back" '
+  .due == [["F-1","repaired"],["F-2","unconfirmed"]] and .looked == [["F-1","repaired"]] and .dismissed == 0
+  and .acted == [["F-1","repaired"],["F-2","acted"]] and .actedBefore == [["F-1","repaired"]]
+  and .later == [["F-1","stale"],["F-2","stale"]] and (.build | map(.[1]) | unique) == ["new-build"] and .refs == ["P-full-day AC-2"]' "$out"
 exit $FAILED
