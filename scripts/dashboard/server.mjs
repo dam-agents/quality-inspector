@@ -23,10 +23,11 @@
 //   POST /api/settings        {module, key, value} or {focus}: an admin's change of a module's setting,
 //                             written at once through modules.sh; the new state back
 //   POST /api/jobs            {command, label?, item?, note?}: work for Quality Inspector, a job J-<n> recorded with
-//                             who pressed and their role (lib/jobs.mjs); its ping `do dashboard job J-<n>`
+//                             who pressed and their role (lib/jobs.mjs); its ping `do dashboard job J-<n>` and
+//                             `ping_conversation` `job.J-<n>`: the job's own platform session, chat or no chat
 //   GET  /api/jobs            the newest jobs, each with its state; whose: "you" or a role, never an email
 //   POST /api/jobs/J-<n>/ping a job that still waits: its ping again (Send again) — the presser's or an
-//                             admin's, at most once a RESEND_S; recorded (`pinged`, via page)
+//                             admin's, at most once a RESEND_S; recorded (`pinged`, via page); the same session
 //   GET  /api/people          the roster (lib/people.mjs; an admin sees the emails)
 //   POST /api/people          {email, role|null}: an admin gives a person a role, or takes the row out
 //   GET  /api/notifications   what happened in the last 30 days, newest first, read or not, for the caller
@@ -405,6 +406,11 @@ export function conversationOf(context) {
   if (slug === whole && slug.length <= 64) return slug;
   return `${slug.slice(0, 55)}.${createHash('sha256').update(whole).digest('hex').slice(0, 8)}`;
 }
+// A job's ping goes to a platform session of its own, `job.J-<n>` (Send again to the same one): a ping
+// without a conversation reaches only a chat open beside the page, and the platform refuses it with no
+// chat ("Open a chat before using this artifact's buttons."). There the platform's frame makes it a
+// channel turn, which hands the job on (docs/persistence.md → The viewer's handoff).
+export const jobConversation = (id) => `job.${id}`;
 // A scenario request from Ask for a test has a page of its own (docs/dashboard-page.md → A request's
 // page): its chat row is the page, its ping goes to a session of its own, and the agent links the row
 // to the scenario it records (asks.mjs link A-<n> S-<k>). What the page shows is read from what the
@@ -649,7 +655,7 @@ async function route(req, res, url, who) {
     const clean = (v, n) => (typeof v === 'string' && v.trim() ? v.replace(/[\u0000-\u001f\u007f]/g, ' ').trim().slice(0, n) : null);
     const id = queueJob(JOBS, { command, label: clean(b.label, 80), item: clean(b.item, 200), note: clean(b.note, 1000), role: who.access, platform: who.role, email: who.email }, utc());
     log('info', 'dashboard_job', `${id} from ${who.access}`);
-    return send(res, 201, { id, ping: `do dashboard job ${id}` });
+    return send(res, 201, { id, ping: `do dashboard job ${id}`, ping_conversation: jobConversation(id) });
   }
   // Send again (docs/dashboard-page.md → Commands): the page's ping is sent once and can be lost; a job that
   // still waits gets it again from its presser or an admin, never sooner than RESEND_S after the last.
@@ -664,7 +670,7 @@ async function route(req, res, url, who) {
     spend(who.email || who.sub || who.role);
     const r = pingJob(JOBS, j.id, 'page', utc());
     log('info', 'dashboard_job_ping', `${j.id} from ${who.access}`);
-    return send(res, 200, { id: j.id, sent: r.pinged, ping: `do dashboard job ${j.id}` });
+    return send(res, 200, { id: j.id, sent: r.pinged, ping: `do dashboard job ${j.id}`, ping_conversation: jobConversation(j.id) });
   }
   if (m === 'GET' && p[1] === 'jobs' && !p[2]) return send(res, 200, { jobs: jobsOf(JOBS).slice(-80).reverse().map((j) => jobView(j, who)) });
   if (m === 'GET' && p[1] === 'people' && !p[2]) {

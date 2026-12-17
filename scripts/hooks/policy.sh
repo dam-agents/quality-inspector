@@ -94,7 +94,7 @@
 #                                          the newest prompt when the operator wrote it, in a scheduled run
 #                                          and not a channel turn (lib/channel.sh → transcript_operator_words);
 #                                          or, in a channel turn, of the line `<qi-viewer-handoff>` and then
-#                                          the dashboard job's ping (`do dashboard job J-<n>`) a shared person's
+#                                          the dashboard job's ping (`do dashboard job J-<n>`) a press's framed
 #                                          newest prompt holds (transcript_viewer_command; docs/persistence.md → Handoff);
 #                                          or, in a scheduled run and not a channel turn, of the line
 #                                          `<qi-job-handoff>` and then `do dashboard job J-<n>` of a job
@@ -587,7 +587,7 @@ check_schedule() {
       return 0
     fi;;
   esac
-  deny platform-schedule "${TOOL##*__}" "a scheduled run or a channel turn starts, changes or removes no schedule; it only hands the operator's newest words, as they are, a shared person's dashboard job (do dashboard job J-<n>), or a job that still waits, to a fresh session (docs/persistence.md → Handoff)"
+  deny platform-schedule "${TOOL##*__}" "a scheduled run or a channel turn starts, changes or removes no schedule; it only hands the operator's newest words, as they are, a framed press's dashboard job (do dashboard job J-<n>), or a job that still waits, to a fresh session (docs/persistence.md → Handoff)"
 }
 
 # ------------------------------------------------------------------ dispatch ----

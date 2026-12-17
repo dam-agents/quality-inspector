@@ -4843,10 +4843,10 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     J.list.unshift({ id: r.id, utc: new Date().toISOString(), command: cmd, label, item: item || null, state: "queued", state_word: "Waiting", mine: true, by: "you" });
     toast(jobSaid(r.id, label || cmd)); draw();
   }
-  // What a press says: the server keeps the job, but the page cannot know whether its ping came to
-  // Quality Inspector — the platform refuses it when no chat is open beside the page. So it never says
+  // What a press says: the server keeps the job, and its ping goes to the job's own platform session
+  // (`ping_conversation`), chat or no chat. The page cannot know whether the ping came, so it never says
   // "sent": it names the job and both ways it starts (docs/dashboard-page.md → Commands).
-  const jobSaid = (id, what) => `Quality Inspector has ${id}: ${what}. A chat with Quality Inspector beside this page starts it now. With no chat open, the next hourly run starts it. The bell tells you when it is done.`;
+  const jobSaid = (id, what) => `Quality Inspector has ${id}: ${what}. Quality Inspector starts it in a session of its own. If it does not start, the next hourly run starts it. The bell tells you when it is done.`;
   // A command from a dialog (Ask for a test, Add to a collection).
   async function send(cmd, text = "") { await doCmd(cmd, text || ""); }
   // A button's command: at once, as its role allows.

@@ -89,17 +89,20 @@ transcript_operator_words() {
 }
 
 # transcript_viewer_command <transcript.jsonl>: prints the command of the session's newest
-# prompt when a shared person of the dashboard sent it — the platform's frame line
-# (`<viewer> sent this from a button on the interactive artifact "…" (id …).`), then
-# `Message: ` and, as the whole rest, a dashboard job's ping `do dashboard job J-<n>` — or
-# fails. The job holds the presser's role, which the dashboard server recorded; a bare command
-# of the page carries no role and is no handoff, nor is anything around the ping
-# (docs/modules.md → Control, docs/persistence.md → Handoff).
+# prompt when a press of the dashboard sent it in a session of its own — the platform's frame:
+# a shared person's (`<viewer> sent this from a button on the interactive artifact "…" (id …).`)
+# or the operator's own from a page with no chat beside it (`Your owner sent this from a button
+# on the interactive artifact "…" (id …), opened outside a chat …`), the frame's further lines,
+# then the first line that opens with `Message: ` and, as the whole rest, a dashboard job's ping
+# `do dashboard job J-<n>` — or fails. No frame line opens with `Message: `, so the page's text
+# always comes after the first one. The job holds the presser's role, which the dashboard server
+# recorded; a bare command of the page carries no role and is no handoff, nor is anything around
+# the ping (docs/modules.md → Control, docs/persistence.md → Handoff).
 transcript_viewer_command() {
   local out
   out="$(transcript_newest_prompt "${1:-}")" || return 1
   out="$(jq -nr --arg t "$out" '
-    $t | capture("\\A[^\\n]+ sent this from a button on the interactive artifact \"[^\\n]*\" \\(id [^\\n]*\\)\\.\\nMessage: (?<c>[\\s\\S]*)\\z").c
+    $t | capture("\\A[^\\n]+ sent this from a button on the interactive artifact \"[^\\n]*\" \\(id [^\\n]*\\n(?:(?!Message: )[^\\n]*\\n)*Message: (?<c>[\\s\\S]*)\\z").c
     | sub("\\s+\\z"; "")
     | select(test("\\Ado dashboard job J-[0-9]{1,6}\\z"))' 2>/dev/null)" || return 1
   [ -n "$out" ] || return 1

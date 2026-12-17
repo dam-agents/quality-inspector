@@ -301,7 +301,7 @@ rm -rf "$W/suite/.e2e/state" "$W/suite/.e2e/live" "$W/suite/.e2e/step"
 # Jobs (docs/dashboard-page.md → Commands): work for the model, recorded with the role; jobs.mjs the agent's side.
 job() { call "$@" -X POST -d "$(jq -nc --arg c "$CMD" '{command:$c, label:"Run it again", item:"issue-42/AC-1"}')" "$U/api/jobs"; }
 CMD='run #42 AC-1'
-assert "a developer's job: recorded, its ping" '.id == "J-1" and .ping == "do dashboard job J-1"' "$(job "${DV[@]}")"
+assert "a developer's job: recorded, its ping to its own session" '.id == "J-1" and .ping == "do dashboard job J-1" and .ping_conversation == "job.J-1"' "$(job "${DV[@]}")"
 assert_eq "a viewer's job: refused" 403 "$(CODE=1 job "${VW[@]}")"
 CMD='module stress on'; assert_eq "a developer's schedule: refused" 403 "$(CODE=1 job "${DV[@]}")"
 assert "an admin's schedule: a job" '.id == "J-2"' "$(job "${AD[@]}")"
@@ -352,7 +352,7 @@ assert "another person's stay unread" '.notifications | map(select(.id == "job:J
 printf '{"id":"J-5","utc":"%s","event":"queued","command":"run #42 AC-1","label":"Run it again","item":"issue-42/AC-1","role":"developer","platform":"viewer","email":"dev@example.com"}\n' \
   "$(date -u -d "@$(( $(date -u +%s) - 600 ))" +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r "$(( $(date -u +%s) - 600 ))" +%Y-%m-%dT%H:%M:%SZ)" >> "$W/dashboard/jobs.jsonl"
 assert_eq "another person's job: no Send again" 403 "$(code "${VW[@]}" -X POST "$U/api/jobs/J-5/ping")"
-assert "the presser's Send again: the ping again" '.id == "J-5" and .ping == "do dashboard job J-5" and (.sent | test("^20"))' "$(call "${DV[@]}" -X POST "$U/api/jobs/J-5/ping")"
+assert "the presser's Send again: the ping again, to the same session" '.id == "J-5" and .ping == "do dashboard job J-5" and .ping_conversation == "job.J-5" and (.sent | test("^20"))' "$(call "${DV[@]}" -X POST "$U/api/jobs/J-5/ping")"
 assert_eq "again at once: refused" 409 "$(code "${AD[@]}" -X POST "$U/api/jobs/J-5/ping")"
 assert "the job still waits, its ping new" '(.jobs | map(select(.id == "J-5"))[0] | .state == "queued" and .sent > .utc)' "$(call "${DV[@]}" "$U/api/jobs")"
 assert_eq "a job that ended: no Send again" 409 "$(code "${OP[@]}" -X POST "$U/api/jobs/J-1/ping")"

@@ -136,10 +136,13 @@ by the policy hook ([black-box.md](black-box.md) → **Enforcement layers**) and
   that delivery's marker, `slack <ISO> - <n> <session>`, to `work/env/RUN_MODE.d/<session>` only
   when the shell knows its session id — one file a session, so two Slack turns never overwrite each
   other's; an old `work/env/RUN_MODE` means nothing.
-- **A shared person's button press**: framed by the platform (`<viewer> sent this from a button
-  on the interactive artifact "…"`), it counts as a channel turn ([modules.md](modules.md) →
-  **Control**); its job `do dashboard job J-<n>` goes to a fresh session by **the viewer's handoff**
-  below. The operator's own button press is a chat message.
+- **A button press in a session of its own**: framed by the platform — a shared person's
+  (`<viewer> sent this from a button on the interactive artifact "…"`) or the operator's own when
+  the page sends it to a session of its own, as every dashboard job and question does (`Your owner
+  sent this from a button on the interactive artifact "…" …, opened outside a chat`) — it counts as
+  a channel turn ([modules.md](modules.md) → **Control**); its job `do dashboard job J-<n>` goes to
+  a fresh session by **the viewer's handoff** below. A press the page sends with no conversation is
+  the chat's message beside it.
 - **Direct session**: neither frame, whenever it starts — the platform's Kit Update included
   (it runs no Precheck), and the session a schedule's own prompt opens (no frame).
 
@@ -186,9 +189,10 @@ is not refused with a "start a new chat": hand the operator's words to a fresh s
 A refused handoff (a shape the hook refuses, the platform's limit of one-time tasks) → say so
 and give the words to send in a new chat.
 
-**The viewer's handoff.** A shared person's button press is a channel turn, which does no
-operator request itself. When the newest prompt is that press and the words after `Message: `
-are, as the whole rest, a dashboard job's ping `do dashboard job J-<n>` (`lib/channel.sh` →
+**The viewer's handoff.** A button press in a session of its own (a shared person's, or the
+operator's own job) is a channel turn, which does no operator request itself. When the newest
+prompt is that press — the platform's frame line, its further lines, then the first line that opens
+with `Message: ` — and the words after `Message: ` are, as the whole rest, a dashboard job's ping `do dashboard job J-<n>` (`lib/channel.sh` →
 `transcript_viewer_command`; the job holds the presser's role, which the dashboard server
 recorded), hand that ping on the same way: one
 `schedule_once` call with `name: "qi-handoff"`, `task` the line `<qi-viewer-handoff>`, a
