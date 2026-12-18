@@ -9,7 +9,7 @@
 //   node problems.mjs repaired F-<k> --note <words> [--blocker B-<k>] [--waits M-<k>] -> {"id", "title", "repaired", "utc"}
 //   node problems.mjs noted F-<k> --note <words>                                    -> {"id", "title", "noted", "utc"}
 //   node problems.mjs due [--candidate <build>] [--built <iso>] [--max <n>]          -> {"due": [{id, why, cause, severity, title, refs, state, waits?, shown, shown_build, revised}], "more"}
-//                                    why: repaired | acted (a dashboard job about it ended since the last look) | unconfirmed | not-product | new-build | stale
+//                                    why: repaired | acted (a dashboard job about it ended since the last look) | stopped (its checks stop before the check: repair the test) | unconfirmed | not-product | new-build | stale
 //
 // dismiss and reopen are the operator's word, in the direct session (`by` admin); outside it the agent may
 // dismiss a problem it proved was never true — false-positive, with its evidence as the note, never a

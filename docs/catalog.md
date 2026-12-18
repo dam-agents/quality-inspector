@@ -408,9 +408,12 @@ screenshots on the page after the daily media sweep took its suite run (the side
 only the video is gone). One label serves the runs of an issue or a scenario one after another
 (`issue-42-candidate`): a suite run that began more than a minute after the run's record was written is a
 later run's, never this run's evidence — the run takes its kept side, else none (`missing`). A file of a
-suite run no run names goes. The suite runs of the open problems that nobody dismissed are listed in
-`work/catalog/keep-runs.txt`, and the media sweep (`scripts/preflight.sh`) keeps them past
-`media_retention_days`, so a finding keeps its video too.
+suite run no run names goes. **An open problem keeps all of its evidence until it is closed** (it passes,
+goes, is replaced or dismissed): every run of an open or repaired problem that nobody dismissed — the runs that
+found it and every later run of one of its checks, a run that stopped before the check too — has its suite runs
+listed in `work/catalog/keep-runs.txt` and its report folder (under `work/`, the one that holds `media/`) in
+`work/catalog/keep-media.txt`, and the media sweep (`scripts/preflight.sh`) deletes neither past
+`media_retention_days`, delivered or not; so a finding keeps its video and its report's pictures too.
 `catalog.mjs` reads it from the run's `candidate_run`, `baseline_run` and `explorations_run`
 (a night's `regression-<candidate>` when its file names none) — the e2e `report.json` of each, by
 the result's tags, as `render-report.mjs` does: steps capped at 60, labels at 400 characters, the

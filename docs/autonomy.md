@@ -128,7 +128,7 @@ what serves the truth fastest, and say what you found.
   (5) a run, most urgent first; each `id`, `why`, `cause`, `severity`, `title`, `refs`, `state`, `waits`,
   `shown`, `shown_build`, `revised`). `why`: `repaired` (its cause was repaired, no result of its checks
   came since), `acted` (a job of the page about it — a repair, a run, *I did it, check it*, a bug issue —
-  ended after your last look: its result may change the problem, so say so on its page now), `unconfirmed` (one run found it and nobody looked at it since), `not-product` (its cause
+  ended after your last look: its result may change the problem, so say so on its page now), `stopped` (its checks stop before the check on every run since it was shown — the product changed there — and no proposal changes the test yet), `unconfirmed` (one run found it and nobody looked at it since), `not-product` (its cause
   is the test or the environment, not looked at since it was shown), `new-build` (not looked at since the
   candidate was published), `stale` (no result and no revision for a day; six hours for a test or
   environment cause, which no other run tests again). They wake the hourly run on
@@ -150,6 +150,13 @@ rules, the profile). Then:
    a "run <refs>" as [on-demand.md](on-demand.md) says, the lock's owner `issues`, the trigger
    `{"via": "schedule", "why": "revisit F-<k>: <why>"}`. Its result goes into the checks' history, and
    the page follows it: a pass ends the problem, a failure keeps it with fresh evidence.
+   **Never for a problem whose checks stop before the check** (`stopped` in its data, `why` `stopped`): a
+   run again stops at the same place and tells nothing. Repair the test instead — "repair <refs>"
+   ([on-demand.md](on-demand.md)), [triage.md](triage.md) → **Reworking the steps before a block** — and
+   `noted` what you found: the new way is a `rework` proposal `M-<k>` a person decides. Its page then says
+   that nobody knows now whether the problem is still there and puts that proposal first (never a bug issue
+   on old evidence), and the problem is not revisited while the proposal is open (`stopped.waits`); the
+   accepted proposal's run decides it ([maintenance.md](maintenance.md) → The operator decides).
 2. **The cause is repaired, but no test can show it now** (an open proposal `M-<k>` stops the test before
    its check, the environment is held, the budget is spent): `node "$HOME/scripts/problems.mjs" repaired
    F-<k> --note "<what was repaired, and how you verified it>" [--blocker B-<k>] [--waits M-<k>]`. It

@@ -1026,6 +1026,7 @@ assert "the static data carries the dismissed problems" '.problems_dismissed == 
 jq '.candidate_run = "issue-55-cand"' "$W/issues/55/verdicts-h55-c6.json" > "$W/v.tmp" && mv "$W/v.tmp" "$W/issues/55/verdicts-h55-c6.json"
 node "$SCRIPTS/catalog.mjs" >/dev/null
 grep -qx 'issue-55-cand' "$W/catalog/keep-runs.txt" || { echo "  the suite run of an open problem is not kept from the media sweep"; FAILED=1; }
+grep -qx 'issues/55/report-h55-c6' "$W/catalog/keep-media.txt" || { echo "  the report media of an open problem's run are not kept from the media sweep"; FAILED=1; }
 jq 'del(.candidate_run)' "$W/issues/55/verdicts-h55-c6.json" > "$W/v.tmp" && mv "$W/v.tmp" "$W/issues/55/verdicts-h55-c6.json"
 export ID55="$(jq -r '.problems[] | select(.about == ["#55 AC-2"]) | .id' <<<"$data")" KEY55="$(jq -r '.problems[] | select(.about == ["#55 AC-2"]) | .key' <<<"$data")"
 # A reworded title and where: the same problem, the same number.

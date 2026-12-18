@@ -7,6 +7,26 @@ why lives in the PR and commit history, not here. Consumed by the version check
 ([docs/persistence.md](docs/persistence.md) → **Definition version & upgrade**);
 authoring rules: [docs/self-modification.md](docs/self-modification.md) §12.
 
+## 4.7.0 — 2026-12-18
+
+**Upgrade:**
+1. `bash "$HOME/scripts/dashboard-service.sh" restart`, then rebuild and republish the catalog page
+   ([catalog.md](docs/catalog.md) → Build and publish): `node scripts/catalog.mjs`, and when `page_changed`
+   publish `work/catalog/live.html` as a revision of `work/catalog/artifact.id` and write `page.hash`.
+   **Behaviour change — an open problem keeps all of its evidence until it is closed**: the catalog now
+   lists every run of an open problem — the runs that found it and every later run of its checks — and
+   writes `work/catalog/keep-media.txt` beside `keep-runs.txt`; the daily media sweep keeps their raw runs
+   and their reports' `media/` past `media_retention_days`, delivered or not. Evidence the sweep deleted
+   before this version does not come back: the report artifact keeps it, when one was published.
+   **New — a problem whose test stops before the check** (`stopped`, [autonomy.md](docs/autonomy.md) →
+   Revisit the problems): when its checks stop before the check on every run since it was shown, its page
+   says *Waits for a change of the test* (or *Not checked now*), when it was seen and that nobody knows now
+   whether it is still there; its next step is the proposal `M-<k>` that changes the test, else *Repair the
+   test…* — no longer *Broken* with *Create a bug issue…*. `problems_due[]` has a new `why`, `stopped`:
+   the revisit repairs the test instead of running it again, and a problem whose proposal is open is not
+   revisited until a person decides it. "accept M-<k>" now also runs the test's checks that an open problem
+   names, so its page gets the new result with screenshots and video at once. No new configuration.
+
 ## 4.6.0 — 2026-12-17
 
 **Upgrade:**

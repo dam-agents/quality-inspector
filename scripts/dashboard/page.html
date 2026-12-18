@@ -2499,7 +2499,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
   // The jobs that take a problem on: a bug issue, its draft's opening, a repair, a correction. A run again does not.
   const TAKES_RE = /^(create issue for|send issue draft|repair|correct) /;
   // A problem's state in a word: still there, not seen now, or replaced (no test of it runs any more).
-  const probWord = (p) => (p.repaired ? "Repaired, waits for a test" : p.open ? (p.cause === "test" ? "The test needs a repair" : p.cause === "environment" ? "Could not test" : "Still there") : probGone(p).word);
+  const probWord = (p) => (p.repaired ? "Repaired, waits for a test" : p.open ? (p.stopped ? "Not checked now: the test stops before it" : p.cause === "test" ? "The test needs a repair" : p.cause === "environment" ? "Could not test" : "Still there") : probGone(p).word);
   // A repaired problem in words: what repaired it and when, then what its retest waits for (lib/problems.mjs → retest).
   const onDay = (iso) => { const w = dayWord(iso); return !w ? "" : w === "Today" || w === "Yesterday" ? w.toLowerCase() : `on ${w}`; };
   function repairSay(p) {
@@ -2720,7 +2720,7 @@ const DISCUSS_RE = /^discuss D-\d{1,6}: [^\u0000-\u001f\u007f]{1,1000}$/;
       // The test is the issue's or the scenario's (#42, S-22), not each of its checks: the checks are on the problem's page.
       rows = probList().map((p) => { const refs = probRefs(p), iss = [...new Set(refs.map(issueOfRef).filter(Boolean))], bug = foundFor(refs)[0], d = !bug && draftFor(refs);
         const whole = [...new Set(refs.map((r) => String(r).split(" ")[0]))];
-        return row(p.id, p.title, p.id, p.dismissed ? dot("none", "Dismissed") : dot(p.repaired ? "look" : p.open ? (p.env ? "blocked" : "fail") : p.replaced ? "none" : "pass", probWord(p)),
+        return row(p.id, p.title, p.id, p.dismissed ? dot("none", "Dismissed") : dot(p.repaired ? "look" : p.open ? (p.env || p.stopped ? "blocked" : "fail") : p.replaced ? "none" : "pass", probWord(p)),
           [whenFact("seen", p.last), whole.length ? fact(whole.length > 1 ? "tests" : "test", whole.length > 1 ? `${refLabel(whole[0])} +${whole.length - 1}` : refLabel(whole[0]), refs.map(refLabel).join(", ")) : fact("in", RUN_KIND[p.kind]),
             iss.length ? linkFact("issue", iss[0]) : "", (() => { const impl = iss.length && sourceOf(`#${iss[0]}`) ? implementers(sourceOf(`#${iss[0]}`).origin) : []; return impl.length ? fact("implemented by", personList(impl)) : ""; })(),
             bug ? fact("bug", `#${bug.issue} · ${bugStage(bug).w}`, "The bug issue on GitHub and where it stands") : d ? fact("bug", "Draft to read", "A bug issue draft waits for a person to read it") : "",
@@ -4072,8 +4072,10 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   const probUpkeep = (p) => { const checks = new Set([...(p.about || []), ...probChecks(p).map(testNum)].filter((r) => /\s/.test(String(r))));
     const tests = new Set([...(p.about || []).map((r) => String(r).split(" ")[0]), ...probChecks(p).map((i) => i.origin?.ref)].filter(Boolean));
     return upkeep().filter((m) => checks.has(m.test) || (!/\s/.test(String(m.test)) && tests.has(m.test))); };
-  // The proposal that stops its test before the check: only where the check was not reached (not a product defect).
-  const probGate = (p) => (p.cause === "product" ? null : probUpkeep(p).find((m) => STOPS_TEST.has(m.kind)) || null);
+  // The proposal that stops its test before the check: only where the check was not reached — a problem of the
+  // test or the environment, or one whose checks stop before the check since it was shown (`stopped`).
+  const probGate = (p) => { if (p.cause === "product" && !p.stopped) return null;
+    const w = p.stopped?.waits; return (w && upkeep().find((m) => m.id === w)) || probUpkeep(p).find((m) => STOPS_TEST.has(m.kind)) || null; };
   // When Quality Inspector tests next by itself: the hourly issues run's schedule.
   const nextIssuesRun = () => { const sc = (D().activity?.schedules?.list || []).find((y) => /issues/.test(y.name || "")); const at = sc?.enabled && sc.cron ? nextRun(sc.cron) : null; const w = at ? inWords(at) : ""; return /\d:\d/.test(w) ? `${w} (UTC)` : w; };
   // The newest result of a problem's checks (any run): {r, e, value}.
@@ -4086,7 +4088,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     run: "Takes a few minutes on the newest build. The new result replaces the one above, and this page changes with it.",
     bug: "Takes a few minutes. The draft shows on this page; nothing goes to GitHub until you press Open the issue.",
     repair: "Opens a box for a note. Quality Inspector then tries new steps on the newest build (10 to 20 minutes) and shows them here; the test changes only when you accept them.",
-    accept: "The test changes now. Its next run uses the new steps, and this page then shows what the product does.",
+    accept: "The test changes now, and Quality Inspector runs its check on the newest build. This page then shows what the product does, with a new screenshot and video.",
     recheck: "Quality Inspector checks what you did, then runs the tests. Its finding shows here, in the history.",
     correct: "Opens a box for the new text. The judge reads it, then Quality Inspector writes the test and runs it." };
   // A decision a person must make first, as the run's own words ask for it ("say which is right", "a person decides").
@@ -4107,8 +4109,12 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     if (p.repaired) return p.retest?.state === "tried" ? { say: "The repair is done, but the last run stopped before the check. Run the tests again.", btn: run() }
       : { say: `Nothing to do. Quality Inspector tests it again by itself${nx ? `, ${esc(nx)}` : " in its next run"}.`, btn: run("Run the tests now", false) };
     const m = probGate(p);
-    if (m) return { say: `<b>The test needs a change before it can check this.</b> ${esc(sentence(m.found || m.basis || upkeepDo(m)))}`, btn: upkeepActs(m, true), after: AFTER.accept,
-      why: `A repair or a new run stops at the same place until somebody accepts the change. After you accept it, Quality Inspector runs the test and this page shows what the product does. The proposal is ${esc(m.id)}.` };
+    if (m) return { say: `<b>The test needs a change before it can check this.</b> ${p.stopped ? `${stoppedSay(p)} ` : ""}${esc(sentence(m.found || m.basis || upkeepDo(m)))}`, btn: upkeepActs(m, true), after: AFTER.accept,
+      why: `A repair or a new run stops at the same place until somebody accepts the change. ${p.cause === "product" ? "A bug issue now would send the developers old evidence. " : ""}After you accept it, Quality Inspector runs the test and this page shows what the product does. The proposal is ${esc(m.id)}.` };
+    // Its checks stop before the check and no change of the test is proposed yet: the test is repaired first.
+    if (p.stopped && fixRef) return { say: `<b>The test must be repaired before it can check this again.</b> ${stoppedSay(p)} Let Quality Inspector find the new steps; you see them before they change the test.`,
+      btn: cmdBtn(`repair ${fixRef}`, "Repair the test…", "[Opens a dialog] Quality Inspector writes new steps up to the check. You accept them first", true), after: AFTER.repair,
+      why: `A new run stops at the same place, so it tells nothing new.${p.cause === "product" ? " A bug issue now would send the developers evidence from " + esc(dayLow(p.last)) + "." : ""}` };
     const rj = p.cause !== "product" ? probRepairDone(p) : null;
     if (rj) return { say: `Quality Inspector looked at the test ${esc(onDay(rj.finished))}${rj.text ? `: “${esc(rj.text)}”` : "."}`, btn: run(), after: AFTER.run };
     // The run says a person must decide which behaviour is right: that comes before any repair or report.
@@ -4143,6 +4149,8 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     if (p.dismissed) return statusBox("none", "Dismissed", p.dismissed.by === "agent" ? "Quality Inspector proved it was never true. Open it again from the menu if you disagree." : "It is out of the open problems.", actions, `${esc(p.dismissed.by === "agent" ? "Quality Inspector" : p.dismissed.by || "a person")}, ${esc(dayWord(p.dismissed.utc))}: ${esc((DISMISS_WHY.find(([r]) => r === p.dismissed.reason) || [, "no reason given"])[1].toLowerCase())}${p.dismissed.note ? ` · “${esc(p.dismissed.note)}”` : ""}`);
     if (p.repaired) return statusBox("look", "Repaired", "Its cause was repaired after the last test that showed it. A new test decides.", actions, `${esc(onDay(p.repair?.utc))}: ${esc(twoSent(sentence(p.repair?.note || "its cause was repaired")))} Not tested since.`);
     if (!p.open) { const g = probGone(p, L); return statusBox(g.o, g.word, g.tip, actions, L ? `Last test ${at}${b}: ${esc(verdictOf(L.e.value)[0].toLowerCase())}${g.other ? ` · now ${probA(g.other)}` : ""}${proof}` : "Not seen in the newest run of its kind."); }
+    if (p.stopped) { const gate = probGate(p);
+      return statusBox("blocked", gate ? "Waits for a change of the test" : "Not checked now", `${stoppedSay(p)}${gate ? ` A change of the test waits for a decision (${esc(gate.id)}).` : " The test needs new steps first."}`, actions, `Last test ${at}${b}: stopped before the check${proof}${p.look?.revised && (!L || String(p.look.revised) > String(L.r.utc)) ? ` · Quality Inspector looked at it ${esc(dayLow(p.look.revised))} ${esc(String(p.look.revised).slice(11, 16))}` : ""}`); }
     const [o, w] = sc ? ["blocked", "The scenario's text needs a change"] : probDecide(p) ? ["look", "A person decides"] : p.cause === "product" ? (hand ? ["look", "With the developers"] : ["fail", "Broken"])
       : p.cause === "test" ? ["blocked", "The test needs a repair"] : p.cause === "environment" ? ["blocked", "Could not test"] : ["fail", "Still fails"];
     const res = L ? (STOP_VALS.has(L.e.value) || p.cause !== "product" ? "stopped before the check" : esc(verdictOf(L.e.value)[0].toLowerCase())) : "";
@@ -4150,6 +4158,10 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     return statusBox(o, w, probDecide(p) ? "The product may do this on purpose. Quality Inspector cannot tell, so a person says which is right." : CAUSE_SAY[p.cause] ? `${CAUSE_SAY[p.cause]}.` : "Its newest results still show it.", actions, L ? `Last test ${at}${b}: ${res}${proof}${rev}` : rev.replace(/^ · /, ""));
   }
   const STOP_VALS = new Set(["blocked", "environment"]);
+  // Why a problem's checks no longer decide it (`stopped`, lib/problems.mjs): seen on one day, then the test stopped
+  // before the check on each run since — so nobody knows now whether it is still there.
+  const stoppedSay = (p) => { const s = p.stopped || {};
+    return `It was seen ${esc(onDay(p.last))}${p.look?.shown_build ? ` on build ${buildA(p.look.shown_build)}` : ""}. Since ${esc(day(s.since))} the test stops before the check${s.tries > 1 ? ` (${plural(s.tries, "run", "runs")})` : ""}: the product changed there. So nobody knows now whether the problem is still there.`; };
   // A problem that is not open, as its newest result says: it passes, its check fails now for another
   // reason (another problem has it), it is no longer tested, or the newest run did not show it.
   const probA = (q) => `<button class="anchor" data-goto="problems" data-item="${esc(q.id)}">${esc(q.title)}</button>`;
@@ -4181,7 +4193,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
   }
   // What is wrong, how it should be, and where that comes from: three short lines.
   function probBrief(p, first, got, sc = null) {
-    const stopped = !sc && p.open && !p.repaired && (p.cause === "test" || p.cause === "environment" || (got && STOP_VALS.has(got.e?.value)));
+    const stopped = !sc && p.open && !p.repaired && (!!p.stopped || p.cause === "test" || p.cause === "environment" || (got && STOP_VALS.has(got.e?.value)));
     // How it should be: the check's own expectation; the source's words go with the source, who wrote them.
     const should = first ? (first.then || first.quote || "") : "";
     const quote = first?.quote && String(first.quote).trim() !== String(first.then || "").replace(/^(Then|And)\s+/i, "").trim() ? first.quote : "";
@@ -4208,7 +4220,7 @@ upkeepActs(m), `since ${esc(ago(m.opened_utc))} · build ${buildA(m.build || "?"
     // The first action follows the cause: a bug issue only for a product defect.
     const fixRef = (now.length ? now : its).map(testNum)[0];
     const menuBtns = [again.length ? cmdBtn(`run ${again.join(", ")}`, "Run the tests again", now.length ? "Quality Inspector runs the tests that still fail on the newest build" : "Quality Inspector runs the tests that found it on the newest build") : "",
-      p.cause === "test" && p.open && !hand && fixRef && !probGate(p) && !probRepairDone(p) ? cmdBtn(`repair ${fixRef}`, "Repair the test…", "[Opens a dialog] Quality Inspector writes new steps up to the check. You accept them first") : "",
+      (p.cause === "test" || p.stopped) && p.open && !hand && fixRef && !probGate(p) && !probRepairDone(p) ? cmdBtn(`repair ${fixRef}`, "Repair the test…", "[Opens a dialog] Quality Inspector writes new steps up to the check. You accept them first") : "",
       ...DISMISS_WHY.map(([r, l]) => cmdBtn(`dismiss ${p.id} as ${r}`, `Dismiss: ${l.toLowerCase()}`, "It leaves the open problems at once, for everybody. Open it again undoes it"))].filter(Boolean);
     const actions = p.dismissed ? cmdBtn(`reopen ${p.id}`, "Open it again", "It shows among the open problems again", true)
       : more(menuBtns);
