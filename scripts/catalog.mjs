@@ -57,7 +57,7 @@ import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { controlRe, esc, matchable, pageRe } from './lib/match.mjs';
 import { AGENT_RGB, agentBoxes, drawMarks, splitMark } from './lib/shot-mark.mjs';
@@ -397,6 +397,7 @@ function readVerdicts(dir, okey, run, ref, current = null) {
     const own = runRef(dir, f);
     const r = { type: run, ref, build, baseline: v.baseline ?? null, utc, verdict: v.verdict ?? worst, report: own ?? artRef(dir), ...(own ? { report_own: true } : {}), secs: secsOf(v, utc), cost_usd: costOf(v),
       analysis: analysisOf(v), trigger: triggerOf(v), _ev: { c: v.candidate_run ?? null, b: v.baseline_run ?? null, x: v.explorations_run ?? null },
+      _media: `${relative(work, dir)}/${f.replace(/^verdicts-/, 'report-').replace(/\.json$/, '')}`,
       ...(earlier ? { earlier_criteria: true } : {}),
       entries: [...(v.acs ?? []), ...(v.intents ?? []), ...(v.explorations ?? []).filter((e) => !isObserved(e))].filter((e) => e?.id && e.verdict).map((e) => withMark(withWrong(withWhy({ key: `${okey}/${e.id}`, value: e.verdict, cause: causeOf(e) }, whyOf(e)), wordsOf(e)), e.mark)) };
     runs.push(r); mine.push(r);
@@ -591,7 +592,7 @@ for (const line of (read(join(work, 'REGRESSION.log')) ?? '').split('\n')) {
     previous: ctx.previous ?? nights.at(-2)?.build ?? null, window: ctx.window ?? null,
     issues: (ctx.issues ?? []).filter((x) => x?.number != null).slice(0, 60).map((x) => ({ number: x.number, title: x.title ?? null })),
     ui_diff: typeof ctx.ui_diff === 'string' ? ctx.ui_diff.slice(0, 4000) : null, signals,
-    report: artRef(join(work, 'regression', m[2])), analysis: analysisOf(v), trigger: triggerOf(v),
+    report: artRef(join(work, 'regression', m[2])), analysis: analysisOf(v), trigger: triggerOf(v), _media: `regression/${m[2]}/report`,
     _ev: { c: v?.candidate_run ?? (existsSync(join(runsRoot, `regression-${m[2]}`, 'report.json')) ? `regression-${m[2]}` : null), b: null, x: null },
     entries: [...(nightOutcomes.get(m[2]) ?? new Map())].map(([key, value]) => withMark(withWrong(withWhy({ key, value, cause: nightCauses.get(m[2])?.get(key) ?? null }, nightWhy.get(m[2])?.get(key)), nightWrong.get(m[2])?.get(key)), nightMark.get(m[2])?.get(key))) }).get(m[2]));
 }
@@ -1502,8 +1503,8 @@ for (const x of repShots) {
   if (x.src && mtime(x.src) > mtime(x.sharp)) jobs.push({ src: x.src, dst: x.sharp, w: SHARP_W, tall: 2, type: 'image/webp', q: 0.82 });
 }
 // The evidence kept: a file per suite run a run names, written again when read from the run; the files of
-// suite runs no run names any more go. The raw runs of an open problem's runs stay (keep-runs.txt, read by
-// the media sweep, scripts/preflight.sh), so their video stays at the finding too.
+// suite runs no run names any more go. The raw runs and the report media of every run of an open problem stay
+// (keep-runs.txt, keep-media.txt, read by the media sweep, scripts/preflight.sh), so their video stays too.
 try {
   mkdirSync(evDir, { recursive: true });
   for (const [name, sides] of evOut) {
@@ -1634,15 +1635,24 @@ const problemList = problemIds(runs, problemIdsNow);
 const problemsHistory = problemHistory(join(work, 'PROBLEMS.md'));
 const problems = problemsOf(runs, items, problemIdsNow, { history: problemsHistory, blockers: blockersAll, maintenance });
 const problemsDismissed = dismissedProblems(join(work, 'PROBLEMS.md'));
-// The suite runs of the open problems, not dismissed (docs/catalog.md → **The evidence kept**): the media
-// sweep (scripts/preflight.sh) keeps them past media_retention_days, so the finding keeps its video too.
+// The evidence of the open problems, not dismissed (docs/catalog.md → **The evidence kept**): every run of one —
+// the runs that found it and every later run of one of its checks — keeps its suite runs (keep-runs.txt) and its
+// report's media/ (keep-media.txt, the report folders under work/) past media_retention_days: the media sweep
+// (scripts/preflight.sh) deletes neither until the problem is closed — it passes, goes, is replaced or dismissed.
 try {
   const off = new Set(problemsDismissed.map((d) => d.key));
-  const ids = new Set(problems.filter((p) => ['open', 'repaired'].includes(p.state) && !(p.keys ?? [p.key]).some((k) => off.has(k))).flatMap((p) => p.runs));
-  const keep = [...new Set(runs.filter((r) => ids.has(r.id)).flatMap((r) => runLabels.get(r) ?? []))].sort();
-  const f = join(outDir, 'keep-runs.txt'), body = keep.map((l) => `${l}\n`).join('');
-  if (read(f) !== body) { mkdirSync(outDir, { recursive: true }); writeFileSync(`${f}.tmp`, body); renameSync(`${f}.tmp`, f); }
-} catch { notes.push('the suite runs of the open problems are not listed (work/catalog/keep-runs.txt cannot be written)'); }
+  const ids = new Set();
+  for (const p of problems.filter((x) => ['open', 'repaired'].includes(x.state) && !(x.keys ?? [x.key]).some((k) => off.has(k)))) {
+    for (const id of p.runs) ids.add(id);
+    const checks = new Set((p.checks ?? []).map((c) => c.key));
+    for (const r of runs) if (String(r.utc ?? '') >= String(p.first ?? '') && (r.entries ?? []).some((e) => checks.has(e.key))) ids.add(r.id);
+  }
+  const kept = runs.filter((r) => ids.has(r.id));
+  const write = (name, list) => { const f = join(outDir, name), body = [...new Set(list)].sort().map((l) => `${l}\n`).join('');
+    if (read(f) !== body) { mkdirSync(outDir, { recursive: true }); writeFileSync(`${f}.tmp`, body); renameSync(`${f}.tmp`, f); } };
+  write('keep-runs.txt', kept.flatMap((r) => runLabels.get(r) ?? []));
+  write('keep-media.txt', kept.map((r) => r._media).filter((d) => typeof d === 'string' && /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+){1,3}$/.test(d)));
+} catch { notes.push('the evidence of the open problems is not listed (work/catalog/keep-runs.txt, keep-media.txt cannot be written)'); }
 const bugItem = (n) => {
   const refs = found.filter((f) => f.issue === n).map((f) => f.ref);
   const p = problemList.find((x) => refs.some((r) => x.about.includes(r) || x.about.includes(String(r).split(' ')[0])));

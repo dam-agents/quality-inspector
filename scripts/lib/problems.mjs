@@ -198,18 +198,35 @@ export function problemState(p, items, runs, ctx = {}) {
   const results = [p.last ?? '', ...live.flatMap(histOf).map((h) => String(h?.utc ?? ''))].sort().at(-1) || null;
   const look = { shown: base.shown, shown_build: base.shown_build ?? null, result: results, revised };
   const { shown_build: _b, ...rest } = base;
-  if (base.state !== 'open') return { ...rest, repair: null, retest: null, news: newsOf(p, ctx, base.shown), look };
+  if (base.state !== 'open') return { ...rest, repair: null, retest: null, stopped: null, news: newsOf(p, ctx, base.shown), look };
+  const tests = new Set([...(p.about || []).map(testOf), ...live.map((i) => testOf(refOf(i).trim()))]);
+  const gate = (Array.isArray(ctx.maintenance) ? ctx.maintenance : []).find((m) => WAITS.has(m?.kind) && tests.has(testOf(m?.test)))?.id ?? null;
   const rep = repairsOf(p, ctx).filter((r) => r.utc > (base.shown ?? '')).at(-1) ?? null;
-  if (!rep) return { ...rest, repair: null, retest: null, news: newsOf(p, ctx, base.shown), look };
+  if (!rep) return { ...rest, repair: null, retest: null, stopped: p.cause === 'environment' || p.cause === 'test' ? null : stoppedOf(base, live, gate), news: newsOf(p, ctx, base.shown), look };
   const after = live.flatMap((i) => histOf(i).map((h) => ({ i, h }))).filter(({ h }) => h?.utc && String(h.utc) > rep.utc)
     .sort((a, b) => String(a.h.utc).localeCompare(String(b.h.utc)));
   const last = after.at(-1) ?? null;
   const tried = last ? { utc: String(last.h.utc), value: last.h.value ?? null, run: last.h.run ?? null, check: refOf(last.i).trim() } : null;
-  const tests = new Set([...(p.about || []).map(testOf), ...live.map((i) => testOf(refOf(i).trim()))]);
-  const waits = rep.waits ?? (Array.isArray(ctx.maintenance) ? ctx.maintenance : []).find((m) => WAITS.has(m?.kind) && tests.has(testOf(m?.test)))?.id ?? null;
+  const waits = rep.waits ?? gate;
   const refs = live.filter((i) => base.checks.find((c) => c.key === i.key)?.state !== 'passes').map((i) => refOf(i).trim());
   const state = !live.length ? 'next-run' : waits ? 'waits' : tried ? 'tried' : 'due';
-  return { state: 'repaired', checks: base.checks, shown: base.shown, repair: rep, retest: { state, refs, waits, tried }, news: newsOf(p, ctx, rep.utc), look };
+  return { state: 'repaired', checks: base.checks, shown: base.shown, repair: rep, retest: { state, refs, waits, tried }, stopped: null, news: newsOf(p, ctx, rep.utc), look };
+}
+// An open problem of the product (or of no known cause) whose checks no longer reach their check (`stopped`;
+// a test or environment problem that stops is itself, shown again): every live check that does not pass
+// stopped before its check (blocked, environment) on each of its results since the problem was last shown,
+// and at least one did. Nobody knows now whether the problem is still there: a run again stops at the same
+// place. {since, utc, build, run, refs, waits}: the first and the newest such result, the checks, and the open
+// proposal M-<k> that changes the test (rework, needs-review, intervention) — a person decides it first.
+function stoppedOf(base, live, gate) {
+  const shown = String(base.shown ?? '');
+  const open = live.filter((i) => base.checks.find((c) => c.key === i.key)?.state !== 'passes');
+  if (!open.length) return null;
+  const since = open.map((i) => histOf(i).filter((h) => h?.utc && String(h.utc) > shown));
+  if (since.some((hs) => hs.some((h) => !STOPPED.has(h?.value))) || !since.some((hs) => hs.length)) return null;
+  const all = since.flat().sort((a, b) => String(a.utc).localeCompare(String(b.utc))), last = all.at(-1);
+  return { since: String(all[0].utc), utc: String(last.utc), build: last.build ?? null, run: last.run ?? null, tries: all.length,
+    refs: open.map((i) => refOf(i).trim()), waits: gate };
 }
 function baseState(p, items, runs) {
   if ((p.about || []).length) {
@@ -260,13 +277,13 @@ function newsOf(p, { history = [] } = {}, since = null) {
 // `ctx`: problemState's (the repairs and the news).
 export function problemsOf(runs, items, ids, ctx = {}) {
   return problemIds(runs, ids).map((p) => {
-    const { state, checks, repair, retest, news, look } = problemState(p, items, runs, ctx);
+    const { state, checks, repair, retest, stopped, news, look } = problemState(p, items, runs, ctx);
     const out = { id: p.id, key: p.key, keys: p.keys, title: p.title, cause: p.cause, severity: p.severity ?? null, certainty: p.certainty ?? null,
       about: p.about, what: p.what ?? null, where: p.where ?? null, why: p.why ?? null, fix: p.fix ?? null, next: p.next ?? null, owner: ownerOf(p),
       pre_existing: p.pre_existing === true, suspects: p.suspects ?? [], first_seen: p.first_seen ?? null, env: p.env, stage: p.stage,
       ...(p.env ? { tried: p.tried ?? null, evidence: p.evidence ?? [] } : {}),
       runs: p.runs.map((r) => r.id), first: p.first, last: p.last, kind: p.kind, state, checks,
-      changes: (p.changes ?? []).slice(-20), scenario: specOf(p, items), repair, retest, news, look };
+      changes: (p.changes ?? []).slice(-20), scenario: specOf(p, items), repair, retest, stopped: stopped ?? null, news, look };
     return out;
   });
 }
@@ -355,10 +372,15 @@ export function reviseProblem(file, runs, cmd, id, now, { note = null, blocker =
 //   unconfirmed  one run found it and nobody looked at it since: a false problem is worse than a missed one;
 //   not-product  its cause is the test or the environment, and nobody looked at it since it was shown;
 //   new-build    the candidate is not the build it was last shown on, and it was published after the last look;
+//   stopped      its checks stop before the check since it was shown (`stopped`), no proposal changes the test
+//                yet, and nobody looked since: a run again stops at the same place, so the revisit repairs the
+//                test ("repair <ref>"), whose proposal a person then decides;
 //   stale        no result and no revision of it for `staleHours` (24; 6 for a test or environment cause,
 //                which nothing else retests).
+// A problem whose checks stop before the check while a proposal M-<k> changes the test (`stopped.waits`) is never
+// due but `acted`: only the person's decision moves it, and the accepted proposal's run decides it.
 // `history`: problemHistory's (read now, so a revision of this hour counts). `built`: the candidate's publish time.
-const WHY_ORDER = ['repaired', 'acted', 'unconfirmed', 'not-product', 'new-build', 'stale'];
+const WHY_ORDER = ['repaired', 'acted', 'stopped', 'unconfirmed', 'not-product', 'new-build', 'stale'];
 const REF_IN = /(#\d+|S-\d+|P-[a-z0-9][a-z0-9-]*)(?: ((?:AC|IN|EX)-\d+))?|F-\d+/g;
 const SEV_ORDER = ['critical', 'high', 'medium', 'low'];
 export function dueProblems(problems, { dismissed = [], history = [], jobs = [], candidate = null, built = null, now = new Date().toISOString(), max = 3, staleHours = 24 } = {}) {
@@ -381,13 +403,15 @@ export function dueProblems(problems, { dismissed = [], history = [], jobs = [],
     const stale = ago(p.cause === 'test' || p.cause === 'environment' ? Math.min(6, staleHours) : staleHours);
     const acted = ended.some((j) => (!looked || j.utc > looked) && j.refs.some((r) => about(p, r)));
     const why = fresh ? 'repaired' : acted ? 'acted'
+      : p.stopped?.waits ? null
+      : p.stopped && !(revised && revised > String(p.stopped.utc)) ? 'stopped'
       : p.state === 'repaired' ? (candidate && p.look?.shown_build && candidate !== p.look.shown_build && built && (!looked || looked < built) ? 'new-build' : looked && looked < stale ? 'stale' : null)
       : !since && (p.runs ?? []).length <= 1 ? 'unconfirmed'
       : !since && p.cause !== 'product' ? 'not-product'
       : candidate && p.look?.shown_build && candidate !== p.look.shown_build && built && (!looked || looked < built) ? 'new-build'
       : looked && looked < stale ? 'stale' : null;
     if (!why) continue;
-    const refs = (p.retest?.refs?.length ? p.retest.refs : (p.about ?? [])).filter((r) => /^(#\d+|S-\d+|P-[a-z0-9][a-z0-9-]*)( (AC|IN|EX)-\d+)?$/.test(r));
+    const refs = (p.retest?.refs?.length ? p.retest.refs : p.stopped?.refs?.length ? p.stopped.refs : (p.about ?? [])).filter((r) => /^(#\d+|S-\d+|P-[a-z0-9][a-z0-9-]*)( (AC|IN|EX)-\d+)?$/.test(r));
     out.push({ id: p.id, why, cause: p.cause ?? null, severity: p.severity ?? null, title: String(p.title ?? '').slice(0, 120), refs,
       state: p.state, ...(p.retest?.waits ? { waits: p.retest.waits } : {}), shown, shown_build: p.look?.shown_build ?? null, revised });
   }

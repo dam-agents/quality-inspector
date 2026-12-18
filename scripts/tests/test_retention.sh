@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Daily media sweep: old raw runs and old delivered report media go; undelivered evidence stays, and so
-# does the raw run of a run by hand or a feature run (its only evidence on the dashboard).
+# does the raw run of a run by hand or a feature run (its only evidence on the dashboard), and every raw run
+# and report media of an open problem's runs.
 . "$(dirname "$0")/lib.sh"
 seed_work
 echo '[]' > "$STUB_DIR/issues.json"
@@ -16,6 +17,9 @@ echo '{"label":"feature-rename-c1-1300","feature":"rename","build":"c1","results
 old "$WORK_DIR/suite/.e2e/runs/issue-4-candidate"; mkdir -p "$WORK_DIR/catalog"; echo issue-4-candidate > "$WORK_DIR/catalog/keep-runs.txt"
 old "$WORK_DIR/issues/1/report-a-c/media"; touch "$WORK_DIR/issues/1/artifact.id"; touch -t 202001010000 "$WORK_DIR/issues/1/report-a-c/media"
 old "$WORK_DIR/issues/2/report-b-c/media"
+# An open problem's report media (work/catalog/keep-media.txt, by catalog.mjs) stay, delivered or not, until it closes.
+old "$WORK_DIR/regression/c7/report/media"; touch "$WORK_DIR/regression/c7/artifact.id"; touch -t 202001010000 "$WORK_DIR/regression/c7/report/media"
+echo regression/c7/report > "$WORK_DIR/catalog/keep-media.txt"
 old "$WORK_DIR/security/c1/report/media"; touch "$WORK_DIR/security/c1/artifact.id"; touch -t 202001010000 "$WORK_DIR/security/c1/report/media"
 # UI sweep shots: the two newest builds stay for the next comparison, older ones past the window go.
 mkdir -p "$WORK_DIR/design/b1/shots" "$WORK_DIR/design/b2/shots" "$WORK_DIR/design/b3/shots"
@@ -34,6 +38,7 @@ out="$(bash "$SCRIPTS/preflight.sh" issues)"
 [ -d "$WORK_DIR/suite/.e2e/runs/rerun-issue-3-c1-1200-1" ] && [ -d "$WORK_DIR/suite/.e2e/runs/feature-rename-c1-1300" ] || { echo "  a run by hand's or a feature run's raw run deleted"; FAILED=1; }
 [ ! -d "$WORK_DIR/issues/1/report-a-c/media" ] || { echo "  delivered old media kept"; FAILED=1; }
 [ -d "$WORK_DIR/issues/2/report-b-c/media" ] || { echo "  undelivered evidence deleted"; FAILED=1; }
+[ -d "$WORK_DIR/regression/c7/report/media" ] || { echo "  an open problem's delivered report media deleted"; FAILED=1; }
 [ ! -d "$WORK_DIR/security/c1/report/media" ] || { echo "  delivered old security media kept"; FAILED=1; }
 [ ! -d "$WORK_DIR/design-checks/pr-812/b9/map" ] && [ ! -d "$WORK_DIR/design-checks/pr-812/b9/shots" ] || { echo "  an old pull request build's map or shots kept"; FAILED=1; }
 [ -d "$WORK_DIR/design-checks/pr-813/b10/map" ] || { echo "  a fresh pull request build's map deleted"; FAILED=1; }

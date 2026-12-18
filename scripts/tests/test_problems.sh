@@ -211,4 +211,31 @@ assert "revisits: repaired first, then a problem found once; a revision since, a
   .due == [["F-1","repaired"],["F-2","unconfirmed"]] and .looked == [["F-1","repaired"]] and .dismissed == 0
   and .acted == [["F-1","repaired"],["F-2","acted"]] and .actedBefore == [["F-1","repaired"]]
   and .later == [["F-1","stale"],["F-2","stale"]] and (.build | map(.[1]) | unique) == ["new-build"] and .refs == ["P-full-day AC-2"]' "$out"
+# Stopped (docs/autonomy.md → Revisit the problems): a product problem whose check only stopped before the check
+# since it was shown is `stopped` — nobody knows whether it is still there. Its revisit repairs the test (`stopped`),
+# once; while a proposal M-<k> changes the test it waits for the person (never due but `acted`). A result that
+# reaches the check ends it; a test problem that stops is itself, never `stopped`.
+out="$(run '
+const h = (value, cause, utc, build = "b1") => ({ value, cause, run: "regression", utc, build });
+const it = (history) => [{ key: "issue-5220/AC-13", id: "AC-13", file: "tests/issue-5220.e2e.ts", tier: "regression", origin: { ref: "#5220" }, history, verdict: history.at(-1) }];
+const found = h("failed", "product", "2026-11-25T03:00:00Z", "b0");
+const stops = [h("blocked", "test", "2026-12-14T03:00:00Z", "b7"), h("blocked", null, "2026-12-15T03:00:00Z", "b8"), h("blocked", "test", "2026-12-17T03:00:00Z", "b9")];
+const runs = [{ type: "regression", ref: null, utc: "2026-11-25T03:00:00Z", build: "b0", analysis: { problems: [{ title: "Row action buttons are dead at their edges", cause: "product", about: ["#5220 AC-13"] }] } }];
+const TEST = [{ ...runs[0], analysis: { problems: [{ title: "The test clicks the old sidebar", cause: "test", about: ["#5220 AC-13"] }] } }];
+const M = [{ id: "M-11", test: "#5220", kind: "rework" }];
+const [bare] = P.problemsOf(runs, it([found, ...stops]), null, {});
+const [gated] = P.problemsOf(runs, it([found, ...stops]), null, { maintenance: M });
+const [reached] = P.problemsOf(runs, it([found, ...stops, h("failed", "product", "2026-12-18T03:00:00Z", "b10")]), null, {});
+const [passed] = P.problemsOf(runs, it([found, ...stops, h("passed", null, "2026-12-18T03:00:00Z", "b10")]), null, {});
+const [test] = P.problemsOf(TEST, it([found, ...stops]), null, {});
+const now = "2026-12-18T09:00:00Z", noted = [{ utc: "2026-12-17T09:34:00Z", key: bare.key, event: "noted" }];
+const due = (p, o = {}) => P.dueProblems([p], { now, ...o }).due.map((d) => [d.why, d.refs]);
+process.stdout.write(JSON.stringify({ bare: [bare.state, bare.stopped], gated: gated.stopped?.waits, reached: [reached.state, reached.stopped], passed: passed.state, test: test.stopped,
+  due: due(bare), dueNoted: due(bare, { history: noted }), dueGated: due(gated), dueGatedLater: due(gated, { now: "2026-12-25T09:00:00Z", candidate: "b11", built: "2026-12-24T00:00:00Z" }),
+  dueActed: due(gated, { jobs: [{ state: "done", finished: "2026-12-18T08:00:00Z", command: "run #5220 AC-13" }] }) }));')"
+assert "stopped: a product problem whose check stops before it since it was shown; its revisit repairs the test, then waits for the person" '
+  .bare == ["open", {"since":"2026-12-14T03:00:00Z","utc":"2026-12-17T03:00:00Z","build":"b9","run":"regression","tries":3,"refs":["#5220 AC-13"],"waits":null}]
+  and .gated == "M-11" and .reached == ["open", null] and .passed == "gone" and .test == null
+  and .due == [["stopped",["#5220 AC-13"]]] and (.dueNoted | map(.[0]) | index("stopped")) == null
+  and .dueGated == [] and .dueGatedLater == [] and .dueActed == [["acted",["#5220 AC-13"]]]' "$out"
 exit $FAILED

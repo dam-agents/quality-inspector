@@ -489,9 +489,22 @@ data.blockers = [
 for (const r of runs) for (const x of Object.values(r.rep?.results ?? {})) for (const sd of [x.c, x.b]) {
   const k = sd?.shots?.[0]?.img?.slice(1); if (sd && videos[`v${k}`]) sd.video = `v${k}`;
 }
+// A defect whose test no longer reaches its check (lib/problems.mjs → stopped): #122 AC-2 was seen once, then the
+// two newest nights stopped before the check — the project page was rebuilt — and a rework M-10 waits for a person.
+{
+  const i = items.find((x) => x.key === 'issue-122/AC-2'), nights2 = runs.filter((r) => r.type === 'regression' && r.build).slice(-2);
+  for (const r of nights2) {
+    const h = { build: r.build, run: 'regression', value: 'blocked', utc: r.utc, cause: 'test', why: 'Not reached: the Members tab is gone from the project page.' };
+    i.history.push(h); r.entries.push({ key: i.key, value: 'blocked', cause: 'test', wrong: { what: 'The test looks for the Members tab, which the rebuilt project page no longer has.' } });
+  }
+  i.verdict = i.history.at(-1);
+  data.maintenance.push({ id: 'M-10', test: '#122 AC-2', kind: 'rework', build: NEWEST, basis: 'PR #142: Members move into the project settings', proposal: 'rewrite', opened_utc: iso(1 * H),
+    spec: true, because: [{ pr: 142, quote: 'The Members tab moves into Settings → Members.' }], before: ['Open /projects/12', 'Open the Members tab'], after: ['Open /projects/12', 'Open Settings', 'Open Members'],
+    found: 'Members are under Settings → Members now; the pull request text names it.' });
+}
 // The problems as catalog.mjs gives them (scripts/lib/problems.mjs): one model for both pages.
 for (const r of runs) for (const p of r.analysis?.problems ?? []) p.key = problemKey(p);
-data.problems = problemsOf(runs, items, null);
+data.problems = problemsOf(runs, items, null, { maintenance: data.maintenance });
 data.problem_ids = Object.fromEntries(data.problems.map((p) => [p.key, p.id]));
 data.problems_dismissed = [];
 // A problem's history (docs/dashboard-page.md → A problem's history): a dismissal and its reopen, jobs and a bug issue's moves.
